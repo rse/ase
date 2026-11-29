@@ -533,7 +533,11 @@ export const modCacheControl = () => {
         const recap = () => {
             if (S.recap !== undefined)
                 for (const [ name, value ] of Object.entries(S.recap))
-                    lines.push(Text({ children: `⛁ cache: recap: ${name}: ${value}` }))
+                    lines.push(Box({ flexDirection: "row", children: [
+                        Text({ children: "▶ recap: " }),
+                        Text({ bold: true, children: `${name}:` }),
+                        Text({ color: "ansi256(4)", children: ` ${value}` })
+                    ] }))
         }
         let hints = `/${COMMAND.name} ${COMMAND.argumentHint}: start custom HARD auto-warm`
         if (hard) {
