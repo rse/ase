@@ -7,8 +7,9 @@
 /*  Claude Code function hooks module ("mod", EARLY ACCESS):
     Thumbnail rendering, showing the images pasted into the prompt (referenced
     there by their "[Image #<n>]" tags) as a row of thumbnails in the band above
-    the prompt, taken from the image cache of the session, rasterized by the MCP
-    tool "ase_rasterize", and shown only where the terminal can show inline images
+    the prompt, the one at the cursor resp. under the pointer twice as large,
+    taken from the image cache of the session, rasterized by the MCP tool
+    "ase_rasterize", and shown only where the terminal can show inline images
     (as probed by the image rendering), derived from the hooks of
     "claude-image-view" (MIT, Copyright (c) 2026 Jarrod Watts).  */
 
@@ -21,8 +22,9 @@ import type { Engine, BandRender } from "./ase-mods-common"
     its "input-buffer-size" of 1 MiB, leaving a blank box), the image formats of
     "ase_rasterize" (others are converted by "sips" on macOS first), the
     failed rasterizings of an image until it is given up, the number of kept
-    thumbnails, the share of the terminal height taken by the thumbnails, and
-    the delays of sending a drawn thumbnail again  */
+    thumbnails, the share of the terminal height taken by the thumbnails resp.
+    by an enlarged one, the enlargement factor, and the delays of sending a
+    drawn thumbnail again  */
 const POLL     = 200
 const PIXELS   = [ 640, 480, 320, 240, 160 ]
 const BUDGET   = 512 * 1024
@@ -30,6 +32,8 @@ const FORMATS  = /\.(?:png|jpe?g|gif)$/i
 const ATTEMPTS = 3
 const KEEP     = 32
 const BAND     = 0.25
+const BAND_BIG = 0.5
+const ZOOM     = 2
 const RESEND   = [ 250, 1000 ]
 
 /*  the geometry of a tile: the rows of its picture, its largest and smallest
@@ -55,14 +59,16 @@ type Tile = { n: number, thumb: Thumb | null | undefined }
 /*  the cell box of a picture  */
 type Cells = { columns: number, rows: number }
 
-/*  fit a picture into a cell box of the given rows, keeping its aspect ratio  */
-const fitCells = (size: { width: number, height: number } | null, tileRows: number): Cells => {
+/*  fit a picture into a cell box of the given rows and largest columns,
+    keeping its aspect ratio  */
+const fitCells = (size: { width: number, height: number } | null, tileRows: number,
+    maxColumns = MAX_COLUMNS): Cells => {
     const { width, height } = size ?? FALLBACK
     let rows    = tileRows
     let columns = Math.round(rows * CELL_ASPECT * width / height)
-    if (columns > MAX_COLUMNS) {
-        columns = MAX_COLUMNS
-        rows    = Math.max(1, Math.round(MAX_COLUMNS * height / (CELL_ASPECT * width)))
+    if (columns > maxColumns) {
+        columns = maxColumns
+        rows    = Math.max(1, Math.round(maxColumns * height / (CELL_ASPECT * width)))
     }
     return { columns: Math.max(MIN_COLUMNS, columns), rows: Math.min(rows, tileRows) }
 }
@@ -82,17 +88,21 @@ const rowWidth = (cells: Cells[], labels: string[], hidden: number): number => {
 
 /*  fit a row of tiles into the given rows and columns: the tallest tiles fitting
     entirely, else the leading one-row tiles fitting besides the "+<n>" label of
-    the hidden ones, resp. none if not even a single tile fits  */
-const fitRow = (sizes: ({ width: number, height: number } | null)[], labels: string[],
-    maxRows: number, columns: number): Cells[] => {
+    the hidden ones, resp. none if not even a single tile fits, where the tile of
+    the given index is enlarged, as far as the given rows of an enlarged one allow  */
+const fitRow = (sizes: ({ width: number, height: number } | null)[], labels: string[], big: number,
+    maxRows: number, bigRows: number, columns: number): Cells[] => {
     if (maxRows < CHROME_ROWS + 1)
         return []
+    const fits = (tileRows: number) => sizes.map((size, i) => i === big ?
+        fitCells(size, Math.max(tileRows, Math.min(ZOOM * tileRows, bigRows - CHROME_ROWS)), ZOOM * MAX_COLUMNS) :
+        fitCells(size, tileRows))
     for (let tileRows = Math.min(TILE_ROWS, maxRows - CHROME_ROWS); tileRows > 1; tileRows--) {
-        const cells = sizes.map((size) => fitCells(size, tileRows))
+        const cells = fits(tileRows)
         if (rowWidth(cells, labels, 0) <= columns)
             return cells
     }
-    const cells = sizes.map((size) => fitCells(size, 1))
+    const cells = fits(1)
     let count = cells.length
     while (count > 0 && rowWidth(cells.slice(0, count), labels, cells.length - count) > columns)
         count--
@@ -106,12 +116,13 @@ export const modRenderThumbnail = () => {
         tiles (or "undefined" while one is still searched), the signature of the
         shown tiles, the shown tiles, the thumbnails and failed rasterizings by
         image file, the cell boxes of the thumbnails sent again by image number,
-        and whether a polling is still running  */
+        the image number at the cursor, and whether a polling is still running  */
     let folder: { session: string, path: string } | undefined
     let root:   string | undefined
     let key:    string | undefined = ""
     let drawn   = ""
     let tiles:  Tile[] = []
+    let active: number | undefined
     const thumbs   = new Map<string, Thumb | null>()
     const failures = new Map<string, number>()
     const resent   = new Map<number, string>()
@@ -193,16 +204,25 @@ export const modRenderThumbnail = () => {
         return count >= ATTEMPTS ? settle(null) : undefined
     }
 
-    /*  poll the prompt for its image tags and determine their tiles, until all
-        are known (redrawing the band only if the tiles changed)  */
+    /*  poll the prompt for its image tags and the one at its cursor (inside, else
+        directly after it), and determine their tiles, until all are known
+        (redrawing the band only if the tiles or the tag at the cursor changed)  */
     const poll = async (engine: Pick<Engine, "prompt" | "invalidate" | "session" | "entries" |
         "exists" | "run" | "tmpdir" | "rasterize" | "bytes">): Promise<void> => {
         if (busy)
             return
         busy = true
         try {
-            const text    = (await engine.prompt()).text
-            const numbers = [ ...new Set([ ...text.matchAll(/\[Image #(\d+)\]/g) ].map((m) => Number(m[1]))) ]
+            const { text, cursor } = await engine.prompt()
+            const tags    = [ ...text.matchAll(/\[Image #(\d+)\]/g) ]
+            const at      = tags.find((m) => cursor >= m.index && cursor < m.index + m[0].length)
+                ?? tags.find((m) => cursor === m.index + m[0].length)
+            const current = at !== undefined ? Number(at[1]) : undefined
+            if (current !== active) {
+                active = current
+                engine.invalidate()
+            }
+            const numbers = [ ...new Set(tags.map((m) => Number(m[1]))) ]
             const id      = numbers.join(",")
             if (id === key)
                 return
@@ -236,9 +256,10 @@ export const modRenderThumbnail = () => {
 
     /*  drop the tiles once the prompt is submitted  */
     const reset = (): void => {
-        key   = ""
-        drawn = ""
-        tiles = []
+        key    = ""
+        drawn  = ""
+        tiles  = []
+        active = undefined
         resent.clear()
     }
 
@@ -246,17 +267,23 @@ export const modRenderThumbnail = () => {
         thumbnail (resp. a notice), with its image number centered in its bottom
         edge (as the border of a Box paints over any child placed onto it),
         followed by the "+<n>" label of the tiles not fitting, above the given
-        drawing of the band (terminal only)  */
+        drawing of the band (terminal only), where the tile at the cursor is laid
+        out enlarged, and every other one reveals an enlarged copy over itself
+        while hovered (as a hover can only reveal, but never re-layout)  */
     const render = (e: BandRender, ui: Elements["terminal"], below: RenderElement,
         engine: Pick<Engine, "sleep" | "blit">): RenderElement => {
         if (tiles.length === 0 || e.props.hasSurvey)
             return below
-        const height = Math.min(e.props.maxRows, Math.floor((e.viewport?.rows ?? e.props.maxRows) * BAND))
-        const labels = tiles.map((tile) => tag(tile.n))
-        const cells  = fitRow(tiles.map((tile) => tile.thumb ?? null), labels, height, e.props.bodyColumns)
+        const screen  = e.viewport?.rows ?? e.props.maxRows
+        const height  = Math.min(e.props.maxRows, Math.floor(screen * BAND))
+        const bigRows = Math.max(height, Math.min(e.props.maxRows, Math.floor(screen * BAND_BIG)))
+        const labels  = tiles.map((tile) => tag(tile.n))
+        const big     = tiles.findIndex((tile) => tile.n === active && !!tile.thumb)
+        const cells   = fitRow(tiles.map((tile) => tile.thumb ?? null), labels, big,
+            height, bigRows, e.props.bodyColumns)
         if (cells.length === 0)
             return below
-        const hidden = tiles.length - cells.length
+        const hidden  = tiles.length - cells.length
 
         /*  send each drawn thumbnail again shortly after its first drawing in a
             cell box (while still drawn), as the terminal sporadically misses its
@@ -282,35 +309,67 @@ export const modRenderThumbnail = () => {
             })
         })
         const { Box, Text, Image } = ui
+
+        /*  draw the frame of a tile around its picture  */
+        const frame = (label: string, width: number, box: Cells, picture: RenderElement): RenderElement[] => {
+            const left = Math.floor((width - label.length) / 2)
+            const side = () => Text({ dimColor: true, children: Array(box.rows).fill("│").join("\n") })
+            return [
+                Text({ dimColor: true, wrap: "truncate", children: `╭${"─".repeat(width)}╮` }),
+                Box({ flexDirection: "row", children: [
+                    side(),
+                    Box({ width, height: box.rows, flexShrink: 0, flexDirection: "column",
+                        alignItems: "center", children: [ picture ] }),
+                    side()
+                ] }),
+                Text({ dimColor: true, wrap: "truncate", children:
+                    `╰${"─".repeat(left)}${label}${"─".repeat(width - left - label.length)}╯` })
+            ]
+        }
+
+        /*  draw the tiles, each hovered one (but the enlarged one) growing upward by
+            a revealed spacer (so the band grows upward and the tile stays under the
+            pointer), pushing the tiles right of it aside by another revealed spacer
+            (so they stay reachable by the pointer), and revealing an enlarged copy
+            over both spacers and itself, as far as the rows of an enlarged one and
+            the columns right of it allow  */
+        let offset = 0
+        const drawn = tiles.slice(0, cells.length).flatMap((tile, i) => {
+            const box   = cells[i]!
+            const label = labels[i]!
+            const width = inner(box, label)
+            const x     = offset
+            offset += width + CHROME_COLUMNS + GAP
+            const scale = Math.min(ZOOM, (bigRows - CHROME_ROWS) / box.rows,
+                (e.props.bodyColumns - x - CHROME_COLUMNS) / Math.max(box.columns, label.length))
+            const zoom  = { columns: Math.floor(box.columns * scale), rows: Math.floor(box.rows * scale) }
+            const thumb = i !== big && zoom.rows > box.rows ? tile.thumb : undefined
+            const scope = `ase-thumb-${tile.n}`
+            const aside = inner(zoom, label) - width
+            return [ Box({ key: `tile-${tile.n}`, hover: { scope }, flexDirection: "column", flexShrink: 0,
+                width: width + CHROME_COLUMNS, children: [
+                    ...(thumb ? [ Box({ display: "none", hover: { scope, display: "flex" }, flexShrink: 0,
+                        height: zoom.rows - box.rows }) ] : []),
+                    ...frame(label, width, box, tile.thumb ?
+                        Image({ key: `thumb-${tile.n}`, source: { png: tile.thumb.png },
+                            columns: box.columns, rows: box.rows, alt: `[Image #${tile.n}]` }) :
+                        Box({ width: box.columns, height: box.rows, alignItems: "center",
+                            justifyContent: "center", children: Text({ dimColor: true, wrap: "truncate",
+                                children: tile.thumb === null ? "no preview" : "loading" }) })),
+                    ...(thumb ? [ Box({ position: "absolute", top: 0, left: 0, display: "none",
+                        hover: { scope, display: "flex" }, flexDirection: "column",
+                        width: inner(zoom, label) + CHROME_COLUMNS, children: frame(label, inner(zoom, label), zoom,
+                            Image({ key: `zoom-${tile.n}`, source: { png: thumb.png },
+                                columns: zoom.columns, rows: zoom.rows, alt: `[Image #${tile.n}]` })) }) ] : [])
+                ] }),
+                ...(thumb && aside > 0 ? [ Box({ display: "none", hover: { scope, display: "flex" },
+                    flexShrink: 0, width: aside }) ] : []) ]
+        })
+
+        /*  lay out the tiles bottom-aligned from the left  */
         return Box({ flexDirection: "column", children: [
-            Box({ flexDirection: "row", columnGap: GAP, children: [
-                ...tiles.slice(0, cells.length).map((tile, i) => {
-                    const { columns, rows } = cells[i]!
-                    const label = labels[i]!
-                    const width = inner(cells[i]!, label)
-                    const left  = Math.floor((width - label.length) / 2)
-                    const side  = () => Text({ dimColor: true, children: Array(rows).fill("│").join("\n") })
-                    return Box({ key: `tile-${tile.n}`, flexDirection: "column", flexShrink: 0,
-                        width: width + CHROME_COLUMNS, children: [
-                            Text({ dimColor: true, wrap: "truncate", children: `╭${"─".repeat(width)}╮` }),
-                            Box({ flexDirection: "row", children: [
-                                side(),
-                                Box({ width, height: rows, flexShrink: 0, flexDirection: "column",
-                                    alignItems: "center", children: [
-                                        tile.thumb ?
-                                            Image({ key: `thumb-${tile.n}`, source: { png: tile.thumb.png },
-                                                columns, rows, alt: `[Image #${tile.n}]` }) :
-                                            Box({ width: columns, height: rows, alignItems: "center",
-                                                justifyContent: "center", children: Text({ dimColor: true,
-                                                    wrap: "truncate",
-                                                    children: tile.thumb === null ? "no preview" : "loading" }) })
-                                    ] }),
-                                side()
-                            ] }),
-                            Text({ dimColor: true, wrap: "truncate", children:
-                                `╰${"─".repeat(left)}${label}${"─".repeat(width - left - label.length)}╯` })
-                        ] })
-                }),
+            Box({ flexDirection: "row", alignItems: "flex-end", columnGap: GAP, children: [
+                ...drawn,
                 ...(hidden > 0 ? [ Text({ dimColor: true, children: `+${hidden}` }) ] : [])
             ] }),
             below

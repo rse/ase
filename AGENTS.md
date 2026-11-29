@@ -118,7 +118,8 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         pasted into the prompt, referenced by their `[Image #<n>]` tags, taken
         from the image cache of the session, rasterized by the MCP tool
         `ase_rasterize`, and shown as a row of thumbnails in the band above the
-        prompt, only on terminals with inline images, derived from
+        prompt, the one at the cursor resp. under the pointer twice as large,
+        only on terminals with inline images, derived from
         `claude-image-view`),
         `ase-mods-render-table.ts` for the table rendering (the Markdown
         tables of a reply, which Claude Code draws vertically for a too narrow
