@@ -30,7 +30,7 @@ import { relaySchema, relayTls }         from "./ase-agent-relay-server-cli.js"
 import { flattenDefinition, followupTokens } from "./ase-agent-definition-loader.js"
 import type { ResolvedDefinition }       from "./ase-agent-definition-core.js"
 import type { DefinedAgent }             from "./ase-agent-runtime-engine.js"
-import { processDir, readState, writeState, stateAlive, validateName, agentDefaults } from "./ase-agent-process.js"
+import { processDir, readState, writeState, stateAlive, validateName, agentDefaults, AGENT_ERROR_ENV } from "./ase-agent-process.js"
 import type { ProcessState }             from "./ase-agent-process.js"
 
 /*  the minimum and maximum delay of restarting an exited member (doubled on each restart
@@ -230,7 +230,8 @@ type FleetPlan = {
     command-line arguments, its additional environment variables, its process (while
     running) and the start time of the process (once known, else empty), the time of its
     last start, its current restart delay, its number of restarts, its pending restart
-    (while awaiting it), and whether its process was already asked to terminate  */
+    (while awaiting it), whether its process was already asked to terminate, and the
+    error its process last failed with (as recorded by an agent, else empty)  */
 type FleetMember = {
     name:      string
     kind:      string
@@ -243,6 +244,7 @@ type FleetMember = {
     restarts:  number
     timer:     ReturnType<typeof setTimeout> | undefined
     signalled: boolean
+    error:     string
 }
 
 /*  the process state of a running fleet: its configuration file, whether all its members
@@ -526,12 +528,29 @@ export default class AgentFleetCommand extends DaemonCommand {
         const entry     = fileURLToPath(new URL("./ase.js", import.meta.url))
         const start     = await pidStart(process.pid)
         const member    = (name: string, kind: string, args: string[], env: Record<string, string> = {}): FleetMember =>
-            ({ name, kind, args, env, child: null, start: "", since: 0, delay: RESTART_MIN_MS, restarts: 0, timer: undefined, signalled: false })
+            ({ name, kind, args, env, child: null, start: "", since: 0, delay: RESTART_MIN_MS, restarts: 0, timer: undefined, signalled: false, error: "" })
+        const errorFile = (name: string) => path.join(processDir(), `${name}.error`)
         const members: FleetMember[] = [
             ...(plan.relay !== null ? [ member("relay", "relay", [ "agent", "relay", "start", "-f", ...plan.relay.args ],
                 plan.relay.token !== null ? { ASE_AGENT_RELAY_TOKEN: plan.relay.token } : {}) ] : []),
-            ...plan.agents.map((agent) => member(agent.name, agent.kind, [ "agent", agent.kind, "start", "-f", ...agent.args ]))
+            ...plan.agents.map((agent) => member(agent.name, agent.kind, [ "agent", agent.kind, "start", "-f", ...agent.args ],
+                { [AGENT_ERROR_ENV]: errorFile(agent.name) }))
         ]
+
+        /*  consume the error recorded by an exited member (see "AGENT_ERROR_ENV"),
+            as the suffix of the report of its exit (empty if none was recorded)  */
+        const failed = (m: FleetMember): string => {
+            const file = errorFile(m.name)
+            let error = ""
+            try {
+                error = fs.readFileSync(file, "utf8").trim().replace(/\s*\n\s*/g, " ")
+                fs.rmSync(file, { force: true })
+            }
+            catch (_err) {
+                /*  no error recorded  */
+            }
+            return error !== "" ? `: ${error}` : ""
+        }
         let ready    = false
         let stopping = false
 
@@ -610,6 +629,7 @@ export default class AgentFleetCommand extends DaemonCommand {
             whenever it exits, until the fleet is stopped (a member exiting during the initial
             startup of the others is restarted once the fleet is ready)  */
         const launch = (m: FleetMember): ChildProcess => {
+            fs.rmSync(errorFile(m.name), { force: true })
             const child = spawn(process.execPath, [ entry, "-l", this.log.logLevel(), ...m.args ], {
                 detached: true,
                 stdio:    [ "ignore", "inherit", "inherit" ],
@@ -620,6 +640,7 @@ export default class AgentFleetCommand extends DaemonCommand {
             m.since     = Date.now()
             m.timer     = undefined
             m.signalled = false
+            m.error     = ""
             pidStart(child.pid ?? 0).then((start) => {
                 if (m.child === child) {
                     m.start = start
@@ -631,15 +652,16 @@ export default class AgentFleetCommand extends DaemonCommand {
             child.once("exit", (code, signal) => {
                 m.child = null
                 m.start = ""
+                m.error = failed(m)
                 if (stopping) {
                     proceed()
                     return
                 }
                 if (ready)
-                    restart(m, `exited (${signal ?? `code ${code}`})`)
+                    restart(m, `exited (${signal ?? `code ${code}`})${m.error}`)
                 else
                     this.log.write("warning", `${this.label}: ${m.name} exited (${signal ?? `code ${code}`}) ` +
-                        "during the startup of the fleet")
+                        `during the startup of the fleet${m.error}`)
                 save()
             })
             save()
@@ -671,7 +693,7 @@ export default class AgentFleetCommand extends DaemonCommand {
                 const child = launch(m)
                 const state = path.join(processDir(), `${m.name}.yaml`)
                 return this.awaitChild(child, () => readState(state)?.pid === child.pid, AGENT_STARTUP_MS)
-                    .then((fail) => fail !== null ? `${m.name} ${fail}` : null)
+                    .then((fail) => fail !== null ? `${m.name} ${fail}${m.error}` : null)
             }))
             failure = fails.find((fail) => fail !== null) ?? null
         }

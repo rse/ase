@@ -381,6 +381,12 @@ branches of the task (unless checked out for another task) are refreshed
 from the origin, and afterwards a changed `branch:` changeset resp. target
 is pushed back to the origin, where a rejected push fails the task.
 
+A `branch:` changeset moved on the origin meanwhile (e.g., by a human
+pushing onto it while the task was processed) is first caught up with:
+the work is rebased onto the moved branch and pushed again, so the
+commits of others are never overwritten. Only a conflicting rebase is
+aborted and the push counts as rejected.
+
 If such a push fails after the skill already put the task into its
 success state, the work is kept as the branch `ase-agent-rescue/`*id*
 in the clone, the task is tagged with the value `failed`, and the
@@ -407,9 +413,15 @@ the agent, `%h` to a hash value unique to the process, and `%%` to `%`.
 A missing *dir* is created private to the current user (and removed
 again on termination if empty), while an existing *dir* has to be a
 directory (no symbolic link) owned by the current user. A sub-directory
-*name* left over by an earlier run is removed only if its owning
-process is no longer alive and it holds no work preserved for a manual
-recovery, and otherwise refused.
+*name* left over by an earlier run is refused while its owning process
+is still alive, and otherwise removed.
+
+If it holds work preserved for a manual recovery, it is instead moved
+aside to *name*`.preserved-`*timestamp* (with the links between the
+clone and its Git worktrees repaired), and a warning names it, so a
+preserved clone blocks neither the agent nor its fleet. Recover the
+work from the branch `ase-agent-rescue/`*id* resp. the worktrees named
+in its file `.preserved`, and remove the directory afterwards.
 
 ## AGENT RELAY
 

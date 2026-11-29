@@ -16,9 +16,10 @@ import { execa }                    from "execa"
 import { Worktree }                 from "./ase-util-worktree.js"
 import type { AgentTask, AgentLog } from "./ase-agent-runtime-task.js"
 
-/*  the temporary directory of an agent, and the base directory of "--tempdir"
-    if created by the agent (else empty)  */
-export type TempDir = { dir: string, base: string }
+/*  the temporary directory of an agent, the base directory of "--tempdir" if created
+    by the agent (else empty), and the directory to which an earlier temporary directory
+    holding work preserved for a manual recovery was moved aside (else empty)  */
+export type TempDir = { dir: string, base: string, aside: string }
 
 /*  the hash value of "%h" in "--tempdir", unique to the agent process  */
 const tempHash = crypto.randomBytes(4).toString("hex")
@@ -56,12 +57,13 @@ export const pidStart = async (pid: number): Promise<string> => {
     the sub-directory <name> of the "--tempdir" directory, whose "%p" is expanded to the process
     id, "%h" to the hash value, and "%%" to "%", which is created privately if missing, and else
     has to be a non-aliased directory owned by the current user (a leftover sub-directory of an
-    earlier run which stopped before its cleanup is replaced, but neither one of a still running
+    earlier run which stopped before its cleanup is replaced, but not one of a still running
     agent process, e.g. of another "ase agent" with the same agent name and the same fixed
-    "--tempdir", nor one holding work preserved for a manual recovery)  */
+    "--tempdir", while one holding work preserved for a manual recovery is moved aside, see
+    "tempAside", so it blocks neither this agent nor a fleet of agents)  */
 export const tempDir = async (name: string, spec: string): Promise<TempDir> => {
     if (spec === "")
-        return { dir: await fs.promises.realpath(await fs.promises.mkdtemp(path.join(os.tmpdir(), `ase-agent-${name}-`))), base: "" }
+        return { dir: await fs.promises.realpath(await fs.promises.mkdtemp(path.join(os.tmpdir(), `ase-agent-${name}-`))), base: "", aside: "" }
     const base = path.resolve(spec.replace(/%([ph%])/g, (_m, c: string) =>
         c === "p" ? String(process.pid) : c === "h" ? tempHash : "%"))
     const created = await fs.promises.mkdir(base, { recursive: true, mode: 0o700 }) !== undefined
@@ -71,20 +73,48 @@ export const tempDir = async (name: string, spec: string): Promise<TempDir> => {
     const dir   = path.join(await fs.promises.realpath(base), name)
     const inUse = () => new Error(`agent: temporary directory "${dir}" is in use by another running agent process ` +
         "(use a \"--tempdir\" with \"%p\" or \"%h\", or another \"--name\")")
+    let aside = ""
     if (fs.existsSync(dir)) {
         const pid = Number.parseInt(await fs.promises.readFile(path.join(dir, tempOwner), "utf8").catch(() => ""), 10)
         if (pid !== process.pid && pidAlive(pid))
             throw inUse()
         if (fs.existsSync(path.join(dir, tempPreserved)))
-            throw new Error(`agent: temporary directory "${dir}" holds work preserved by an earlier run ` +
-                `(see "${path.join(dir, tempPreserved)}") -- recover and remove it manually`)
-        await fs.promises.rm(dir, { recursive: true, force: true })
+            aside = await tempAside(dir)
+        else
+            await fs.promises.rm(dir, { recursive: true, force: true })
     }
     await fs.promises.mkdir(dir, { mode: 0o700 }).catch((err: unknown) => {
         throw (err as NodeJS.ErrnoException).code === "EEXIST" ? inUse() : err
     })
     await fs.promises.writeFile(path.join(dir, tempOwner), `${process.pid}\n`)
-    return { dir, base: created ? base : "" }
+    return { dir, base: created ? base : "", aside }
+}
+
+/*  move a temporary directory <dir> holding work preserved for a manual recovery aside to
+    the unique sibling "<dir>.preserved-<timestamp>[-<n>]" and resolve to its path, where
+    the links between the clone inside it and its worktrees (recorded with absolute paths
+    by Git) are repaired, as otherwise the preserved work could not be recovered anymore  */
+const tempAside = async (dir: string): Promise<string> => {
+    const stamp = new Date().toISOString().replace(/\.\d+Z$/, "").replace(/[-:]/g, "").replace("T", "-")
+    let aside = `${dir}.preserved-${stamp}`
+    for (let n = 2; fs.existsSync(aside); n++)
+        aside = `${dir}.preserved-${stamp}-${n}`
+    await fs.promises.rename(dir, aside)
+    const clone = path.join(aside, "clone")
+    const admin = path.join(clone, ".git", "worktrees")
+    const moved: string[] = []
+    for (const entry of await fs.promises.readdir(admin).catch(() => [] as string[])) {
+        const gitdir = (await fs.promises.readFile(path.join(admin, entry, "gitdir"), "utf8").catch(() => "")).trim()
+        if (gitdir.startsWith(dir + path.sep))
+            moved.push(path.dirname(aside + gitdir.slice(dir.length)))
+    }
+    if (moved.length > 0) {
+        const result = await execaJob("git", [ "worktree", "repair", ...moved ], { cwd: clone, reject: false })
+        if (result.exitCode !== 0)
+            await fs.promises.writeFile(path.join(aside, tempPreserved),
+                `moved aside to "${aside}", but its Git worktrees not repaired: ${result.stderr.trim()}\n`, { flag: "a" })
+    }
+    return aside
 }
 
 /*  the tails of the in-process mutual exclusions per key  */

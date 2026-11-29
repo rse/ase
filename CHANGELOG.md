@@ -2,6 +2,14 @@
 ChangeLog
 =========
 
+2.1.9 (2026-11-29)
+------------------
+
+-   BUGFIX [code, docs]: Resilient Agent Branch Publishing and Fleet Startup
+    A changeset branch moved on the origin meanwhile is rebased onto it and pushed again instead
+    of being rescued, a preserved temporary directory is moved aside to `<name>.preserved-<time>`
+    instead of blocking every start, and the fleet reports the error of a failed member.
+
 2.1.8 (2026-11-29)
 ------------------
 

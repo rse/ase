@@ -141,7 +141,8 @@ In mode `implement`, the `Changeset:` of the task (or the configured
   the `.ase` directory is never committed.
 
   The worktree of the agent is removed again only if clean. Under
-  `--repo`, the branch is pushed to the origin of the clone and, if
+  `--repo`, the branch is pushed to the origin of the clone (after
+  rebasing it onto the origin branch, if moved meanwhile) and, if
   the push is rejected, kept as the branch `ase-agent-rescue/`*id* in
   the preserved clone, also for a partial change set of a task put
   into `STALLED`.

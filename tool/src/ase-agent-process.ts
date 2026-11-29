@@ -32,6 +32,10 @@ type AgentState = ProcessState & { kind: string }
 /*  the duration after which the start lock of an agent counts as stale  */
 const startStale = 10 * 1000
 
+/*  the environment variable through which a supervisor (the fleet) passes the file
+    into which a started agent records the error it fails with (so it can report it)  */
+export const AGENT_ERROR_ENV = "ASE_AGENT_ERROR_FILE"
+
 /*  the directory of the process files of the agents (and of their fleet) of the project  */
 export const processDir = (): string => {
     const root = projectRoot()
@@ -241,7 +245,20 @@ export default class AgentProcessCommand extends DaemonCommand {
             .option("-f, --foreground", "run the agent in the foreground, logging to the terminal, " +
                 "until it is interrupted or stopped")
             .action(async (opts: AgentOpts & { foreground?: boolean }) => {
-                process.exitCode = await this.doStart(start, opts)
+                const errorFile = process.env[AGENT_ERROR_ENV] ?? ""
+                Reflect.deleteProperty(process.env, AGENT_ERROR_ENV)
+                process.exitCode = await this.doStart(start, opts).catch((err: unknown) => {
+                    /*  record the error synchronously (as the process exits right afterwards),
+                        where a failed recording never masks the error itself  */
+                    try {
+                        if (errorFile !== "")
+                            fs.writeFileSync(errorFile, `${err instanceof Error ? err.message : String(err)}\n`)
+                    }
+                    catch (_err) {
+                        /*  ignore  */
+                    }
+                    throw err
+                })
             })
         group.addCommand(start)
 

@@ -76,6 +76,10 @@ export class AgentWorkspace {
             return
         this.temp  = await tempDir(this.host.name, this.tempdir)
         this.clone = path.join(this.temp.dir, "clone")
+        if (this.temp.aside !== "")
+            await this.host.write("warning", `temporary directory "${this.temp.dir}" held work preserved ` +
+                `by an earlier run -- moved aside to "${this.temp.aside}" for a manual recovery ` +
+                `(see "${path.join(this.temp.aside, tempPreserved)}")`)
         await execaJob("git", [ "clone", "--quiet", this.repo, this.clone ])
         this.head = (await execaJob("git", [ "branch", "--show-current" ], { cwd: this.clone })).stdout.trim()
         await execaJob("git", [ "checkout", "--quiet", "--detach" ], { cwd: this.clone })
@@ -210,6 +214,32 @@ export class AgentWorkspace {
         await gitLocked(root, () =>
             execaJob("git", [ "push", "--quiet", "origin", `refs/heads/${branch}:refs/heads/${branch}` ], { cwd: root }))
         await log("info", `branch "${branch}" pushed to "${this.repo}"`)
+    }
+
+    /*  catch up with a branch moved on the origin of "--repo" since its refreshing (e.g. by a
+        human pushing onto it while the task was processed), whose publishing was hence rejected,
+        if <root> belongs to its temporary clone: rebase the branch, checked out in the worktree
+        <dir>, onto the moved origin branch (never overwriting the commits of others), and resolve
+        to true if the publishing is worth a retry, else (e.g. on a conflict) to false  */
+    private async catchUp (root: string, dir: string, branch: string, log: AgentLog): Promise<boolean> {
+        if (!this.cloned(root))
+            return false
+        return gitLocked(root, async () => {
+            const remote = `refs/remotes/origin/${branch}`
+            if ((await execaJob("git", [ "fetch", "--quiet", "origin", `+refs/heads/${branch}:${remote}` ],
+                { cwd: root, reject: false })).exitCode !== 0
+                || (await execaJob("git", [ "merge-base", "--is-ancestor", remote, `refs/heads/${branch}` ],
+                    { cwd: root, reject: false })).exitCode === 0)
+                return false
+            if ((await execaJob("git", [ "rebase", "--quiet", remote ], { cwd: dir, reject: false })).exitCode !== 0) {
+                await execaJob("git", [ "rebase", "--abort" ], { cwd: dir, reject: false })
+                await log("warning", `branch "${branch}" moved on "${this.repo}" meanwhile -- ` +
+                    "rebasing onto it failed (conflict)")
+                return false
+            }
+            await log("info", `branch "${branch}" moved on "${this.repo}" meanwhile -- rebased onto it`)
+            return true
+        })
     }
 
     /*  delete a branch from the origin of "--repo", if <root> belongs to its temporary
@@ -396,8 +426,9 @@ export class AgentWorkspace {
                 they would be committed onto the branch, too), process the task inside it
                 in place, and afterwards commit the result onto the branch (also a partial
                 one, as the plan tracks it) and publish it to the origin of a temporarily
-                cloned repository, where the worktree of the agent is removed only if clean
-                and a branch which could not be published is rescued (as the commit would
+                cloned repository, where the worktree of the agent is removed only if clean, a
+                branch moved on the origin meanwhile is caught up with (see "catchUp"), and a
+                branch which could still not be published is rescued (as the commit would
                 otherwise be lost with the clone, see "Agent.settle"), so the change set is not lost  */
             let dir   = await gitWorktree(cwd, changeset.name)
             const own = dir === ""
@@ -433,6 +464,10 @@ export class AgentWorkspace {
                         else
                             await log("warning", `no change set to commit onto branch "${changeset.name}"`)
                         await this.publish(cwd, changeset.name, log).catch(async (err: unknown) => {
+                            if (!(await this.catchUp(cwd, dir, changeset.name, log)))
+                                throw err
+                            await this.publish(cwd, changeset.name, log)
+                        }).catch(async (err: unknown) => {
                             await this.rescue(cwd, changeset.name, task, log).catch((err2: unknown) =>
                                 log("error", `rescuing branch "${changeset.name}" failed: ` +
                                     (err2 instanceof Error ? err2.message : String(err2))))
