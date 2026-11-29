@@ -12,7 +12,8 @@
     the manual band ("ase-mods-help-show.ts"), the manpage browser
     ("ase-mods-help-browse.ts"), the hint band ("ase-mods-help-hint.ts"),
     the task band ("ase-mods-task-edit.ts"), the image and diagram
-    rendering ("ase-mods-render-image.ts"), the table rendering
+    rendering ("ase-mods-render-image.ts"), the thumbnail rendering
+    ("ase-mods-render-thumbnail.ts"), the table rendering
     ("ase-mods-render-table.ts"), and the cache controller
     ("ase-mods-cache.ts").
     As the engine loads only a module spelling "on", "$", and "next" literally,
@@ -30,6 +31,7 @@ import { modHelpBrowse }      from "./ase-mods-help-browse"
 import { modHelpHint }        from "./ase-mods-help-hint"
 import { modTaskEdit, TOOL }  from "./ase-mods-task-edit"
 import { modRenderImage, TOOL as IMAGE, DIAGRAM, graphics } from "./ase-mods-render-image"
+import { modRenderThumbnail } from "./ase-mods-render-thumbnail"
 import { modRenderTable }     from "./ase-mods-render-table"
 import { modCacheControl, type Controller, COMMAND as CACHE } from "./ase-mods-cache"
 
@@ -64,7 +66,8 @@ export const register: Register = (on, options) => {
 
     /*  the grill table, the decision matrix, the intent help, the synopsis form,
         the manual band, the manpage browser, the hint band, the task band, the
-        image rendering, the table rendering, and the cache controller  */
+        image rendering, the thumbnail rendering, the table rendering, and the
+        cache controller  */
     const grill    = modGrill()
     const evaluate = modEvaluate()
     const intent   = modHelpFind()
@@ -74,6 +77,7 @@ export const register: Register = (on, options) => {
     const hint     = modHelpHint()
     const task     = modTaskEdit()
     const image    = modRenderImage()
+    const thumb    = modRenderThumbnail()
     const table    = modRenderTable()
     const cache    = modCacheControl()
 
@@ -87,7 +91,8 @@ export const register: Register = (on, options) => {
         can show inline images, as a diagram in text art is illegible), so the
         absence of the first tells "ase-task-edit --interactive" that no band exists,
         resp. the absence of the others tells the skills to provide no details
-        resp. to render ASCII diagrams instead  */
+        resp. to render ASCII diagrams instead, and poll the prompt for pasted
+        images only where the terminal can show their thumbnails as inline images  */
     on("session.start", async ($, e, next) => {
         if (e.isInteractive && e.surface === "terminal") {
             probed = graphics({
@@ -102,8 +107,21 @@ export const register: Register = (on, options) => {
             await $.tool.register(TOOL)
             await $.tool.register(DETAILS)
             await $.tool.register(IMAGE)
-            if (await probed)
+            if (await probed) {
                 await $.tool.register(DIAGRAM)
+                thumb.start({
+                    every:      (ms, fn) => $.clock.every(ms, fn),
+                    prompt:     () => $.prompt.read(),
+                    invalidate: () => $.ui.invalidate("ui.render"),
+                    session:    () => $.session.id(),
+                    entries:    (dir) => $.fs.list(dir),
+                    exists:     (path) => $.fs.exists(path),
+                    run:        (argv) => $.process.run(argv),
+                    tmpdir:     () => $.env.get("CLAUDE_CODE_TMPDIR"),
+                    rasterize:  (args) => $.mcp.call("plugin_ase_ase", "ase_rasterize", args),
+                    bytes:      async (file) => (await $.fs.read(file, { as: "bytes" })).base64
+                })
+            }
         }
         await $.command.register(CACHE)
         await cache.start({ id: await $.session.id(), interactive: e.isInteractive }, controller($))
@@ -399,6 +417,7 @@ export const register: Register = (on, options) => {
         reset()
         manual.reset()
         hint.reset()
+        thumb.reset()
         task.submit(e.text)
         $.ui.invalidate("ui.render")
         return next(e)
@@ -424,23 +443,29 @@ export const register: Register = (on, options) => {
     })
 
     /*  draw the intent band resp. the synopsis form, else the manual page, else
-        the task, else the argument hint, else the cache escalation (on top of the
-        drawing beneath), into the band above the prompt (terminal only)  */
+        the task, else the thumbnails of the pasted images above the argument hint,
+        else above the cache escalation (on top of the drawing beneath), into the
+        band above the prompt (terminal only)  */
     on("ui.render", { component: "AbovePrompt", surface: "terminal" }, async ($, e, next) => {
         const drawn = await next(e)
         const ui    = $.ui.resolve(e)
         image.track(e.viewport)
-        return shown()?.render(e, ui) ?? manual.render(e, ui) ?? task.render(e, ui) ?? hint.render(e, ui)
-            ?? cache.render(e, ui, drawn, controller($)) ?? drawn
+        return shown()?.render(e, ui) ?? manual.render(e, ui) ?? task.render(e, ui)
+            ?? thumb.render(e, ui, hint.render(e, ui) ?? cache.render(e, ui, drawn, controller($)) ?? drawn, {
+                sleep: (ms) => $.clock.sleep(ms),
+                blit:  (args) => $.ui.blit(args)
+            })
     }).catch(($, e, next) => {
         /*  close a failed intent band resp. synopsis form, restore the prompt
             resp. the command as typed (instead of the held prompt), resp. close
-            a failed manual band, task band, and hint band, and keep the drawing beneath  */
+            a failed manual band, task band, hint band, and thumbnails, and keep the
+            drawing beneath  */
         const text = cancel()
         if (text === undefined) {
             manual.reset()
             task.reset()
             hint.reset()
+            thumb.reset()
         }
         if (text !== undefined)
             $.prompt.fill({ text }).catch(() => {

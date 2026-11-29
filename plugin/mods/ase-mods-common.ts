@@ -7,8 +7,8 @@
 /*  Claude Code function hooks module ("mod", EARLY ACCESS):
     Common parts, shared by the grill table, the decision matrix, the intent
     help, the synopsis form, the manual band, the manpage browser, the hint band,
-    the task band, the image rendering, the table rendering, and the cache
-    controller: the rows of the Markdown tables, the styled characters of the
+    the task band, the image rendering, the thumbnail rendering, the table
+    rendering, and the cache controller: the rows of the Markdown tables, the styled characters of the
     terminal drawing, their Markdown conversion, wrapping, and framing, and the
     contract, keys, geometry, and drawing of the master/detail view in the band
     above the prompt.  */
@@ -24,8 +24,10 @@ import type { Elements, Frozen, MatchedEvent, McpToolResult, ModelCompleteReques
     (with its entity tag), the running of a repeating timer, the rasterizing
     of an image (by the MCP tool "ase_rasterize"), the rendering of a diagram
     (by the MCP tool "ase_diagram"), the reading of a file as bytes (base64),
-    the swapping of the source of a drawn keyed image, and the probe whether
-    the terminal can show inline images  */
+    the swapping of the source of a drawn keyed image, the probe whether
+    the terminal can show inline images, the id of the session, the listing
+    of a directory, the existence of a path, the running of a command, and
+    the base of the temporary directories of Claude Code ("CLAUDE_CODE_TMPDIR")  */
 export type Engine = {
     invalidate: () => void,
     read:       (file: string) => Promise<string>,
@@ -41,7 +43,12 @@ export type Engine = {
     diagram:    (args: Record<string, unknown>) => Promise<McpToolResult>,
     bytes:      (file: string) => Promise<string>,
     blit:       (args: UiBlitArgs) => Promise<UiBlitResult>,
-    graphics:   () => Promise<boolean>
+    graphics:   () => Promise<boolean>,
+    session:    () => Promise<string>,
+    entries:    (dir: string) => Promise<{ name: string, kind: string }[]>,
+    exists:     (path: string) => Promise<boolean>,
+    run:        (argv: string[]) => Promise<{ exitCode: number, stdout: string }>,
+    tmpdir:     () => Promise<string | undefined>
 }
 
 /*  the colors of a picked (resp. selected or focused) item, of a code span,

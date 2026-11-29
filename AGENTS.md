@@ -113,6 +113,12 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         width, and shown below the row of the tool call, where on terminals
         without inline images an image is shown as Unicode half-block text
         art, while `ase_mods_diagram` is not provided, so diagrams stay ASCII),
+        `ase-mods-render-thumbnail.ts` for the thumbnail rendering (the images
+        pasted into the prompt, referenced by their `[Image #<n>]` tags, taken
+        from the image cache of the session, rasterized by the MCP tool
+        `ase_rasterize`, and shown as a row of thumbnails in the band above the
+        prompt, only on terminals with inline images, derived from
+        `claude-image-view`),
         and `ase-mods-render-table.ts` for the table rendering (the Markdown
         tables of a reply, which Claude Code draws vertically for a too narrow
         terminal, redrawn as records with aligned keys and hanging-indented

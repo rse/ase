@@ -5,6 +5,11 @@ ChangeLog
 2.1.8 (2026-11-27)
 ------------------
 
+-   FEATURE [code, docs]: Thumbnails of Pasted Images
+    The new function hooks module `ase-mods-render-thumbnail.ts` (derived from `claude-image-view`)
+    shows the images pasted into the prompt as a row of thumbnails in the band above the prompt,
+    rasterized via `ase_rasterize`, but only on terminals with inline images.
+
 -   IMPROVEMENT [code, docs]: Self-Reviewed Task Plans
     `ase-task-edit` self-reviews every generated or refined plan for coverage, decisive bullet-points
     (no gaps, no transcripts), consistent names, and uncovered failure modes, and hints at
