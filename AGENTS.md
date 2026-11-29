@@ -143,7 +143,7 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         command group: `setup`, `config`, `alias`, `service`, `mcp`, `hook`,
         `statusline`, `task`, `task-board`, `agent`, `artifact`, `spec`,
         `man`, `util`, and
-        `util-{meta,diagram,worktree,mint,metric,rasterize,compat,cve,vex,session}`
+        `util-{meta,diagram,worktree,mint,metric,rasterize,compat,cve,vex,session,open}`
 
     -   `tool/src/ase-alias-core.ts`: the skill command aliases of
         `ase alias` (loading, merging, and modifying the alias files of
@@ -524,7 +524,9 @@ Beyond `ase setup`, the CLI provides:
     VEX status of the project on a CVE, out of its local CSAF, CycloneDX,
     OpenVEX, or SPDX 3 documents), `ase util session` (the metadata and the
     normalized event timeline of the on-disk transcript of a Claude Code, Codex,
-    or Copilot CLI session), and
+    or Copilot CLI session), `ase util open` (the opening of a file, a URL, or
+    the payload of standard input with the default or a given app of the
+    platform, similar to `open-cli`), and
     `ase util compat` (expected probe values of the `ase-meta-compat`
     self-test skill, for inspection by humans)
 

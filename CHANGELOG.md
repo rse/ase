@@ -5,6 +5,11 @@ ChangeLog
 2.1.8 (2026-11-29)
 ------------------
 
+-   FEATURE [code, docs]: File and URL Opening via CLI
+    The new command `ase util open` (similar to `open-cli`) opens a file, a URL, or the payload of
+    standard input with the default or a given app of the platform, through the NPM package `open`,
+    with portable app names like `browser` or `firefox`.
+
 -   IMPROVEMENT [code, docs]: Portable Browser Opening of Web Board
     `ase task board --web` opens the web board through the NPM package `open` instead of a
     hand-rolled `open`/`start`/`xdg-open` switch, gaining WSL support and a bundled `xdg-open`.

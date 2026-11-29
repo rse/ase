@@ -44,6 +44,11 @@
 \[`-f`|`--format` *format*\]
 \[*session-id*\]
 
+`ase util open`
+\[*options*\]
+\[*target*|`-`\]
+\[`--` *app* \[*argument* \[...\]\]\]
+
 ## DESCRIPTION
 
 **ase util** is the entry point group for miscellaneous utility
@@ -103,6 +108,10 @@ with status `1`.
   *OpenAI Codex CLI*, or *GitHub Copilot CLI* session as metadata and a
   normalized event timeline. See `ase-util-session`(1).
 
+- `ase util open` \[*options*\] \[*target*|`-`\] \[`--` *app* \[...\]\]:
+  Open a file, a URL, or the payload of standard input with the default
+  (or a given) app of the platform. See `ase-util-open`(1).
+
 ## EXIT STATUS
 
 The group command without a sub-command exits with status `1`.
@@ -112,7 +121,7 @@ The group command without a sub-command exits with status `1`.
 `ase`(1), `ase-util-meta`(1), `ase-util-compat`(1),
 `ase-util-diagram`(1), `ase-util-worktree`(1), `ase-util-mint`(1),
 `ase-util-metric`(1), `ase-util-rasterize`(1), `ase-util-cve`(1),
-`ase-util-vex`(1), `ase-util-session`(1).
+`ase-util-vex`(1), `ase-util-session`(1), `ase-util-open`(1).
 
 ## AUTHOR
 

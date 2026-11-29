@@ -72,7 +72,8 @@ const subCommands: Record<string, Record<string, Registrar>> = {
         rasterize: async (p) => attach(import("./ase-util-rasterize.js"), p),
         cve:       async (p) => attach(import("./ase-util-cve.js"), p),
         vex:       async (p) => attach(import("./ase-util-vex.js"), p),
-        session:   async (p) => attach(import("./ase-util-session.js"), p)
+        session:   async (p) => attach(import("./ase-util-session.js"), p),
+        open:      async (p) => attach(import("./ase-util-open.js"), p)
     }
 }
 
