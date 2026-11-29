@@ -8,7 +8,7 @@
 \[`-b`|`--background`\]
 \[`-n`|`--new-instance`\]
 \[`-e`|`--extension` *ext*\]
-\[*target*|`-`\]
+\[*target*\[`:`*line*\]|`-`\]
 \[`--` *app* \[*argument* \[...\]\]\]
 
 ## DESCRIPTION
@@ -25,6 +25,15 @@ the extension of `--extension` and opened. Without `--wait`, the
 temporary file is kept, as the app reads it only after the command has
 exited.
 
+A file *target* suffixed with `:`*line* (starting at `1`) is opened at
+the line in an editor instead of the default app: in the command line
+of `$VISUAL`, else of `$EDITOR`, else in *Visual Studio Code* if `code`
+is in `$PATH`, else in `vim` if it is in `$PATH`, else in `vi`. The
+line is passed as `--goto` *file*`:`*line* to *Visual Studio Code* and
+its forks, as *file*`:`*line* to `subl`, `zed`, and `hx`, and as
+`+`*line* *file* to all other editors (like `vim`, `nano`, or `emacs`).
+A GUI editor is waited for only with `--wait`, a terminal editor always.
+
 ## OPTIONS
 
 - \[`-h`|`--help`\]:
@@ -33,14 +42,16 @@ exited.
 - \[`-w`|`--wait`\]:
   Wait for the opened app to exit, and fail if it exits with a
   non-zero status. On Windows, this requires an explicit *app*. A
-  browser which is already running usually returns immediately.
+  browser which is already running usually returns immediately. For a
+  file with a line in a GUI editor, wait for the editor tab to close.
 
 - \[`-b`|`--background`\]:
   Do not bring the app to the foreground (macOS only).
 
 - \[`-n`|`--new-instance`\]:
   Open a new instance of the app, even if it is already running (macOS
-  only, as other platforms always open a new instance).
+  only, as other platforms always open a new instance). For a file with
+  a line in *Visual Studio Code*, open a new window.
 
 - \[`-e`|`--extension` *ext*\]:
   The file extension of the payload of standard input, with or without
@@ -48,9 +59,11 @@ exited.
 
 ## ARGUMENTS
 
-- \[*target*|`-`\]:
+- \[*target*\[`:`*line*\]|`-`\]:
   The file or URL to open, or `-` for the payload of standard input.
-  A file has to exist and is opened by its absolute path.
+  A file has to exist and is opened by its absolute path. A file
+  suffixed with `:`*line* is opened at the line in an editor (unless a
+  file of this full name exists), and cannot be opened with an *app*.
 
 - \[`--` *app* \[*argument* \[...\]\]\]:
   The app to open the *target* with, followed by its arguments. The
@@ -58,17 +71,26 @@ exited.
   names `browser`, `browserPrivate`, `chrome`, `brave`, `firefox`, and
   `edge`, which are mapped to the app of the platform.
 
+## ENVIRONMENT
+
+- `VISUAL`, `EDITOR`:
+  The command line of the editor of a file with a line, where `VISUAL`
+  takes precedence over `EDITOR`.
+
 ## EXIT STATUS
 
 Exits with status `0` on success, and with status `1` on a missing
-target, an empty standard input, a non-existing file, or an app which
-cannot be opened.
+target, an empty standard input, a non-existing file, a file with a
+line given with an app, or an app which cannot be opened.
 
 ## EXAMPLES
 
 ```sh
 # open a file with its default app
 $ ase util open README.md
+
+# open a file at line 42 in $VISUAL, $EDITOR, VS Code, Vim, or Vi
+$ ase util open src/ase.ts:42
 
 # open a URL in the default browser
 $ ase util open https://ase.tools

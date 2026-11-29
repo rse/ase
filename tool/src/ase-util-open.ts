@@ -9,8 +9,10 @@ import os                            from "node:os"
 import path                          from "node:path"
 
 import { Command }                   from "commander"
+import { execa }                     from "execa"
 import open, { apps }                from "open"
 import type { AppName, Options }     from "open"
+import which                         from "which"
 
 import { readStdinBuffer }           from "./ase-lib-stdio.js"
 
@@ -34,7 +36,8 @@ export default class OpenCommand {
             .option("-n, --new-instance", "open a new instance of the app, even if already running (macOS only)")
             .option("-e, --extension <ext>", "file extension of the payload of standard input (default: \"txt\")")
             .argument("[target]", "file or URL to open, or \"-\" for the payload of standard input " +
-                "(default: \"-\" if standard input is no terminal)")
+                "(default: \"-\" if standard input is no terminal), where a file suffixed with " +
+                "\":<line>\" is opened at the line in $VISUAL, $EDITOR, \"code\", \"vim\", or \"vi\"")
             .argument("[app...]", "app to open the target with (a platform-specific name or path, " +
                 "or one of \"browser\", \"browserPrivate\", \"chrome\", \"brave\", \"firefox\", " +
                 "and \"edge\"), followed by its arguments, all after \"--\"")
@@ -43,7 +46,17 @@ export default class OpenCommand {
                 if (target === undefined && process.stdin.isTTY)
                     throw new Error("open: no target given")
                 let temp = ""
-                if (target === undefined || target === "-") {
+                let line = ""
+                const m = target?.match(/^(.+):([1-9]\d*)$/)
+                if (target !== undefined && m !== null && m !== undefined
+                    && !fs.existsSync(target) && fs.existsSync(m[1])) {
+                    /*  resolve a file suffixed with a line (before a URL, as "foo.md:" looks like a scheme)  */
+                    if (app.length > 0)
+                        throw new Error("open: a file with a line cannot be opened with an app")
+                    target = path.resolve(m[1])
+                    line   = m[2]
+                }
+                else if (target === undefined || target === "-") {
                     /*  store the payload of standard input into a temporary file  */
                     const data = await readStdinBuffer()
                     if (data.byteLength === 0)
@@ -70,8 +83,58 @@ export default class OpenCommand {
                         arguments: app.slice(1)
                     } : undefined
                 }
+                let waited = opts.wait === true
                 try {
-                    await open(target, options)
+                    if (line !== "") {
+                        /*  determine the editor: $VISUAL, $EDITOR (both command lines), or else
+                            VS Code, Vim, or Vi (all quoted, as they are taken as command lines, too)  */
+                        const quote = (arg: string) => process.platform === "win32" ?
+                            `"${arg}"` : `'${arg.replace(/'/g, "'\\''")}'`
+                        let editor = process.env.VISUAL ?? ""
+                        if (editor === "")
+                            editor = process.env.EDITOR ?? ""
+                        if (editor === "") {
+                            const code = await which("code").catch(() => "")
+                            const vim  = code === "" ? await which("vim").catch(() => "") : ""
+                            editor = quote(code !== "" ? code : vim !== "" ? vim : "vi")
+                        }
+
+                        /*  determine the line syntax of the editor, by the basename of its program  */
+                        const name = path.basename(editor.trim().split(/\s+/)[0].replace(/["']/g, ""))
+                            .replace(/\.(?:exe|cmd|bat)$/i, "").toLowerCase()
+                        const gotoStyle  = [ "code", "code-insiders", "codium", "cursor", "windsurf" ].includes(name)
+                        const colonStyle = [ "subl", "zed", "hx", "helix" ].includes(name)
+                        const gui        = gotoStyle || [ "subl", "zed" ].includes(name)
+                        const args = gotoStyle ? [ "--goto", `${target}:${line}` ] :
+                            colonStyle ? [ `${target}:${line}` ] :
+                                [ `+${line}`, target ]
+                        if (gui && opts.wait === true)
+                            args.push("--wait")
+                        if (gotoStyle && opts.newInstance === true)
+                            args.push("--new-window")
+
+                        /*  run the editor, where a terminal editor is always waited for and attached
+                            to the terminal, if standard input carried the payload  */
+                        let stdin: "inherit" | "ignore" | { file: string } = "inherit"
+                        if (gui)
+                            stdin = "ignore"
+                        else {
+                            waited = true
+                            if (!process.stdin.isTTY && process.platform !== "win32") {
+                                try {
+                                    fs.closeSync(fs.openSync("/dev/tty", "r"))
+                                    stdin = { file: "/dev/tty" }
+                                }
+                                catch (_err: unknown) {
+                                    /*  no controlling terminal, so keep standard input  */
+                                }
+                            }
+                        }
+                        await execa(`${editor} ${args.map(quote).join(" ")}`,
+                            { shell: true, stdio: [ stdin, "inherit", "inherit" ] })
+                    }
+                    else
+                        await open(target, options)
                 }
                 catch (err: unknown) {
                     const message = err instanceof Error ? err.message : String(err)
@@ -79,7 +142,7 @@ export default class OpenCommand {
                 }
                 finally {
                     /*  remove the temporary file once the app is known to have exited  */
-                    if (temp !== "" && opts.wait === true)
+                    if (temp !== "" && waited)
                         await fs.promises.rm(temp, { recursive: true, force: true })
                 }
             })

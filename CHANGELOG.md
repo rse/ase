@@ -8,7 +8,8 @@ ChangeLog
 -   FEATURE [code, docs]: File and URL Opening via CLI
     The new command `ase util open` (similar to `open-cli`) opens a file, a URL, or the payload of
     standard input with the default or a given app of the platform, through the NPM package `open`,
-    with portable app names like `browser` or `firefox`.
+    with portable app names like `browser` or `firefox`, and a `<file>:<line>` at the line in
+    `$VISUAL`, `$EDITOR`, Visual Studio Code, `vim`, or `vi` (the first one available).
 
 -   IMPROVEMENT [code, docs]: Portable Browser Opening of Web Board
     `ase task board --web` opens the web board through the NPM package `open` instead of a
