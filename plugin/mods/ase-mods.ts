@@ -14,8 +14,8 @@
     the task band ("ase-mods-task-edit.ts"), the image and diagram
     rendering ("ase-mods-render-image.ts"), the thumbnail rendering
     ("ase-mods-render-thumbnail.ts"), the table rendering
-    ("ase-mods-render-table.ts"), and the cache controller
-    ("ase-mods-cache.ts").
+    ("ase-mods-render-table.ts"), the cache controller
+    ("ase-mods-cache.ts"), and the turn adjusting ("ase-mods-turn-adjust.ts").
     As the engine loads only a module spelling "on", "$", and "next" literally,
     this is the only module touching the engine, and it binds the engine
     services needed by the other modules as plain functions.  */
@@ -34,6 +34,7 @@ import { modRenderImage, TOOL as IMAGE, DIAGRAM, graphics } from "./ase-mods-ren
 import { modRenderThumbnail } from "./ase-mods-render-thumbnail"
 import { modRenderTable }     from "./ase-mods-render-table"
 import { modCacheControl, type Controller, COMMAND as CACHE } from "./ase-mods-cache"
+import { modTurnAdjust }      from "./ase-mods-turn-adjust"
 
 /*  bind the engine services of the cache controller (at the top level of this
     module, as the engine follows "$" only into such a function)  */
@@ -67,8 +68,8 @@ export const register: Register = (on, options) => {
 
     /*  the grill table, the decision matrix, the intent help, the synopsis form,
         the manual band, the manpage browser, the hint band, the task band, the
-        image rendering, the thumbnail rendering, the table rendering, and the
-        cache controller  */
+        image rendering, the thumbnail rendering, the table rendering, the
+        cache controller, and the turn adjusting  */
     const grill    = modGrill()
     const evaluate = modEvaluate()
     const intent   = modHelpFind()
@@ -81,6 +82,7 @@ export const register: Register = (on, options) => {
     const thumb    = modRenderThumbnail()
     const table    = modRenderTable()
     const cache    = modCacheControl()
+    const adjust   = modTurnAdjust()
 
     /*  whether the terminal can show inline images (assumed until probed),
         else the image rendering shows the text art of the images  */
@@ -92,8 +94,9 @@ export const register: Register = (on, options) => {
         can show inline images, as a diagram in text art is illegible), so the
         absence of the first tells "ase-task-edit --interactive" that no band exists,
         resp. the absence of the others tells the skills to provide no details
-        resp. to render ASCII diagrams instead, and poll the prompt for pasted
-        images only where the terminal can show their thumbnails as inline images  */
+        resp. to render ASCII diagrams instead, poll the prompt for pasted
+        images only where the terminal can show their thumbnails as inline images,
+        and tell the turn adjusting whether a person is at the prompt  */
     on("session.start", async ($, e, next) => {
         if (e.isInteractive && e.surface === "terminal") {
             probed = graphics({
@@ -124,6 +127,7 @@ export const register: Register = (on, options) => {
                 })
             }
         }
+        adjust.session(e.isInteractive)
         await $.command.register(CACHE)
         await cache.start({ id: await $.session.id(), interactive: e.isInteractive }, controller($))
         return next(e)
@@ -131,7 +135,9 @@ export const register: Register = (on, options) => {
 
     /*  track the cache of the session: its new id after "/clear", a resume, or
         a fork (whose cache is unknown), its end, its turns, its requests (whether
-        they read or rewrote the cache), its compactions, and its status line figures  */
+        they read or rewrote the cache), its compactions, and its status line figures,
+        and adjust the turns of the prefixed prompts: their requests, the subagents
+        they start, and the model named under their answers  */
     on("classic.SessionStart", { source: [ "clear", "resume", "fork" ] }, async ($, e, next) => {
         cache.restart(await $.session.id())
         return next(e)
@@ -141,22 +147,32 @@ export const register: Register = (on, options) => {
         return next(e)
     })
     on("turn.start", async ($, e, next) => {
-        if (e.agentId === undefined)
+        if (e.agentId === undefined) {
+            adjust.start(e.turnId)
             await cache.turnStart(controller($))
+        }
         return next(e)
     })
     on("turn.step", async function* ($, e, next) {
         const startedAt = await $.clock.now()
-        const result    = yield* next(e)
+        const result    = yield* next(adjust.step(e))
         if (e.agentId === undefined && result.usage !== null)
             cache.step(result.usage, startedAt, await $.clock.now())
         return result
     })
+    on("agent.spawn", async ($, e, next) => {
+        const spawn  = adjust.spawn(e)
+        const result = await next(spawn.input)
+        if (result.deny === undefined && result.agentId !== undefined)
+            spawn.started(result.agentId)
+        return result
+    })
     on("turn.complete", async ($, e, next) => {
-        const result = await next(e)
+        const adjusted = e.agentId === undefined ? adjust.complete(e.turnId) : undefined
+        const result   = await next(e)
         if (e.agentId === undefined)
             await cache.complete(controller($))
-        return result
+        return adjust.answered(e, result, adjusted)
     })
     on("session.compact", async ($, e, next) => {
         const result = await next(e)
@@ -188,6 +204,13 @@ export const register: Register = (on, options) => {
         return Box({ flexDirection: "column", alignItems: "flex-end",
             children: lines.map((line) => Text({ dimColor: true, children: line })) })
     })
+
+    /*  name the adjustment of the running turn in the spinner, resp. the one
+        of the draft before the hint line under the prompt (terminal only)  */
+    on("ui.render", { component: "Spinner" }, ($, e, next) =>
+        next({ ...e, props: { ...e.props, word: adjust.spinner(e.props.word) } }))
+    on("ui.render", { component: "PromptHint", surface: "terminal" }, async ($, e, next) =>
+        adjust.hint(e, $.ui.resolve(e), await next(e)))
 
     /*  serve the tool of the task band, which needs no permission, as it just
         shows a task, and whose loading of the task is as harmless  */
@@ -275,8 +298,9 @@ export const register: Register = (on, options) => {
         browser for any other prompt with "//", resp. dropping the diff of the task
         band with "##"), close the manual band once the
         prompt left its skill command or another band opened, track the skill
-        command of the hint band, and track the picks of the grill table inside
-        the edited prompt while no band is shown  */
+        command of the hint band, track the picks of the grill table inside
+        the edited prompt while no band is shown, and track and highlight the
+        prefix of the turn adjusting  */
     on("prompt.edit", async ($, e, next) => {
         const band  = shown()
         const paged = manual.active()
@@ -330,9 +354,11 @@ export const register: Register = (on, options) => {
             })
             poller = timer
         }
-        if (shown() !== undefined || grill.track(box.text) || band !== undefined || paged || manual.active() || hinted)
+        const adjusted = adjust.track(box.text)
+        if (shown() !== undefined || grill.track(box.text) || band !== undefined || paged || manual.active() || hinted
+            || adjusted)
             $.ui.invalidate("ui.render")
-        return box
+        return adjust.decorate(box)
     }).catch(($, e, next) => {
         /*  close a failed intent band resp. synopsis form and restore the prompt
             resp. the command as typed (instead of the held prompt), else let the
@@ -421,7 +447,15 @@ export const register: Register = (on, options) => {
         thumb.reset()
         task.submit(e.text)
         $.ui.invalidate("ui.render")
-        return next(e)
+
+        /*  adjust the turn of a prefixed prompt (stripping its prefix)  */
+        const adjusted = adjust.submit(e)
+        if (adjusted.toast !== undefined)
+            $.ui.toast(adjusted.toast)
+        const result = await next(adjusted.input)
+        if (result.drop !== undefined)
+            adjust.drop()
+        return result
     }).catch(($, e, next) =>
         /*  never let a failed RETURN of the intent band or synopsis form enter the prompt  */
         next.called || shown() === undefined ? next(e) :

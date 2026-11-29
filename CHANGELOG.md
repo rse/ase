@@ -2,8 +2,13 @@
 ChangeLog
 =========
 
-2.1.8 (2026-11-27)
+2.1.8 (2026-11-29)
 ------------------
+
+-   FEATURE [code, docs]: Per-Turn Model and Effort Prefixes
+    The new function hooks module `ase-mods-turn-adjust.ts` (derived from `use-haiku` and
+    `think-hard`) runs the turn of a prompt prefixed with `__ ` on Haiku, with `$$ ` on Fable,
+    resp. with `++ ` at maximum resp. with `-- ` at low effort, its subagents included.
 
 -   FEATURE [code, docs]: Session Recap of Prompt Cache Controller
     The last ping of a SOFT auto-warm recaps the session instead of a plain keep-alive, warming the

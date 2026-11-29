@@ -120,10 +120,17 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         `ase_rasterize`, and shown as a row of thumbnails in the band above the
         prompt, only on terminals with inline images, derived from
         `claude-image-view`),
-        and `ase-mods-render-table.ts` for the table rendering (the Markdown
+        `ase-mods-render-table.ts` for the table rendering (the Markdown
         tables of a reply, which Claude Code draws vertically for a too narrow
         terminal, redrawn as records with aligned keys and hanging-indented
-        values, while the grid tables stay the ones of Claude Code)
+        values, while the grid tables stay the ones of Claude Code),
+        and `ase-mods-turn-adjust.ts` for the turn adjusting (the turn of a
+        prompt prefixed with `__` run on Haiku, with `$$` on Fable, resp. with
+        `++` at maximum resp. with `--` at low effort, the prefix followed by a
+        blank and stripped, the subagents of the turn included, with the prefix
+        highlighted, the adjustment named in the hint line and the spinner,
+        and the answering model resp. effort named under the answer, derived from
+        `use-haiku` and `think-hard` of `midudev/better-claude`)
 
     -   `plugin/.claude-plugin/`, `plugin/.codex-plugin/`,
         `plugin/.github/plugin/`: the per-agent-tool plugin manifests
