@@ -1,0 +1,11 @@
+##
+##  betterleaks.toml
+##
+
+[extend]
+useDefault  = true
+
+[[allowlists]]
+description = "ignore .env files"
+paths       = [ '''(^|/)\.env$''' ]
+
