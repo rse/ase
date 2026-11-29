@@ -9,6 +9,7 @@ import { fileURLToPath }                    from "node:url"
 import { Command }                          from "commander"
 import { execa }                            from "execa"
 import { ofetch }                           from "ofetch"
+import open                                 from "open"
 
 import type Log                             from "./ase-lib-log.js"
 import { Task }                             from "./ase-task.js"
@@ -111,22 +112,11 @@ export default class TaskBoardCommand {
         }))
     }
 
-    /*  open a URL in the default browser of the platform, waiting only for
-        the opener to spawn, as e.g. "xdg-open" can stay attached to the browser  */
+    /*  open a URL in the default browser of the platform (including WSL),
+        without waiting for the browser itself to exit  */
     private async openBrowser (url: string): Promise<void> {
-        const [ cmd, ...args ] = process.platform === "darwin" ? [ "open", url ] :
-            process.platform === "win32" ? [ "cmd", "/c", "start", "", url ] : [ "xdg-open", url ]
-        const opener = execa(cmd, args, { stdio: "ignore", detached: true })
-        const child  = opener.nodeChildProcess
-        await new Promise<void>((resolve) => {
-            child.once("spawn", () => {
-                child.unref()
-                resolve()
-            })
-            opener.catch(() => {
-                this.log.write("warning", `board: cannot open browser, please visit ${url}`)
-                resolve()
-            })
+        await open(url).catch(() => {
+            this.log.write("warning", `board: cannot open browser, please visit ${url}`)
         })
     }
 

@@ -110,6 +110,7 @@
         "p-queue":                          "10.0.0",
         "pacote":                           "22.0.1",
         "ofetch":                           "1.5.1",
+        "open":                             "11.0.4",
         "undici":                           "8.13.1",
         "picomatch":                        "4.0.7",
         "lru-cache":                        "11.5.3",

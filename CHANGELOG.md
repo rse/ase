@@ -5,6 +5,10 @@ ChangeLog
 2.1.8 (2026-11-29)
 ------------------
 
+-   IMPROVEMENT [code, docs]: Portable Browser Opening of Web Board
+    `ase task board --web` opens the web board through the NPM package `open` instead of a
+    hand-rolled `open`/`start`/`xdg-open` switch, gaining WSL support and a bundled `xdg-open`.
+
 -   FEATURE [code, docs]: Per-Turn Model and Effort Prefixes
     The new function hooks module `ase-mods-turn-adjust.ts` (derived from `use-haiku` and
     `think-hard`) runs the turn of a prompt prefixed with `__ ` on Haiku, with `$$ ` on Fable,

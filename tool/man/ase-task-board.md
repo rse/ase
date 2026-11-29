@@ -190,7 +190,7 @@ With `--web`, the web board is served through the *ASE* service of the
 project (see `ase-service`(1), started if not yet running) under
 `http://127.0.0.1:`*port*`/task-board`, which is printed on standard
 output (for another browser) and opened in the default browser (via
-`open`, `xdg-open`, resp. `start`, unless `--no-open` is given).
+the opener of the platform, also under WSL, unless `--no-open` is given).
 
 Each URL carries its own one-time login nonce (valid for 10 minutes,
 resp. for 1 minute in the opened URL, as the browser opener exposes it
