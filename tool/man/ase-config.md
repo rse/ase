@@ -350,6 +350,12 @@ Agent:
   minutes for the 1-hour TTL, and about 3.5 minutes for the 5-minute
   TTL), so the count bounds the costs of the pings, whatever the TTL.
 
+- `agent.cache.recap` (`true` or `false`):
+  Whether the last ping of a SOFT auto-warm, instead of a plain
+  keep-alive, recaps the session (its goal, what is open, and its next
+  step), shown in the escalation band of the cooling resp. cold prompt
+  cache until the next interaction (default: `true`).
+
 - `agent.cache.hard` (*hours*\[`,`*hours*...\]):
   The 1-9 hours (0.1-24 each, where fractions like `0.1` for 6 minutes
   are allowed) offered by the escalation band for a HARD auto-warm of a

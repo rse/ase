@@ -5,6 +5,11 @@ ChangeLog
 2.1.8 (2026-11-27)
 ------------------
 
+-   FEATURE [code, docs]: Session Recap of Prompt Cache Controller
+    The last ping of a SOFT auto-warm recaps the session instead of a plain keep-alive, warming the
+    cache just as well, and the escalation band of the cooling resp. cold cache shows its goal, its
+    open point, and its next step, switchable via the new configuration key `agent.cache.recap`.
+
 -   IMPROVEMENT [code]: Sharper Prompt Cache Tracking
     The cache controller shows an uncached request as `uncached` instead of a warm cache, takes
     the fallback TTL from the `promptCacheTtl` setting resp. the account, names the causes of the

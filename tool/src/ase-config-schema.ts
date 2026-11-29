@@ -65,6 +65,7 @@ export const projectClassificationPresets: Record<string, Record<string, string>
         "agent.cache.guard":     "true",
         "agent.cache.threshold": "150k",
         "agent.cache.soft":      "4",
+        "agent.cache.recap":     "true",
         "agent.cache.hard":      "4,8,12,16,24",
         "project.name":    "Example Project",
         "project.boxing":  "white",
@@ -238,6 +239,7 @@ export const configDescriptions: Record<string, string> = {
     "agent.cache.guard":              "Whether the cache controller asks before a prompt is sent into a big cold prompt cache.",
     "agent.cache.threshold":          "The least context tokens of a big prompt cache (with an optional \"k\" or \"M\" suffix).",
     "agent.cache.soft":               "The pings of the automatic SOFT auto-warm of a big idle prompt cache (0 disables).",
+    "agent.cache.recap":              "Whether the last ping of a SOFT auto-warm recaps the session for the escalation band.",
     "agent.cache.hard":               "The comma-separated hours (0.1-24, at most 9) offered for a HARD auto-warm of a cooling prompt cache.",
     "telemetry.enabled":             "Whether the AI usage accounting is enabled as a whole.",
     "telemetry.implicit":             "Whether the usage of an interactive session is also accounted onto its active task while the " +
@@ -474,6 +476,7 @@ export const configSchema = v.nullish(v.strictObject({
                 /^\d+(?:\.\d+)?[kKmM]?$/.test(String(s)), "expected a number of tokens, optionally suffixed by \"k\" or \"M\""), v.metadata({ text: true }))),
             soft:      v.optional(v.pipe(v.union([ v.number(), v.string() ]), v.check((s) =>
                 /^\d+$/.test(String(s)), "expected a number of pings (0 disables)"))),
+            recap:     v.optional(v.union([ v.boolean(), v.picklist([ "true", "false" ]) ])),
             hard:      v.optional(v.pipe(v.union([ v.number(), v.string() ]), v.check((s) => {
                 const hours = String(s).split(",").map((h) => h.trim())
                 return hours.length <= 9 && hours.every((h) => /^\d+(?:\.\d+)?$/.test(h) && Number(h) >= 0.1 && Number(h) <= 24)

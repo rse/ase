@@ -7,9 +7,10 @@
 /*  Claude Code function hooks module ("mod", EARLY ACCESS):
     Cache controller, watching the prompt cache of the own session: its state in
     a label of the footer, a SOFT auto-warm of a big idle cache by a few cheap
-    forked pings, a HARD auto-warm on request for some hours, the escalation of
-    a cooling resp. cold cache in a band above the prompt, and asking before a
-    prompt is sent into a big cold cache (send, compact first, or cancel). It
+    forked pings (the last one recapping the session for the band), a HARD
+    auto-warm on request for some hours, the escalation of a cooling resp.
+    cold cache in a band above the prompt, and asking before a prompt is
+    sent into a big cold cache (send, compact first, or cancel). It
     is configured by the ASE configuration "agent.cache.*", where the HARD
     auto-warm is operated by the command "/ase-mods-auto-warm". The TTL is
     detected from the cache writes, measured from the traffic, else taken from
@@ -57,6 +58,34 @@ const RESCUE    = 15 * 1000
 /*  the title of the band above the prompt  */
 const TITLE = "[ ⧉ ASE: Cache Escalation ]"
 
+/*  the prompts of a plain ping and of a recapping ping, both asking for haste
+    (instead of an "effort", which would cost the cache)  */
+const PING  = "ASE cache controller keep-alive ping. You have no tools. " +
+    "Answer straight away without thinking it over. Reply with only: ok"
+const RECAP = "ASE cache controller keep-alive ping with recap. You have no tools. " +
+    "Answer straight away without thinking it over. Recap this session for the person " +
+    "returning to it, in plain words, each line at most 60 characters. Reply with only " +
+    "these three lines: \"goal: <the overall aim of the session>\", " +
+    "\"open: <what waits on the person, or \"none\">\", \"next: <the next step, or \"none\">\""
+
+/*  the recap of the session: its goal, what waits on the person, and its next step  */
+type Recap = { goal: string, open: string, next: string }
+
+/*  parse the recap of a reply: each field reduced to its first line, cleaned
+    of control characters and markup, and clipped to 60 characters at a word
+    (none for a reply without a goal)  */
+const recapOf = (text: string): Recap | undefined => {
+    const field = (name: string) => {
+        const match = new RegExp(`^[\\s*-]*${name}\\s*:\\s*(.*)$`, "im").exec(text)
+        const value = (match?.[1] ?? "")
+            .replace(/[\p{Cc}\p{Cf}*`]/gu, "").trim()
+        const cut   = value.lastIndexOf(" ", 59)
+        return value.length <= 60 ? value : `${value.slice(0, cut > 0 ? cut : 59)}…`
+    }
+    const goal = field("goal")
+    return goal !== "" ? { goal, open: field("open") || "none", next: field("next") || "none" } : undefined
+}
+
 /*  the total input tokens of a request  */
 const totalInput = (u: ModelUsage) =>
     u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens
@@ -77,11 +106,11 @@ const clock = (ts: number) => {
 
 /*  the settings (from the ASE configuration "agent.cache.*"): the guard against
     cold sends, the least context of a big cache, the pings of a SOFT auto-warm,
-    and the offered hours of a HARD auto-warm  */
-type Settings = { guard: boolean, threshold: number, soft: number, hard: number[] }
+    whether its last ping recaps the session, and the offered hours of a HARD auto-warm  */
+type Settings = { guard: boolean, threshold: number, soft: number, recap: boolean, hard: number[] }
 
 /*  the default settings  */
-const DEFAULTS: Frozen<Settings> = { guard: true, threshold: 150000, soft: 4, hard: [ 4, 8, 12, 16, 24 ] }
+const DEFAULTS: Frozen<Settings> = { guard: true, threshold: 150000, soft: 4, recap: true, hard: [ 4, 8, 12, 16, 24 ] }
 
 /*  parse the configured settings, keeping the default of an absent or invalid value  */
 const configure = (cfg: Record<string, string>): Settings => {
@@ -96,6 +125,7 @@ const configure = (cfg: Record<string, string>): Settings => {
     const soft = cfg["agent.cache.soft"] ?? ""
     if (/^\d+$/.test(soft))
         settings.soft = Number(soft)
+    settings.recap = flag(cfg["agent.cache.recap"], settings.recap)
     const hard = (cfg["agent.cache.hard"] ?? "").split(",").map((s) => s.trim())
     if (hard.length <= 9 && hard.every((s) =>
         /^\d+(?:\.\d+)?$/.test(s) && Number(s) >= 0.1 && Number(s) <= 24))
@@ -111,16 +141,18 @@ export const modCacheControl = () => {
         was uncached, its TTL (with its source), its cold restarts (with their
         rewritten tokens and causes), its turn state, its auto-warm (none, SOFT, or
         HARD until a time, with its pings), whether SOFT already ran while idle (with
-        its pings), whether the band stays shown for a HARD auto-warm (until the
-        next interaction), why a HARD auto-warm ended early, and whether a
-        compaction left the next ping to write the cache of the compacted conversation  */
+        its pings and the recap of its last ping), whether the band stays shown for
+        a HARD auto-warm (until the next interaction), why a HARD auto-warm ended
+        early, and whether a compaction left the next ping to write the cache of
+        the compacted conversation  */
     const S = {
         id: "", activity: 0, ctx: 0, model: "", uncached: false,
         ttl: TTL_SHORT, ttlSource: "default",
         colds: [] as { tokens: number, cause: string }[],
         working: false, compacted: false, rebased: false,
         warm: "" as "" | "soft" | "hard", until: 0, pings: 0,
-        softUsed: false, softPings: 0, held: false, ended: ""
+        softUsed: false, softPings: 0, recap: undefined as Recap | undefined,
+        held: false, ended: ""
     }
 
     /*  the time of the latest event, the heartbeat timer, whether the settings
@@ -240,15 +272,15 @@ export const modCacheControl = () => {
             return
         k.invalidate()
 
-        /*  ping without overlapping a ping of the next beat, asking for haste
-            in the prompt (instead of an "effort", which would cost the cache),
-            and with the cache kept warm from its sending on  */
+        /*  ping without overlapping a ping of the next beat, with the last ping
+            of a SOFT auto-warm recapping the session (as it warms the cache just
+            as well), and with the cache kept warm from its sending on  */
         pinging  = true
         const id = S.id
         const rebased = S.rebased
         const sent    = now
-        const reply = await k.fork("ASE cache controller keep-alive ping. You have no tools. " +
-            "Answer straight away without thinking it over. Reply with only: ok")
+        const recap   = settings.recap && S.warm === "soft" && S.pings + 1 >= settings.soft
+        const reply = await k.fork(recap ? RECAP : PING)
             .catch(() => undefined).finally(() => { pinging = false })
         if (reply === undefined)
             return warmOff("the ping failed")
@@ -258,6 +290,8 @@ export const modCacheControl = () => {
         /*  drop the outcome of a ping overtaken by a new turn or session  */
         if (S.working || S.id !== id)
             return
+        if (recap)
+            S.recap = recapOf(reply.text)
         const u = reply.usage
         S.pings++
         if (S.warm === "soft")
@@ -327,6 +361,7 @@ export const modCacheControl = () => {
         S.rebased   = false
         S.softUsed  = false
         S.softPings = 0
+        S.recap     = undefined
         S.ended     = ""
         warmOff()
     }
@@ -359,6 +394,7 @@ export const modCacheControl = () => {
         S.working   = true
         S.softUsed  = false
         S.softPings = 0
+        S.recap     = undefined
         S.held      = false
         S.ended     = ""
         if (S.warm === "soft")
@@ -480,7 +516,8 @@ export const modCacheControl = () => {
     }
 
     /*  draw the escalation of a cooling cache (without or after a spent SOFT
-        auto-warm) resp. of a cold cache, or a held HARD auto-warm (stoppable), into
+        auto-warm) resp. of a cold cache (both with the recap of the SOFT
+        auto-warm, if any), or a held HARD auto-warm (stoppable), into
         the band above the prompt (terminal only), inside the self-drawn frame, on
         top of the drawing beneath, yielding to a survey and to a running turn
         (whose next request uses the cache anyway)  */
@@ -493,6 +530,11 @@ export const modCacheControl = () => {
             return undefined
         const { Box, Text, Button } = ui
         const lines: RenderElement[] = []
+        const recap = () => {
+            if (S.recap !== undefined)
+                for (const [ name, value ] of Object.entries(S.recap))
+                    lines.push(Text({ children: `⛁ cache: recap: ${name}: ${value}` }))
+        }
         let hints = `/${COMMAND.name} ${COMMAND.argumentHint}: start custom HARD auto-warm`
         if (hard) {
             lines.push(Box({ flexDirection: "row", children: [
@@ -542,6 +584,7 @@ export const modCacheControl = () => {
                     "as the cache expires before a ping could reach it" }))
             if (S.ended !== "")
                 lines.push(Text({ children: `⛁ cache: hard auto-warm: ended early, as ${S.ended}` }))
+            recap()
         }
         else {
             /*  alarm in red only for a big cache, else just inform in blue  */
@@ -563,6 +606,7 @@ export const modCacheControl = () => {
             else if (S.ctx < settings.threshold)
                 lines.push(Text({ children: `⛁ cache: soft auto-warm: skipped, as below ` +
                     `threshold of ${tokens(settings.threshold)} tokens` }))
+            recap()
         }
         const band = panel(ui, { ...layout(e, 0), body: lines.length, overflow: false },
             { top: 0, scroll: 0, page: 1, split: 0 },

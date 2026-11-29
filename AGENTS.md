@@ -99,7 +99,8 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         step of the skill is submitted), `ase-mods-cache.ts` for the
         cache controller of the own session (the state of the prompt cache in a
         label of the footer, a SOFT auto-warm of a big idle cache by a few forked
-        pings, a HARD auto-warm on request for some hours, through the band or
+        pings, the last one recapping the session (goal, open point, and next step)
+        for the band, a HARD auto-warm on request for some hours, through the band or
         the command `/ase-mods-auto-warm` registered by the module, the escalation of a
         cooling resp. cold cache in the band above the prompt, and asking before
         a prompt is sent into a big cold cache, configured by `agent.cache.*`),
