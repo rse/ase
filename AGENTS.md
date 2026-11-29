@@ -124,6 +124,11 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         tables of a reply, which Claude Code draws vertically for a too narrow
         terminal, redrawn as records with aligned keys and hanging-indented
         values, while the grid tables stay the ones of Claude Code),
+        `ase-mods-render-refs.ts` for the reference rendering (the URLs and
+        the references of existing local files, bare or with a line, in the
+        replies and in the outputs of `Bash` redrawn as links, whose press
+        in the fullscreen terminal runs the command of `agent.open.url`,
+        `agent.open.file`, resp. `agent.open.line`, defaulting to `ase util open`),
         and `ase-mods-turn-adjust.ts` for the turn adjusting (the turn of a
         prompt prefixed with `__` run on Haiku, with `$$` on Fable, resp. with
         `++` at maximum resp. with `--` at low effort, the prefix followed by a

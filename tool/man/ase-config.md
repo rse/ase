@@ -367,6 +367,18 @@ Agent:
   a meeting), and the pings needed for this depend on the detected
   cache TTL.
 
+- `agent.open.url`, `agent.open.file` (*command*):
+  The command opening a pressed link to a URL resp. to a local file in
+  the agent output (a plain click in the fullscreen terminal), split into
+  words like a shell does (but without any expansion), where `%s` is
+  replaced by the URL resp. the absolute path of the file (default:
+  `ase util open "%s"` both).
+
+- `agent.open.line` (*command*):
+  The command opening a pressed link to a local file at a line in the
+  agent output, where `%s` is replaced by the absolute path of the file
+  and `%d` by the line (default: `ase util open "%s:%d"`).
+
 AI usage accounting (see `ase-task-assign`(1) and
 `ase-setup-telemetry`(1)):
 

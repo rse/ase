@@ -5,6 +5,12 @@ ChangeLog
 2.1.8 (2026-11-29)
 ------------------
 
+-   FEATURE [code, docs]: Clickable References in Agent Output
+    The new function hooks module `ase-mods-render-refs.ts` turns URLs and references of existing
+    local files (bare or `<file>:<line>`) in replies and `Bash` outputs into links, whose press in
+    the fullscreen terminal runs the command of the new configuration keys `agent.open.url`,
+    `agent.open.file`, resp. `agent.open.line` (default: `ase util open`).
+
 -   FEATURE [code, docs]: File and URL Opening via CLI
     The new command `ase util open` (similar to `open-cli`) opens a file, a URL, or the payload of
     standard input with the default or a given app of the platform, through the NPM package `open`,

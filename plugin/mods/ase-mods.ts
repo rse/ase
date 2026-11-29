@@ -14,7 +14,8 @@
     the task band ("ase-mods-task-edit.ts"), the image and diagram
     rendering ("ase-mods-render-image.ts"), the thumbnail rendering
     ("ase-mods-render-thumbnail.ts"), the table rendering
-    ("ase-mods-render-table.ts"), the cache controller
+    ("ase-mods-render-table.ts"), the reference rendering
+    ("ase-mods-render-refs.ts"), the cache controller
     ("ase-mods-cache.ts"), and the turn adjusting ("ase-mods-turn-adjust.ts").
     As the engine loads only a module spelling "on", "$", and "next" literally,
     this is the only module touching the engine, and it binds the engine
@@ -33,6 +34,7 @@ import { modTaskEdit, TOOL }  from "./ase-mods-task-edit"
 import { modRenderImage, TOOL as IMAGE, DIAGRAM, graphics } from "./ase-mods-render-image"
 import { modRenderThumbnail } from "./ase-mods-render-thumbnail"
 import { modRenderTable }     from "./ase-mods-render-table"
+import { modRenderRefs, type Opener } from "./ase-mods-render-refs"
 import { modCacheControl, type Controller, COMMAND as CACHE } from "./ase-mods-cache"
 import { modTurnAdjust }      from "./ase-mods-turn-adjust"
 
@@ -60,6 +62,17 @@ const controller = ($: EngineInterface): Controller => ({
     every:      (ms, fn) => $.clock.every(ms, fn)
 })
 
+/*  bind the engine services of the reference rendering (at the top level of
+    this module, as the engine follows "$" only into such a function)  */
+const opener = ($: EngineInterface): Opener => ({
+    config: async () => controller($).config(`session:${await $.session.id()}`),
+    run:    (argv) => $.process.run(argv),
+    toast:  (text) => $.ui.toast(text),
+    cwd:    () => $.session.cwd(),
+    home:   () => $.env.get("HOME"),
+    file:   async (path) => (await $.fs.stat(path)).kind === "file"
+})
+
 /*  function hook registration entry point  */
 export const register: Register = (on, options) => {
     /*  allow the rendering to be disabled without disabling the plugin  */
@@ -69,7 +82,7 @@ export const register: Register = (on, options) => {
     /*  the grill table, the decision matrix, the intent help, the synopsis form,
         the manual band, the manpage browser, the hint band, the task band, the
         image rendering, the thumbnail rendering, the table rendering, the
-        cache controller, and the turn adjusting  */
+        reference rendering, the cache controller, and the turn adjusting  */
     const grill    = modGrill()
     const evaluate = modEvaluate()
     const intent   = modHelpFind()
@@ -81,6 +94,7 @@ export const register: Register = (on, options) => {
     const image    = modRenderImage()
     const thumb    = modRenderThumbnail()
     const table    = modRenderTable()
+    const refs     = modRenderRefs()
     const cache    = modCacheControl()
     const adjust   = modTurnAdjust()
 
@@ -267,9 +281,11 @@ export const register: Register = (on, options) => {
     /*  draw nothing for the answer of a call of the tool of the answer details of
         the grill table, resp. the notice of a call of the tools of the image and
         diagram rendering dimmed, or nothing while the border of the shown image
-        carries it (terminal only)  */
+        carries it, resp. the output of a shell command with its references as
+        links (terminal only)  */
     on("ui.render", { component: "ToolResult", surface: "terminal" }, async ($, e, next) =>
-        grill.hide(e.props.tool, e.props.isErrored, $.ui.resolve(e)) ?? image.result(e, $.ui.resolve(e)) ?? next(e))
+        grill.hide(e.props.tool, e.props.isErrored, $.ui.resolve(e)) ?? image.result(e, $.ui.resolve(e))
+            ?? await refs.result(e, $.ui.resolve(e), opener($)) ?? next(e))
 
     /*  the bands above the prompt (the synopsis form, the intent band, and the
         manpage browser, opened in this order), the shown one (as at most one is
@@ -461,11 +477,11 @@ export const register: Register = (on, options) => {
         next.called || shown() === undefined ? next(e) :
             { drop: "intent band or synopsis form failed" })
 
-    /*  redraw the replies which contain a grilling table, a decision matrix, or a
-        table the engine draws vertically for a too narrow terminal (terminal
-        only), where the chain beneath runs, although its drawing is
-        replaced by us (but this at least silences a warning in the debug output
-        of Claude Code)  */
+    /*  redraw the replies which contain a grilling table, a decision matrix, a
+        table the engine draws vertically for a too narrow terminal, or links
+        resp. references to link (terminal only), where the chain beneath runs,
+        although its drawing is replaced by us (but this at least silences a
+        warning in the debug output of Claude Code)  */
     on("ui.render", { component: "AssistantMessage", surface: "terminal" }, async ($, e, next) => {
         const drawn      = await next(e)
         const ui         = $.ui.resolve(e)
@@ -474,7 +490,8 @@ export const register: Register = (on, options) => {
             invalidate,
             prompt:     () => $.prompt.read(),
             fill:       (text) => $.prompt.fill({ text })
-        }) ?? evaluate.render(e, ui, { invalidate }) ?? table.render(e, ui) ?? drawn
+        }) ?? evaluate.render(e, ui, { invalidate }) ?? table.render(e, ui)
+            ?? await refs.render(e, ui, opener($)) ?? drawn
     })
 
     /*  draw the intent band resp. the synopsis form, else the manual page, else
