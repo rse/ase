@@ -76,7 +76,8 @@ following steps:
 
    Additionally, it probes the terminal environment on whether the
    agent tool can show inline images (Kitty or Ghostty, directly or
-   through *tmux* with passthrough), yielding `image` or `text`, and
+   through *tmux* with passthrough, or any terminal with a non-empty
+   `CLAUDE_CODE_FORCE_TERMINAL_IMAGES`), yielding `image` or `text`, and
    resolves the diagram format `auto` to this probe result.
 
 8. For `--tool claude` only, it appends `export` statements of the

@@ -5,6 +5,11 @@ ChangeLog
 2.1.8 (2026-11-29)
 ------------------
 
+-   IMPROVEMENT [code, docs]: Forced Terminal Images for Inline Image Rendering
+    A non-empty `CLAUDE_CODE_FORCE_TERMINAL_IMAGES` now lets the terminal probe report inline image
+    support (e.g. for iTerm2 3.7.3+ or Herdr), and an image not drawn by the terminal shows a setup
+    hint as its alternative text.
+
 -   FEATURE [code, docs]: Clickable References in Agent Output
     The new function hooks module `ase-mods-render-refs.ts` turns URLs and references of existing
     local files (bare or `<file>:<line>`) in replies and `Bash` outputs into links, whose press in

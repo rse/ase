@@ -100,6 +100,10 @@ const VIEWPORT      = { columns: 80, rows: 24 }
 const RESEND        = [ 250, 1000 ]
 const TITLE         = "[ ⧉ ASE: Inline Image Rendering ]"
 
+/*  the hint drawn in place of an image the terminal does not draw  */
+const HINT          = "inline image not drawn by this terminal (use Kitty or Ghostty, inside tmux with " +
+    "\"allow-passthrough\" and \"focus-events\" on, or another terminal with CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1)"
+
 /*  the event of drawing the row of a tool call  */
 export type ImageRender = Frozen<MatchedEvent<"ui.render", { component: "ToolUse", surface: "terminal" }>>
 
@@ -125,15 +129,18 @@ type Shown = { width: number } & ({ error: string } |
 
 /*  the variables of the terminal environment probed for inline images  */
 export type Terminal = { tmux?: string, sty?: string, term?: string, termProgram?: string,
-    kitty?: string, ghostty?: string }
+    kitty?: string, ghostty?: string, forced?: string }
 
 /*  check whether the terminal can show inline images, as the session-start hook
     probes for "<ase-diagram-probe/>": only Kitty and Ghostty (with the Unicode
     placeholders of the Kitty Graphics Protocol), directly or through a local
     tmux passing the terminal graphics through, where "query" yields the option
     "allow-passthrough" of tmux and the "XTVERSION" answer and the "TERM" of its
-    outer terminal (tab-separated)  */
+    outer terminal (tab-separated), resp. any terminal for a non-empty
+    "CLAUDE_CODE_FORCE_TERMINAL_IMAGES" (as Claude Code then draws images, too)  */
 export const graphics = async (env: Terminal, query: () => Promise<string>): Promise<boolean> => {
+    if (env.forced)
+        return true
     const outer = !!(env.kitty || env.ghostty)
     if (env.tmux) {
         const [ passthrough, termType, termName ] = (await query().catch(() => "")).replace(/\n$/, "").split("\t")
@@ -410,8 +417,8 @@ export const modRenderImage = () => {
                     ui.Box({ width: shown.columns, height: shown.rows, flexShrink: 0, flexDirection: "column",
                         children: "source" in shown ? [
                             ui.Image({ key: "image", source: shown.source, columns: shown.columns, rows: shown.rows,
-                                alt: input.file?.replace(/^.*[/\\]/, "") ??
-                                    (input.diagram !== undefined ? "diagram" : "image") })
+                                alt: `${input.file?.replace(/^.*[/\\]/, "") ??
+                                    (input.diagram !== undefined ? "diagram" : "image")}: ${HINT}` })
                         ] : shown.art.map((chars) => ui.Text({ wrap: "truncate", children: paint(ui.Text, chars) })) }),
                     side()
                 ] }),

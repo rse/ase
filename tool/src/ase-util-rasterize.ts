@@ -669,8 +669,11 @@ export class Rasterize {
 
     /*  check whether the agent tool can show inline images, which it draws only into
         terminals with the Unicode placeholders of the Kitty Graphics Protocol (Kitty
-        and Ghostty), directly or through a tmux passing the terminal graphics through  */
+        and Ghostty), directly or through a tmux passing the terminal graphics through,
+        resp. into any terminal for a non-empty "CLAUDE_CODE_FORCE_TERMINAL_IMAGES"  */
     static detectInlineImages (): boolean {
+        if (process.env.CLAUDE_CODE_FORCE_TERMINAL_IMAGES)
+            return true
         const info = tmux()
         if (info !== null)
             return info.passthrough && tmuxKittyPlaceholders(info)

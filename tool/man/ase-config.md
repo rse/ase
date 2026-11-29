@@ -318,7 +318,8 @@ Agent:
 - `agent.diagram.format` (`auto`, `image`, or `text`):
   The rendering of the diagrams of the skills: as an inline image if
   the terminal probe at session start detects support for it (Kitty or
-  Ghostty, directly or through tmux with passthrough), else as text,
+  Ghostty, directly or through tmux with passthrough, or any terminal
+  with a non-empty `CLAUDE_CODE_FORCE_TERMINAL_IMAGES`), else as text,
   resp. always as an inline image, resp. always as text (default: `auto`).
 
 - `agent.diagram.theme` (`auto`, `light`, or `dark`):

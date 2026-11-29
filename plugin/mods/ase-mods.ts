@@ -119,7 +119,8 @@ export const register: Register = (on, options) => {
                 term:        await $.env.get("TERM"),
                 termProgram: await $.env.get("TERM_PROGRAM"),
                 kitty:       await $.env.get("KITTY_WINDOW_ID"),
-                ghostty:     await $.env.get("GHOSTTY_RESOURCES_DIR")
+                ghostty:     await $.env.get("GHOSTTY_RESOURCES_DIR"),
+                forced:      await $.env.get("CLAUDE_CODE_FORCE_TERMINAL_IMAGES")
             }, async () => (await $.process.run([ "tmux", "display", "-p",
                 "#{allow-passthrough}\t#{client_termtype}\t#{client_termname}" ])).stdout)
             await $.tool.register(TOOL)
