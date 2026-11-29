@@ -16,7 +16,7 @@ import Version           from "./ase-lib-version.js"
 import { renderTable }   from "./ase-lib-table.js"
 import { SetupMcp }      from "./ase-setup-mcp.js"
 import { SetupSettings } from "./ase-setup-settings.js"
-import { toolSpecs, parseTool, parseScope, requireClaudeScope, SetupRunner } from "./ase-setup-common.js"
+import { toolSpecs, parseTool, parseScope, requireClaudeScope, SetupRunner, absentPlugin, absentMarketplace } from "./ase-setup-common.js"
 import type { Tool, Scope } from "./ase-setup-common.js"
 
 /*  CLI command "ase setup"  */
@@ -91,7 +91,7 @@ export default class SetupCommand {
                 so just re-install the plugin to let the tool update its copy  */
             this.log.write("info", `setup: update[dev]: re-install ASE ${spec.label} plugin (origin: local)`)
             await this.runner.run(spec.cli, [ "plugin", spec.pRemove,  "ase@ase", ...scopeArgs ],
-                { ignoreError: `ASE ${spec.label} plugin not installed` })
+                { ignoreError: `ASE ${spec.label} plugin not installed`, ignoreMatch: absentPlugin })
             await this.runner.run(spec.cli, [ "plugin", spec.pInstall, "ase@ase", ...scopeArgs ], { retries: 3 })
         }
         else {
@@ -121,7 +121,7 @@ export default class SetupCommand {
                 await this.runner.run(spec.cli, [ "plugin", "update", "ase@ase", ...scopeArgs ])
             else {
                 await this.runner.run(spec.cli, [ "plugin", spec.pRemove,  "ase@ase", ...scopeArgs ],
-                    { ignoreError: `ASE ${spec.label} plugin not installed` })
+                    { ignoreError: `ASE ${spec.label} plugin not installed`, ignoreMatch: absentPlugin })
                 await this.runner.run(spec.cli, [ "plugin", spec.pInstall, "ase@ase", ...scopeArgs ], { retries: 3 })
             }
         }
@@ -185,9 +185,9 @@ export default class SetupCommand {
         this.log.write("info", `setup: uninstall${dev ? "[dev]" : ""}: ` +
             `uninstalling ASE ${spec.label} plugin (origin: ${dev ? "local" : "remote/bundled"})`)
         await this.runner.run(spec.cli, [ "plugin", spec.pRemove, "ase@ase", ...scopeArgs ],
-            { ignoreError: `ASE ${spec.label} plugin not installed` })
+            { ignoreError: `ASE ${spec.label} plugin not installed`, ignoreMatch: absentPlugin })
         await this.runner.run(spec.cli, [ "plugin", "marketplace", "remove", "ase", ...scopeArgs ],
-            { ignoreError: `ASE ${spec.label} plugin marketplace not registered` })
+            { ignoreError: `ASE ${spec.label} plugin marketplace not registered`, ignoreMatch: absentMarketplace })
 
         /*  uninstall ASE CLI tool (non-development only)  */
         if (!dev) {

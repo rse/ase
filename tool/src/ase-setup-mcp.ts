@@ -10,7 +10,7 @@ import { execa }         from "execa"
 
 import type Log          from "./ase-lib-log.js"
 import { renderTable }   from "./ase-lib-table.js"
-import { toolSpecs, requireClaudeScope } from "./ase-setup-common.js"
+import { toolSpecs, requireClaudeScope, absentMcpServer } from "./ase-setup-common.js"
 import type { Tool, Scope, SetupRunner } from "./ase-setup-common.js"
 
 /*  per-MCP dispatch table  */
@@ -204,7 +204,7 @@ export class SetupMcp {
         const scopeArgs = tool === "claude" ? [ "--scope", scope ] : []
         const args = [ "mcp", "remove", ...scopeArgs, name ]
         await this.runner.run(toolSpecs[tool].cli, args,
-            { ignoreError: `MCP server "${name}" not registered` })
+            { ignoreError: `MCP server "${name}" not registered`, ignoreMatch: absentMcpServer })
     }
 
     /*  build a chat-model MCP handler from the per-model direct and

@@ -10,6 +10,10 @@ ChangeLog
     of being rescued, a preserved temporary directory is moved aside to `<name>.preserved-<time>`
     instead of blocking every start, and the fleet reports the error of a failed member.
 
+-   BUGFIX [code]: Setup No Longer Masks Removal Failures
+    `ase setup uninstall|update` skips the plugin, marketplace, and MCP server removals only if the
+    agent tool reports them absent, so e.g. a broken Copilot marketplace no longer silently stays.
+
 2.1.8 (2026-11-29)
 ------------------
 

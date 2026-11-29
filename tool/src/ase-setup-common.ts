@@ -34,6 +34,12 @@ export const toolSpecs: Record<Tool, ToolSpec> = {
     "codex":   { cli: "codex",   label: "OpenAI Codex CLI",          pInstall: "add",     pRemove: "remove",    pUpdate: "upgrade" }
 }
 
+/*  the error outputs of all tools on removing an absent plugin, marketplace, or MCP server
+    (only these failures are skippable, while e.g. a broken marketplace still has to fail)  */
+export const absentPlugin      = /\bis not installed\b|\bnot found in installed plugins\b/i
+export const absentMarketplace = /\bmarketplace\s+['"`]?[\w-]+['"`]?\s+(?:is\s+)?not\s+(?:found|registered|configured)\b/i
+export const absentMcpServer   = /\bno MCP server named\b|\bserver\s+"[^"]*"\s+not found\b/i
+
 /*  parse and validate the --tool option  */
 export const parseTool = (value: string): Tool => {
     if (value !== "claude" && value !== "copilot" && value !== "codex")
@@ -133,9 +139,10 @@ export class SetupRunner {
         return { cmd: "npm", args }
     }
 
-    /*  run a sub-process, suppressing output on success and emitting it on failure  */
-    async run (cmd: string, args: string[], opts: { cwd?: string, quiet?: boolean, retries?: number, ignoreError?: string } = {}): Promise<void> {
-        const { cwd, quiet = false, retries = 1, ignoreError } = opts
+    /*  run a sub-process, suppressing output on success and emitting it on failure
+        (a failure is skipped with "ignoreError", but only if its output matches "ignoreMatch", if given)  */
+    async run (cmd: string, args: string[], opts: { cwd?: string, quiet?: boolean, retries?: number, ignoreError?: string, ignoreMatch?: RegExp } = {}): Promise<void> {
+        const { cwd, quiet = false, retries = 1, ignoreError, ignoreMatch } = opts
         const argsLog = args.map((arg) => arg.replace(/(\w*key=)([^\s&]+)/gi, (_, k, v) => k + "*".repeat(v.length)))
         this.log.write("info", `setup: $ ${cmd} ${argsLog.join(" ")}` +
             (cwd !== undefined ? ` (cwd: ${cwd})` : ""))
@@ -152,11 +159,12 @@ export class SetupRunner {
                     await new Promise((resolve) => setTimeout(resolve, 1000))
                     continue
                 }
-                if (ignoreError !== undefined) {
+                const e = err as { exitCode?: number, stdout?: string, stderr?: string }
+                if (ignoreError !== undefined
+                    && (ignoreMatch === undefined || ignoreMatch.test(`${e.stdout ?? ""}\n${e.stderr ?? ""}`))) {
                     this.log.write("info", `setup: ${ignoreError} (skipped)`)
                     return
                 }
-                const e = err as { exitCode?: number, stdout?: string, stderr?: string }
                 const exitCode = typeof e.exitCode === "number" ? e.exitCode : -1
                 this.log.write("error", `setup: command failed: exit code: ${exitCode}`)
                 if (typeof e.stdout === "string" && e.stdout.length > 0) {
