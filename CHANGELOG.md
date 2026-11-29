@@ -5,11 +5,6 @@ ChangeLog
 2.1.8 (2026-11-29)
 ------------------
 
--   IMPROVEMENT [code, docs]: Forced Terminal Images for Inline Image Rendering
-    A non-empty `CLAUDE_CODE_FORCE_TERMINAL_IMAGES` now lets the terminal probe report inline image
-    support (e.g. for iTerm2 3.7.3+ or Herdr), and an image not drawn by the terminal shows a setup
-    hint as its alternative text.
-
 -   FEATURE [code, docs]: Clickable References in Agent Output
     The new function hooks module `ase-mods-render-refs.ts` turns URLs and references of existing
     local files (bare or `<file>:<line>`) in replies and `Bash` outputs into links, whose press in
@@ -22,10 +17,6 @@ ChangeLog
     with portable app names like `browser` or `firefox`, and a `<file>:<line>` at the line in
     `$VISUAL`, `$EDITOR`, Visual Studio Code, `vim`, or `vi` (the first one available).
 
--   IMPROVEMENT [code, docs]: Portable Browser Opening of Web Board
-    `ase task board --web` opens the web board through the NPM package `open` instead of a
-    hand-rolled `open`/`start`/`xdg-open` switch, gaining WSL support and a bundled `xdg-open`.
-
 -   FEATURE [code, docs]: Per-Turn Model and Effort Prefixes
     The new function hooks module `ase-mods-turn-adjust.ts` (derived from `use-haiku` and
     `think-hard`) runs the turn of a prompt prefixed with `__ ` on Haiku, with `$$ ` on Fable,
@@ -36,26 +27,36 @@ ChangeLog
     cache just as well, and the escalation band of the cooling resp. cold cache shows its goal, its
     open point, and its next step, switchable via the new configuration key `agent.cache.recap`.
 
--   IMPROVEMENT [code]: Sharper Prompt Cache Tracking
-    The cache controller shows an uncached request as `uncached` instead of a warm cache, takes
-    the fallback TTL from the `promptCacheTtl` setting resp. the account, names the causes of the
-    cold restarts (expired, model changed, prefix changed), and measures the TTL more robustly.
-
 -   FEATURE [code, docs]: Thumbnails of Pasted Images
     The new function hooks module `ase-mods-render-thumbnail.ts` (derived from `claude-image-view`)
     shows the images pasted into the prompt as a row of thumbnails in the band above the prompt,
-    rasterized via `ase_rasterize`, but only on terminals with inline images.
-
--   IMPROVEMENT [code, docs]: Self-Reviewed Task Plans
-    `ase-task-edit` self-reviews every generated or refined plan for coverage, decisive bullet-points
-    (no gaps, no transcripts), consistent names, and uncovered failure modes, and hints at
-    `ase-task-dissect` for a plan of independent parts. Plans copy pinned spec values verbatim.
+    rasterized via `ase_rasterize`, but only on terminals with inline images. The thumbnail at the
+    cursor resp. under the pointer is shown twice as large.
 
 -   FEATURE [code, docs]: Agent Session Diagnosis
     The new skill `ase-help-diagnose` diagnoses the current or a named agent session, in general
     or for an issue hint, reporting `path:line`-cited findings with root causes and recommendations.
     The new `ase util session` command and MCP tool `ase_session` summarize the on-disk transcript
     of a Claude Code, Codex, or Copilot CLI session as metadata and a normalized event timeline.
+
+-   IMPROVEMENT [code, docs]: Forced Terminal Images for Inline Image Rendering
+    A non-empty `CLAUDE_CODE_FORCE_TERMINAL_IMAGES` now lets the terminal probe report inline image
+    support (e.g. for iTerm2 3.7.3+ or Herdr), and an image not drawn by the terminal shows a setup
+    hint as its alternative text.
+
+-   IMPROVEMENT [code, docs]: Portable Browser Opening of Web Board
+    `ase task board --web` opens the web board through the NPM package `open` instead of a
+    hand-rolled `open`/`start`/`xdg-open` switch, gaining WSL support and a bundled `xdg-open`.
+
+-   IMPROVEMENT [code]: Sharper Prompt Cache Tracking
+    The cache controller shows an uncached request as `uncached` instead of a warm cache, takes
+    the fallback TTL from the `promptCacheTtl` setting resp. the account, names the causes of the
+    cold restarts (expired, model changed, prefix changed), and measures the TTL more robustly.
+
+-   IMPROVEMENT [code, docs]: Self-Reviewed Task Plans
+    `ase-task-edit` self-reviews every generated or refined plan for coverage, decisive bullet-points
+    (no gaps, no transcripts), consistent names, and uncovered failure modes, and hints at
+    `ase-task-dissect` for a plan of independent parts. Plans copy pinned spec values verbatim.
 
 -   IMPROVEMENT [code, docs]: Reviewed, Deviation-Reporting, and Safe Implementation
     `ase-task-implement` reports every deviation from the plan (marked `↯`), never performs
@@ -79,6 +80,10 @@ ChangeLog
 -   IMPROVEMENT [code]: Calm Cold Cache Escalation
     The cache escalation band shows a cold cache and the tokens rewritten by the next prompt
     in blue instead of red when the cache is below the threshold `agent.cache.threshold`.
+
+-   IMPROVEMENT [infr]: Secret Scan Before Publishing
+    The `publish` target scans the working copy with `betterleaks` (configured by
+    `etc/betterleaks.toml`) for leaked secrets before bumping the version.
 
 2.1.7 (2026-11-27)
 ------------------
