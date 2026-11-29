@@ -5,6 +5,11 @@ ChangeLog
 2.1.8 (2026-11-27)
 ------------------
 
+-   IMPROVEMENT [code]: Sharper Prompt Cache Tracking
+    The cache controller shows an uncached request as `uncached` instead of a warm cache, takes
+    the fallback TTL from the `promptCacheTtl` setting resp. the account, names the causes of the
+    cold restarts (expired, model changed, prefix changed), and measures the TTL more robustly.
+
 -   FEATURE [code, docs]: Thumbnails of Pasted Images
     The new function hooks module `ase-mods-render-thumbnail.ts` (derived from `claude-image-view`)
     shows the images pasted into the prompt as a row of thumbnails in the band above the prompt,

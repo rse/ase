@@ -11,7 +11,9 @@
     a cooling resp. cold cache in a band above the prompt, and asking before a
     prompt is sent into a big cold cache (send, compact first, or cancel). It
     is configured by the ASE configuration "agent.cache.*", where the HARD
-    auto-warm is operated by the command "/ase-mods-auto-warm".  */
+    auto-warm is operated by the command "/ase-mods-auto-warm". The TTL is
+    detected from the cache writes, measured from the traffic, else taken from
+    the setting "promptCacheTtl" resp. the account.  */
 
 import type {
     Elements, Frozen, ModelForkResult, ModelUsage, PromptSubmitInput,
@@ -36,6 +38,7 @@ export type Controller = {
     fork:       (prompt: string) => Promise<ModelForkResult>,
     config:     (scope: string) => Promise<Record<string, string>>,
     usage:      () => Promise<SessionUsage>,
+    setting:    () => Promise<unknown>,
     compact:    () => Promise<unknown>,
     every:      (ms: number, fn: () => void) => Timer
 }
@@ -104,16 +107,17 @@ const configure = (cfg: Record<string, string>): Settings => {
 export const modCacheControl = () => {
     let settings = configure({})
 
-    /*  this session: its identity, its context, its detected TTL, its cold restarts
-        (with their rewritten tokens), its turn state, its auto-warm (none, SOFT, or
+    /*  this session: its identity, its context, its model, whether its last request
+        was uncached, its TTL (with its source), its cold restarts (with their
+        rewritten tokens and causes), its turn state, its auto-warm (none, SOFT, or
         HARD until a time, with its pings), whether SOFT already ran while idle (with
         its pings), whether the band stays shown for a HARD auto-warm (until the
         next interaction), why a HARD auto-warm ended early, and whether a
         compaction left the next ping to write the cache of the compacted conversation  */
     const S = {
-        id: "", activity: 0, ctx: 0,
-        ttl: TTL_LONG, ttlSource: "default",
-        colds: [] as { tokens: number }[],
+        id: "", activity: 0, ctx: 0, model: "", uncached: false,
+        ttl: TTL_SHORT, ttlSource: "default",
+        colds: [] as { tokens: number, cause: string }[],
         working: false, compacted: false, rebased: false,
         warm: "" as "" | "soft" | "hard", until: 0, pings: 0,
         softUsed: false, softPings: 0, held: false, ended: ""
@@ -141,8 +145,40 @@ export const modCacheControl = () => {
     const margin = () => ttl() >= TTL_LONG ? TTL_LONG * 8 / 60 : TTL_SHORT * 90 / 300
     const coldTokens = () => S.colds.reduce((sum, c) => sum + c.tokens, 0)
     const left   = () => ttl() - (now - S.activity)
-    const kind   = () => S.activity === 0 ? "unknown"
+    const kind   = () => S.uncached ? "uncached" : S.activity === 0 ? "unknown"
         : left() <= 0 ? "cold" : left() <= Math.min(COOLING, margin()) || spent() ? "cooling" : "warm"
+
+    /*  the summed cold restarts per cause (e.g. "2× expired, 1× model changed")  */
+    const coldCauses = () => {
+        const counts = new Map<string, number>()
+        for (const c of S.colds)
+            counts.set(c.cause, (counts.get(c.cause) ?? 0) + 1)
+        return [ ...counts ].map(([ cause, n ]) => `${n}× ${cause}`).join(", ")
+    }
+
+    /*  take the TTL, while the traffic neither detected nor measured it, from the
+        setting "promptCacheTtl", else from the account: one hour on a Claude
+        subscription within its plan usage, else five minutes (usage credits, an
+        API key, or a cloud provider)  */
+    const baseline = async (k: Controller, usage?: SessionUsage) => {
+        if (S.ttlSource === "detected" || S.ttlSource === "measured")
+            return
+        const setting = await k.setting().catch(() => undefined)
+        const windows = (usage ?? await k.usage().catch(() => undefined))?.rateLimits ?? []
+        const plan    = windows.filter((w) => w.kind === "five_hour" || w.kind === "seven_day")
+        if (setting === "5m" || setting === "1h") {
+            S.ttl       = setting === "1h" ? TTL_LONG : TTL_SHORT
+            S.ttlSource = "setting"
+        }
+        else if (plan.length > 0 && plan.every((w) => w.percentUsed < 100)) {
+            S.ttl       = TTL_LONG
+            S.ttlSource = "subscription"
+        }
+        else {
+            S.ttl       = TTL_SHORT
+            S.ttlSource = plan.length > 0 ? "credits" : "default"
+        }
+    }
 
     /*  whether a SOFT auto-warm sent all its pings (and the cache cools down until cold)  */
     const spent  = () => S.warm === "soft" && S.pings >= settings.soft
@@ -227,8 +263,11 @@ export const modCacheControl = () => {
         if (S.warm === "soft")
             S.softPings++
 
-        /*  stop on a ping which wrote the cache, unless a compaction changed the conversation  */
+        /*  stop on a ping which was not cached at all, resp. which wrote the
+            cache, unless a compaction changed the conversation  */
         S.rebased = false
+        if (u.cache_read_input_tokens + u.cache_creation_input_tokens === 0)
+            return warmOff("the ping was not cached")
         if (!rebased && u.cache_creation_input_tokens > 0.1 * Math.max(1, u.cache_read_input_tokens))
             return warmOff("the ping rewrote the already cold cache")
         now        = await k.now()
@@ -268,6 +307,7 @@ export const modCacheControl = () => {
         now  = await k.now()
         S.id = info.id
         await load(k)
+        await baseline(k)
         if (info.interactive && ticker === undefined) {
             ticker = k.every(BEAT, () => {
                 tick(k).catch(() => {
@@ -280,8 +320,10 @@ export const modCacheControl = () => {
     /*  continue under a new session id after "/clear", a resume, or a fork,
         whose cache state is unknown  */
     const restart = (id: string) => {
-        S.id       = id
+        S.id        = id
         S.activity  = 0
+        S.model     = ""
+        S.uncached  = false
         S.rebased   = false
         S.softUsed  = false
         S.softPings = 0
@@ -324,14 +366,25 @@ export const modCacheControl = () => {
         k.invalidate()
     }
 
-    /*  track a main-loop request: whether it read or rewrote the cache, with
-        the TTL detected from the usage (or measured from the idle gap), and
-        with the cache kept warm from its start on  */
+    /*  track a main-loop request: whether it read or rewrote the cache (and
+        why), with the TTL detected from the usage (or measured from the idle gap),
+        and with the cache kept warm from its start on  */
     const step = (u: TurnUsage, startedAt: number, at: number) => {
         now = at
         const total   = totalInput(u)
         const written = u.cache_creation_input_tokens
         const gap     = S.activity > 0 ? startedAt - S.activity : 0
+        const model   = S.model
+        S.model       = u.model
+
+        /*  a request which neither read nor wrote the cache (caching off, or a
+            prompt below the least cacheable length) leaves no cache to count down  */
+        S.uncached = u.cache_read_input_tokens + written === 0
+        if (S.uncached) {
+            S.ctx      = total
+            S.activity = 0
+            return
+        }
 
         /*  the cache writes per TTL (not reported by every engine version)  */
         const tiers = u as {
@@ -351,11 +404,16 @@ export const modCacheControl = () => {
             S.rebased   = false
         }
         else if (S.activity > 0 && total > 30000 && written / total > 0.5) {
-            if (S.ttlSource !== "detected" && gap > TTL_SHORT * 1.1 && gap < S.ttl) {
+            /*  measure the short TTL only from a miss of the same model and of a
+                not shrunk prompt, and never against an already measured long TTL  */
+            if (S.ttlSource !== "detected" && !(S.ttlSource === "measured" && S.ttl === TTL_LONG)
+                && u.model === model && total >= 0.7 * S.ctx
+                && gap > TTL_SHORT * 1.1 && gap < S.ttl) {
                 S.ttl       = TTL_SHORT
                 S.ttlSource = "measured"
             }
-            S.colds.push({ tokens: written })
+            S.colds.push({ tokens: written, cause: u.model !== model ? "model changed"
+                : gap >= S.ttl ? "expired" : "prefix changed" })
         }
         else if (S.activity > 0 && total > 30000 && gap > TTL_SHORT * 1.1
             && u.cache_read_input_tokens / total > 0.8 && S.ttlSource !== "detected") {
@@ -380,6 +438,7 @@ export const modCacheControl = () => {
         if (usage !== undefined)
             figures(usage)
         await load(k)
+        await baseline(k, usage)
         k.invalidate()
     }
 
@@ -495,7 +554,7 @@ export const modCacheControl = () => {
                 Text({ color, bold: true, children: `rewrites ${tokens(S.ctx)} tokens` })
             ] }))
             lines.push(Text({ children: `⛁ cache: cold restarts so far: ${S.colds.length} ` +
-                `(${tokens(coldTokens())} tokens rewritten)` }))
+                `(${tokens(coldTokens())} tokens rewritten${S.colds.length > 0 ? `: ${coldCauses()}` : ""})` }))
             if (S.ended !== "")
                 lines.push(Text({ children: `⛁ cache: hard auto-warm: ended early, as ${S.ended}` }))
             if (S.softPings > 0)
@@ -516,6 +575,8 @@ export const modCacheControl = () => {
         const st = kind()
         if (st === "unknown")
             return undefined
+        else if (st === "uncached")
+            return [ "⛁ cache: ○ uncached" ]
         else if (st === "cold")
             return [ `⛁ cache: ${ball()} cold ⏱ ${minutes(-left())} ago` ]
         else if (S.warm === "hard")

@@ -54,6 +54,7 @@ const controller = ($: EngineInterface): Controller => ({
         return Object.fromEntries(entries.map((entry) => [ entry.key, entry.value ]))
     },
     usage:      () => $.session.usage(),
+    setting:    () => $.settings.read({ key: "promptCacheTtl" }),
     compact:    () => $.session.compact({}),
     every:      (ms, fn) => $.clock.every(ms, fn)
 })
