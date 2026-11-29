@@ -115,7 +115,7 @@ export const modRenderThumbnail = () => {
         the temporary directories of Claude Code, the image numbers of the shown
         tiles (or "undefined" while one is still searched), the signature of the
         shown tiles, the shown tiles, the thumbnails and failed rasterizings by
-        image file, the cell boxes of the thumbnails sent again by image number,
+        image file, the cell boxes of the pictures sent again by element key,
         the image number at the cursor, and whether a polling is still running  */
     let folder: { session: string, path: string } | undefined
     let root:   string | undefined
@@ -125,7 +125,7 @@ export const modRenderThumbnail = () => {
     let active: number | undefined
     const thumbs   = new Map<string, Thumb | null>()
     const failures = new Map<string, number>()
-    const resent   = new Map<number, string>()
+    const resent   = new Map<string, string>()
     let busy = false
 
     /*  locate the image cache "<tmp>/claude-<uid>/<project>/<session>/images" of
@@ -284,31 +284,15 @@ export const modRenderThumbnail = () => {
         if (cells.length === 0)
             return below
         const hidden  = tiles.length - cells.length
-
-        /*  send each drawn thumbnail again shortly after its first drawing in a
-            cell box (while still drawn), as the terminal sporadically misses its
-            transmission and then shows a blank box, while a blit always sends  */
-        const requestId = e.requestId
-        tiles.slice(0, cells.length).forEach((tile, i) => {
-            const { columns, rows } = cells[i]!
-            const thumb = tile.thumb
-            if (!thumb || resent.get(tile.n) === `${columns}x${rows}`)
-                return
-            resent.set(tile.n, `${columns}x${rows}`)
-            const resend = async () => {
-                for (const ms of RESEND) {
-                    await engine.sleep(ms)
-                    if (resent.get(tile.n) !== `${columns}x${rows}` ||
-                        !tiles.some((other) => other.thumb === thumb))
-                        break
-                    await engine.blit({ requestId, key: `thumb-${tile.n}`, source: { png: thumb.png }, columns, rows })
-                }
-            }
-            resend().catch(() => {
-                /*  ignore a failed sending, as the thumbnail is drawn already  */
-            })
-        })
         const { Box, Text, Image } = ui
+
+        /*  draw a keyed picture, remembering it for sending it again  */
+        const pictures: { key: string, thumb: Thumb, box: Cells }[] = []
+        const picture = (key: string, thumb: Thumb, box: Cells, n: number): RenderElement => {
+            pictures.push({ key, thumb, box })
+            return Image({ key, source: { png: thumb.png }, columns: box.columns, rows: box.rows,
+                alt: `[Image #${n}]` })
+        }
 
         /*  draw the frame of a tile around its picture  */
         const frame = (label: string, width: number, box: Cells, picture: RenderElement): RenderElement[] => {
@@ -332,7 +316,9 @@ export const modRenderThumbnail = () => {
             pointer), pushing the tiles right of it aside by another revealed spacer
             (so they stay reachable by the pointer), and revealing an enlarged copy
             over both spacers and itself, as far as the rows of an enlarged one and
-            the columns right of it allow  */
+            the columns right of it allow, where the spacers and the copy are always
+            drawn (just never revealed), as a changed sequence of the children would
+            remount the pictures, which the terminal then sporadically misses  */
         let offset = 0
         const drawn = tiles.slice(0, cells.length).flatMap((tile, i) => {
             const box   = cells[i]!
@@ -346,25 +332,44 @@ export const modRenderThumbnail = () => {
             const thumb = i !== big && zoom.rows > box.rows ? tile.thumb : undefined
             const scope = `ase-thumb-${tile.n}`
             const aside = inner(zoom, label) - width
+            const grow  = thumb ? { hover: { scope, display: "flex" as const } } : {}
             return [ Box({ key: `tile-${tile.n}`, hover: { scope }, flexDirection: "column", flexShrink: 0,
                 width: width + CHROME_COLUMNS, children: [
-                    ...(thumb ? [ Box({ display: "none", hover: { scope, display: "flex" }, flexShrink: 0,
-                        height: zoom.rows - box.rows }) ] : []),
+                    Box({ display: "none", ...grow, flexShrink: 0, height: Math.max(0, zoom.rows - box.rows) }),
                     ...frame(label, width, box, tile.thumb ?
-                        Image({ key: `thumb-${tile.n}`, source: { png: tile.thumb.png },
-                            columns: box.columns, rows: box.rows, alt: `[Image #${tile.n}]` }) :
+                        picture(`thumb-${tile.n}`, tile.thumb, box, tile.n) :
                         Box({ width: box.columns, height: box.rows, alignItems: "center",
                             justifyContent: "center", children: Text({ dimColor: true, wrap: "truncate",
                                 children: tile.thumb === null ? "no preview" : "loading" }) })),
-                    ...(thumb ? [ Box({ position: "absolute", top: 0, left: 0, display: "none",
-                        hover: { scope, display: "flex" }, flexDirection: "column",
-                        width: inner(zoom, label) + CHROME_COLUMNS, children: frame(label, inner(zoom, label), zoom,
-                            Image({ key: `zoom-${tile.n}`, source: { png: thumb.png },
-                                columns: zoom.columns, rows: zoom.rows, alt: `[Image #${tile.n}]` })) }) ] : [])
+                    Box({ position: "absolute", top: 0, left: 0, display: "none", ...grow,
+                        flexDirection: "column", width: inner(zoom, label) + CHROME_COLUMNS,
+                        children: thumb ? frame(label, inner(zoom, label), zoom,
+                            picture(`zoom-${tile.n}`, thumb, zoom, tile.n)) : [] })
                 ] }),
-                ...(thumb && aside > 0 ? [ Box({ display: "none", hover: { scope, display: "flex" },
-                    flexShrink: 0, width: aside }) ] : []) ]
+                Box({ display: "none", ...(aside > 0 ? grow : {}), flexShrink: 0, width: Math.max(0, aside) }) ]
         })
+
+        /*  send each drawn picture again shortly after its first drawing in a
+            cell box (while still drawn), as the terminal sporadically misses its
+            transmission and then shows a blank box, while a blit always sends  */
+        const requestId = e.requestId
+        for (const { key, thumb, box } of pictures) {
+            const size = `${box.columns}x${box.rows}`
+            if (resent.get(key) === size)
+                continue
+            resent.set(key, size)
+            const resend = async () => {
+                for (const ms of RESEND) {
+                    await engine.sleep(ms)
+                    if (resent.get(key) !== size || !tiles.some((tile) => tile.thumb === thumb))
+                        break
+                    await engine.blit({ requestId, key, source: { png: thumb.png }, ...box })
+                }
+            }
+            resend().catch(() => {
+                /*  ignore a failed sending, as the picture is drawn already  */
+            })
+        }
 
         /*  lay out the tiles bottom-aligned from the left  */
         return Box({ flexDirection: "column", children: [
