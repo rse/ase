@@ -141,7 +141,7 @@ const chatArgsDenied: Record<Tool, string[]> = {
 }
 
 /*  the sessions of the chats of the current project (key "<tool>:<session-name>" to session
-    id), persisted in "chat/<project-id>.yaml" of the per-user state directory  */
+    id), persisted in "chat/<project-basename>.yaml" of the per-user state directory  */
 const sessionsSchema = v.record(v.string(), v.pipe(v.string(), v.regex(/^[A-Za-z0-9-]+$/)))
 type Sessions = v.InferOutput<typeof sessionsSchema>
 

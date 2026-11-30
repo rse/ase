@@ -115,7 +115,7 @@ by the user.
 
 ## FILES
 
-- *per-user state directory*`/chat/`*project-id*`.yaml`:
+- *per-user state directory*`/chat/`*project-basename*`.yaml`:
   The named sessions of each agent tool of the project, where the
   per-user state directory is described in **ase**(1).
 

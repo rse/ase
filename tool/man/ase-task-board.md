@@ -735,7 +735,7 @@ The following configuration keys (on scope `user` or `project`, see
 
 ## FILES
 
-- *per-user state directory*`/board/`*project-id*`.yaml`:
+- *per-user state directory*`/board/`*project-basename*`.yaml`:
   The display state of the terminal board of the user per project (`tui`), where the
   per-user state directory is described in **ase**(1): the shown `view`
   (`lanes`, `graph`, `stats`, `agents`, or `flow`), the `minimized` lanes, the

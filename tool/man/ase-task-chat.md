@@ -77,7 +77,7 @@ the key `x` (see **ase-task-board**(1)).
 
 ## FILES
 
-- *per-user state directory*`/chat/`*project-id*`.yaml`:
+- *per-user state directory*`/chat/`*project-basename*`.yaml`:
   The named sessions of each agent tool of the project, including the
   sessions `task:`*id* of the task chats (see **ase-chat**(1)).
 

@@ -211,7 +211,7 @@ const stateSchema = v.object({
 })
 
 /*  reusable functionality: the persisted board state of the user per project in
-    "board/<project-id>.yaml" of the user state directory, holding the view state of
+    "board/<project-basename>.yaml" of the user state directory, holding the view state of
     the TUI surface, which is display state only and hence never written into any task  */
 export class BoardState {
     /*  resolve the state file of the current project  */
