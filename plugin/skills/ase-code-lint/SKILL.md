@@ -525,7 +525,9 @@ related to a set of code quality aspects.
 
             </for>
 
-        4.  Report the problem with the following <template/>:
+        4.  <if condition="<getopt-option-auto/> is not equal `true`">
+
+            Report the problem with the following <template/>:
 
             <template>
             ⧉ **ASE**: [<index/>/<total/>]: **<aspect/> PROBLEM** (`<severity/>`): <context/>
@@ -533,6 +535,27 @@ related to a set of code quality aspects.
             <description/>
 
             </template>
+
+            </if>
+            <else>
+
+            Report the change with the following one-line <template/>,
+            emitted as the *only* text *directly before* the `Edit`
+            invocations of this <item/> (in the same message), where
+            <keywords/> are *one to three* keywords summarizing the change
+            (e.g. `Doc Grammar` or `Duplicate Session`) and <summary/> is
+            a one- or two-sentence summary of the change, condensed from
+            <description/>. The <aspect/> is always output in full as
+            `AX - XXX` (e.g. `A18 - LOGIC`), *never* abbreviated to `AX`.
+            You *MUST* *NOT* output any other text (like a free-form
+            explanation of the problem or a claim that the change is
+            already applied) before the `Edit` invocations.
+
+            <template>
+            ⧉ **ASE**: [<index/>/<total/>]: **<aspect/>**: **<keywords/>**: <summary/>
+            </template>
+
+            </else>
 
         5.  <if condition="<getopt-option-auto/> is not equal `true`">
 
@@ -571,14 +594,8 @@ related to a set of code quality aspects.
             </if>
             <else>
 
-            Report the solution with the following <template/>:
-
-            <template>
-            ⧉ **ASE**: **<aspect/> SOLUTION**:
-
-            *(corresponding change automatically applied)*
-
-            </template>
+            Do *not* output anything in this substep, as the one-line
+            report of substep 4 already announces the change.
 
             </else>
 
