@@ -18,13 +18,14 @@ import type { Elements, Frozen, MatchedEvent, RenderElement } from "claude-code"
 
 /*  the engine services, bound by the hooking infrastructure for this module:
     the ASE configuration of the session, the running of a command, a toast,
-    the working directory of the session, the home directory of the user, and
-    whether a path is an existing file  */
+    the working directory and the project root of the session, the home directory
+    of the user, and whether a path is an existing file  */
 export type Opener = {
     config: () => Promise<Record<string, string>>,
     run:    (argv: string[]) => Promise<{ exitCode: number, stderr: string }>,
     toast:  (text: string) => void,
     cwd:    () => Promise<string>,
+    root:   () => Promise<string>,
     home:   () => Promise<string | undefined>,
     file:   (path: string) => Promise<boolean>
 }
@@ -191,17 +192,22 @@ export const modRenderRefs = () => {
     }
 
     /*  determine the targets of the references: the URL of a URL, resp. the file
-        URL of an existing file (else none)  */
-    const targets = async (list: Ref[], opener: Pick<Opener, "cwd" | "home" | "file">): Promise<(string | undefined)[]> => {
+        URL of an existing file (else none), relative to the working directory,
+        else to the project root (as a shell "cd" moves only the former)  */
+    const targets = async (list: Ref[], opener: Pick<Opener, "cwd" | "root" | "home" | "file">): Promise<(string | undefined)[]> => {
         if (!list.some((ref) => ref.path !== undefined))
             return list.map((ref) => ref.url)
-        const cwd  = await opener.cwd()
-        const home = await opener.home()
+        const bases = [ ...new Set([ await opener.cwd(), await opener.root() ]) ]
+        const home  = await opener.home()
         return Promise.all(list.map(async (ref) => {
             if (ref.url !== undefined)
                 return ref.url
-            const path = absolute(ref.path!, cwd, home)
-            return path !== undefined && await exists(path, opener) ? fileUrl(path, ref.line) : undefined
+            for (const base of bases) {
+                const path = absolute(ref.path!, base, home)
+                if (path !== undefined && await exists(path, opener))
+                    return fileUrl(path, ref.line)
+            }
+            return undefined
         }))
     }
 

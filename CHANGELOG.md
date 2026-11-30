@@ -38,6 +38,10 @@ ChangeLog
     The references of `ase-mods-render-refs.ts` additionally support a line range like
     `<file>:<line>-<line>`, linked as a whole and opened at the first line of the range.
 
+-   BUGFIX [code]: References Relative to the Project Root
+    The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
+    project root, as a shell `cd` of the session moves only its working directory.
+
 -   BUGFIX [code, docs]: Resilient Agent Branch Publishing and Fleet Startup
     A changeset branch moved on the origin meanwhile is rebased onto it and pushed again instead
     of being rescued, a preserved temporary directory is moved aside to `<name>.preserved-<time>`

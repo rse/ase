@@ -81,6 +81,7 @@ const opener = ($: EngineInterface): Opener => ({
     run:    (argv) => $.process.run(argv),
     toast:  (text) => $.ui.toast(text),
     cwd:    () => $.session.cwd(),
+    root:   () => $.session.root(),
     home:   () => $.env.get("HOME"),
     file:   async (path) => (await $.fs.stat(path)).kind === "file"
 })
