@@ -5,6 +5,11 @@ ChangeLog
 2.1.9 (2026-11-29)
 ------------------
 
+-   FEATURE [code, docs]: Interactive Chat with the Agent Tool
+    The new command `ase chat` chats with the agent tool in a new, unnamed session, resp. in a named
+    session, which is resumed, else created, and the new command `ase task chat` chats about a task
+    in the named session `task:<id>`, with the task as the active task.
+
 -   BUGFIX [code, docs]: Resilient Agent Branch Publishing and Fleet Startup
     A changeset branch moved on the origin meanwhile is rebased onto it and pushed again instead
     of being rescued, a preserved temporary directory is moved aside to `<name>.preserved-<time>`

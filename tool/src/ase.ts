@@ -49,6 +49,7 @@ const commands: Record<string, Registrar> = {
     hook:       async (p) => attach(import("./ase-hook.js"), p),
     statusline: async (p) => attach(import("./ase-statusline.js"), p),
     task:       async (p) => attach(import("./ase-task-cli.js"), p),
+    chat:       async (p) => attach(import("./ase-chat.js"), p),
     artifact:   async (p) => attach(import("./ase-artifact.js"), p),
     spec:       async (p) => attach(import("./ase-spec.js"), p),
     util:       async (p) => attach(import("./ase-util.js"), p),
@@ -60,7 +61,8 @@ const commands: Record<string, Registrar> = {
     hence are registered onto an already established parent command  */
 const subCommands: Record<string, Record<string, Registrar>> = {
     task: {
-        board:    async (p) => attach(import("./ase-task-board.js"), p)
+        board:     async (p) => attach(import("./ase-task-board.js"), p),
+        chat:      async (p) => attach(import("./ase-task-chat.js"), p)
     },
     util: {
         meta:      async (p) => attach(import("./ase-util-meta.js"), p),

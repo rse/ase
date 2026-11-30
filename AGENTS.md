@@ -147,9 +147,14 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
 
     -   `tool/src/ase-<command>.ts`: one module per CLI command resp.
         command group: `setup`, `config`, `alias`, `service`, `mcp`, `hook`,
-        `statusline`, `task`, `task-board`, `agent`, `artifact`, `spec`,
-        `man`, `util`, and
+        `statusline`, `task`, `task-board`, `task-chat`, `chat`, `agent`,
+        `artifact`, `spec`, `man`, `util`, and
         `util-{meta,diagram,worktree,mint,metric,rasterize,compat,cve,vex,session,open}`
+
+    -   `tool/src/ase-chat-core.ts`: the chat of `ase chat` and `ase task
+        chat` (the interactive agent tool invocation, and the named sessions
+        of each agent tool, for Codex created upfront through its app
+        server), where `task-chat` uses the named sessions `task:<id>`
 
     -   `tool/src/ase-alias-core.ts`: the skill command aliases of
         `ase alias` (loading, merging, and modifying the alias files of
@@ -246,6 +251,9 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
             and whose stylesheet imports the styles of the other views
             and of the task dialog and popups from
             `task-board-web-client-{views,dialog}.styl`
+
+        -   the task chat: `task-chat` for the `ase task chat` CLI
+            command, a thin layer over the chat of `chat-core`
 
     -   `tool/src/ase-agent-*.ts`: the parts of `ase agent`:
 
@@ -458,8 +466,13 @@ Beyond `ase setup`, the CLI provides:
 -   `ase statusline`: the statusline renderer
 
 -   `ase task`: the persisted task plans, including `ase task board` for
-    the interactive task board in terminal and browser, and `ase task
-    store` for the task store server
+    the interactive task board in terminal and browser, `ase task chat`
+    for the chat with the agent tool about a task (an `ase chat` in the
+    session of the task), and `ase task store` for the task store server
+
+-   `ase chat`: the interactive chat with the agent tool, in a new,
+    unnamed session, resp. in a named session, which is resumed, else
+    created
 
 -   `ase agent`: the autonomous agents, each running in its own process,
     managed individually via `ase agent <kind> start|status|log|stop|restart`
