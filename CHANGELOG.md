@@ -28,6 +28,10 @@ ChangeLog
     `ase setup uninstall|update` skips the plugin, marketplace, and MCP server removals only if the
     agent tool reports them absent, so e.g. a broken Copilot marketplace no longer silently stays.
 
+-   REFACTOR [code]: Surface State of Terminal Task Board as Sub-Hook
+    The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and
+    flags) and its persisting actions moved out of the overlong board state hook into a sub-hook.
+
 2.1.8 (2026-11-29)
 ------------------
 

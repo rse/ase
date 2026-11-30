@@ -33,13 +33,54 @@ import {
     useBusy, useHitBoxes, boxAt, placesOf, useAgentsView, useBeats, usePromptActions, useEditorActions
 }                                             from "./ase-task-board-tui-hooks.js"
 
+/*  the surface state of the terminal boards (shared with the other terminal boards
+    of the project, except the view) and its persisting actions  */
+const useSurface = (log: Log) => {
+    const [ surface, setSurface ] = React.useState<Surface>(() => BoardState.load().tui)
+
+    /*  take over the surface state changed by other terminal boards of the project, except
+        their view, as each terminal board keeps its own view (taken from the surface on start only)  */
+    React.useEffect(() => BoardState.watch(log, (state) => {
+        setSurface(state.tui)
+    }), [ log ])
+
+    /*  toggle a minimized lane or a collapsed phase (resp. multiple at once) of the TUI surface  */
+    const toggle = (list: SurfaceList, entry: string | string[]): void => {
+        BoardState.toggle("tui", list, entry).then((state) => {
+            setSurface(state.tui)
+        }).catch((err: unknown) => {
+            log.write("warning", `board: toggling ${list} failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
+
+    /*  set (resp. with null reset) the height weights of lanes of the TUI surface  */
+    const setHeights = (entries: Record<string, number | null>): void => {
+        BoardState.setHeights("tui", entries).then((state) => {
+            setSurface(state.tui)
+        }).catch((err: unknown) => {
+            log.write("warning", `board: resizing lanes failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
+
+    /*  toggle a flag (task titles, key hints, or standalone tasks) of the TUI surface  */
+    const toggleFlag = (flag: SurfaceFlag): void => {
+        BoardState.toggleFlag("tui", flag).then((state) => {
+            setSurface(state.tui)
+        }).catch((err: unknown) => {
+            log.write("warning", `board: toggling ${flag} failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
+
+    return { surface, toggle, setHeights, toggleFlag }
+}
+
 /*  the state of the terminal board (resp. with a task id, of the
     task viewer): all state, the derived values, and the actions  */
 export const useBoardState = (log: Log, initial: Board, relay?: string, watched?: string) => {
     const { exit } = useApp()
     const { columns, rows } = useWindowSize()
     const [ all,     setBoard   ] = React.useState<Board>(initial)
-    const [ surface, setSurface ] = React.useState<Surface>(() => BoardState.load().tui)
+    const { surface, toggle, setHeights, toggleFlag } = useSurface(log)
     const [ view,    setView    ] = React.useState<SurfaceView>(() => watched !== undefined ? "lanes" : surface.view)
     const [ filter,  setFilter  ] = React.useState("")
     const [ typing,  setTyping  ] = React.useState(false)
@@ -111,12 +152,6 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
             live = false
         }
     }, [ log, all ])
-
-    /*  take over the surface state changed by other terminal boards of the project, except
-        their view, as each terminal board keeps its own view (taken from the surface on start only)  */
-    React.useEffect(() => BoardState.watch(log, (state) => {
-        setSurface(state.tui)
-    }), [ log ])
 
     /*  persist the shown view for the next start of the terminal board  */
     React.useEffect(() => {
@@ -375,24 +410,6 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         }
     }, [ log, board, view, graphTitles, graphNodeW ])
 
-    /*  toggle a minimized lane or a collapsed phase (resp. multiple at once) of the TUI surface  */
-    const toggle = (list: SurfaceList, entry: string | string[]): void => {
-        BoardState.toggle("tui", list, entry).then((state) => {
-            setSurface(state.tui)
-        }).catch((err: unknown) => {
-            log.write("warning", `board: toggling ${list} failed: ${err instanceof Error ? err.message : String(err)}`)
-        })
-    }
-
-    /*  set (resp. with null reset) the height weights of lanes of the TUI surface  */
-    const setHeights = (entries: Record<string, number | null>): void => {
-        BoardState.setHeights("tui", entries).then((state) => {
-            setSurface(state.tui)
-        }).catch((err: unknown) => {
-            log.write("warning", `board: resizing lanes failed: ${err instanceof Error ? err.message : String(err)}`)
-        })
-    }
-
     /*  the actions of the $EDITOR (with the drafts of the failed to be saved texts, per task)  */
     const { edit, create } = useEditorActions({ log, all, mouseOn, setSel, setDialog, setNotice, track })
 
@@ -493,15 +510,6 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
     /*  the actions of the prompt popup (with the drafts of its prompts and requests, per task)  */
     const { startPrompt, startRequest, cancelPrompt, submitPrompt } =
         usePromptActions({ log, all, cycle, agents, prompt, setPrompt, setNotice, track, promptLoad })
-
-    /*  toggle a flag (task titles, key hints, or standalone tasks) of the TUI surface  */
-    const toggleFlag = (flag: SurfaceFlag): void => {
-        BoardState.toggleFlag("tui", flag).then((state) => {
-            setSurface(state.tui)
-        }).catch((err: unknown) => {
-            log.write("warning", `board: toggling ${flag} failed: ${err instanceof Error ? err.message : String(err)}`)
-        })
-    }
 
     /*  keep the selection valid on every board, surface, or view change
         (the graph view shows all nodes, so it ignores minimized lanes and collapsed phases)  */
