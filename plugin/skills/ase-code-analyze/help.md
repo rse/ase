@@ -109,6 +109,15 @@ removed, and a final table recaps the outcome (`APPLIED`, `FAILED`, or
 `SKIPPED`) of every problem. No verification is performed, so re-run the
 analysis resp. the build afterwards.
 
+The skill *complements* rather than duplicates its neighbors:
+`ase-code-lint` flags *mechanical* code-quality issues, and
+`ase-repo-review` renders a *reviewer's judgment* with an
+*approve* / *reject* verdict on a concrete *change set* as a whole,
+judged against its reconstructed intent along many dimensions -
+whereas `ase-code-analyze` inspects *any* code location, changed or
+not, through *one* lens in depth and persists its problems as issue ids
+for a later resolving.
+
 ##  ARGUMENTS
 
 -   *source-reference*:
@@ -203,4 +212,4 @@ Analyze and fix the uncommitted changes of the ASE worktree `feature`:
 ##  SEE ALSO
 
 [`ase-task-edit`](../ase-task-edit/help.md), [`ase-code-edit`](../ase-code-edit/help.md), [`ase-code-lint`](../ase-code-lint/help.md),
-[`ase-code-explain`](../ase-code-explain/help.md), [`ase-arch-analyze`](../ase-arch-analyze/help.md).
+[`ase-code-explain`](../ase-code-explain/help.md), [`ase-arch-analyze`](../ase-arch-analyze/help.md), [`ase-repo-review`](../ase-repo-review/help.md).
