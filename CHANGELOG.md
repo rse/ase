@@ -19,9 +19,10 @@ ChangeLog
     expansions) and the option defaults of the skill, taken from the new MCP tool `ase_alias_tuning`,
     and the synopsis form offers the option aliases as flags in front of the regular options.
 
--   IMPROVEMENT [code]: One-Line Change Reports of `ase-code-lint --auto`
-    Under `--auto`, the skill `ase-code-lint` announces each correction directly before its edit with
-    a one-line report `**AX - XXX**: **<keywords>**: <summary>`, instead of a free-form explanation.
+-   IMPROVEMENT [code]: One-Line Change Reports of Lint Skills under `--auto`
+    Under `--auto`, the skills `ase-code-lint` and `ase-spec-lint` announce each applied correction
+    directly before its edit with a one-line report `**<aspect>**: **<keywords>**: <summary>`,
+    instead of a free-form explanation.
 
 -   IMPROVEMENT [docs]: More Option Alias Examples
     The alias file example of `ase alias` additionally shows the option alias `--sweep` of the skills
