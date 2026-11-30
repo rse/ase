@@ -6,6 +6,9 @@
 \[`-h`|`--help`\]
 \[`-t`|`--tool` *tool*\]
 \[`-n`|`--new`\]
+\[`-d`|`--detachable`\]
+\[`-i`|`--idle` *minutes*\]
+\[`-k`|`--kill`\]
 *id*
 \[`--` *tool-args* \[...\]\]
 
@@ -22,8 +25,11 @@ about the task resumes this session, so the conversation continues
 where it ended. Use `--new` to replace the session of the task, e.g.
 one which cannot be resumed anymore.
 
-The terminal task board starts the same task chat on the key `x`
-(see **ase-task-board**(1)).
+With `--detachable`, the task chat runs in the *ASE* service and is
+detached from with `Alt`+`X` (see **ase-chat**(1)).
+
+The terminal task board starts the same task chat on the key `x`,
+detachable if possible (see **ase-task-board**(1)).
 
 ## OPTIONS
 
@@ -36,6 +42,20 @@ The terminal task board starts the same task chat on the key `x`
 
 - \[`-n`|`--new`\]:
   Create the session of the task anew, even if it exists.
+
+- \[`-d`|`--detachable`\]:
+  Run the task chat in the *ASE* service, detachable with `Alt`+`X`,
+  resp. attach to it if it runs already (see **ase-chat**(1)).
+
+- \[`-i`|`--idle` *minutes*\]:
+  The minutes without an attached terminal after which the started
+  detachable task chat ends, where `0` means never. Requires
+  `--detachable`. Default: `agent.chat.idle`, else `120` (see
+  **ase-chat**(1)).
+
+- \[`-k`|`--kill`\]:
+  End the running detachable task chat, while the session of the task
+  stays resumable (see **ase-chat**(1)).
 
 ## ARGUMENTS
 
@@ -59,8 +79,8 @@ The terminal task board starts the same task chat on the key `x`
 
 ## EXIT STATUS
 
-The exit status of the agent tool, resp. `1` on a failure before (see
-**ase-chat**(1)).
+The exit status of the agent tool, `0` on detaching and on ending a
+task chat with `--kill`, resp. `1` on a failure (see **ase-chat**(1)).
 
 ## EXAMPLES
 

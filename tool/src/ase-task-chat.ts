@@ -9,7 +9,7 @@ import { Command }      from "commander"
 import type Log         from "./ase-lib-log.js"
 import { parseTool }    from "./ase-setup-common.js"
 import { Task }         from "./ase-task.js"
-import { runChat }      from "./ase-chat-core.js"
+import { runChat, killChat, parseIdle } from "./ase-chat-core.js"
 
 /*  CLI sub-command "ase task chat"  */
 export default class TaskChatCommand {
@@ -30,16 +30,38 @@ export default class TaskChatCommand {
             .option("-t, --tool <tool>",
                 "agent tool to chat with (\"claude\", \"copilot\", or \"codex\")", toolDflt)
             .option("-n, --new", "create the session of the task anew, even if it exists", false)
+            .option("-d, --detachable", "run the chat in the ASE service, detachable with Alt+X", false)
+            .option("-i, --idle <minutes>",
+                "minutes without a terminal after which a detachable chat ends (0 for never, default: agent.chat.idle)")
+            .option("-k, --kill", "end the detachable chat about the task", false)
             .argument("<id>", "task identifier")
             .argument("[<tool-args>...]", "additional arguments of the agent tool (after \"--\")")
-            .action(async (id: string, args: string[], opts: { tool: string, new: boolean }) => {
+            .action(async (id: string, args: string[], opts: { tool: string, new: boolean, detachable: boolean, idle?: string, kill: boolean }) => {
                 const tool = parseTool(opts.tool)
                 Task.validateId(id)
-                const code = await runChat({ tool, session: `task:${id}`, fresh: opts.new, task: id, args })
-                if (code !== 0) {
+                const idle = opts.idle !== undefined ? parseIdle(opts.idle) : undefined
+                if (idle !== undefined && !opts.detachable)
+                    throw new Error("chat: option --idle requires option --detachable")
+                if (opts.kill) {
+                    if (opts.new || idle !== undefined || args.length > 0)
+                        throw new Error("chat: option --kill accepts neither --new, --idle, nor additional arguments")
+                    if (await killChat(this.log, tool, `task:${id}`))
+                        this.log.write("info", `chat: ended the chat about task "${id}" (it stays resumable)`)
+                    else {
+                        this.log.write("warning", `chat: no detachable chat runs about task "${id}"`)
+                        process.exitCode = 1
+                    }
+                    return
+                }
+                const code = await runChat(this.log,
+                    { tool, session: `task:${id}`, fresh: opts.new, task: id, args, detachable: opts.detachable, idle })
+                if (code === null)
+                    this.log.write("info", `chat: detached from the chat about task "${id}" (it keeps running)`)
+                else if (code !== 0) {
                     this.log.write("warning", `chat: agent tool ended with exit code ${code}`)
                     process.exitCode = code
                 }
             })
     }
 }
+

@@ -4,16 +4,13 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { fileURLToPath }                    from "node:url"
-
 import { Command }                          from "commander"
-import { execa }                            from "execa"
 import { ofetch }                           from "ofetch"
 import open                                 from "open"
 
 import type Log                             from "./ase-lib-log.js"
 import { Task }                             from "./ase-task.js"
-import { loadServiceContext, SERVICE_HOST, serviceAuth } from "./ase-service.js"
+import { serviceEnsure, SERVICE_HOST, serviceAuth } from "./ase-service.js"
 import { writeStdout }                      from "./ase-lib-stdio.js"
 
 /*  internal command options type  */
@@ -78,11 +75,7 @@ export default class TaskBoardCommand {
         lifetime (a service running other ASE code is never restarted, as this would break the
         MCP connections of all agent sessions using it)  */
     private async serviceURLs (open: boolean, task?: string): Promise<string[]> {
-        const entry = fileURLToPath(new URL("./ase.js", import.meta.url))
-        await execa(process.execPath, [ entry, "service", "start" ], { stdin: "ignore" })
-        const { port, token } = loadServiceContext(this.log)
-        if (port === null)
-            throw new Error("board: ASE service did not report a port")
+        const { port, token } = await serviceEnsure(this.log, "board")
         const base = `http://${SERVICE_HOST}:${port}/task-board`
         const res  = await ofetch.raw<{ build?: string }>(`${base}/api/ping`,
             { headers: serviceAuth(token), ignoreResponseError: true, timeout: 5 * 1000 }).catch((err: unknown) => {

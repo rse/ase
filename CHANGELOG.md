@@ -14,6 +14,12 @@ ChangeLog
     The key `x` of the terminal task board starts the task chat of `ase task chat` about the
     selected task with the agent tool of `$ASE_TOOL`, which takes over the terminal until it ends.
 
+-   FEATURE [code, docs]: Detachable Chats with the Agent Tool
+    The new option `--detachable` of `ase chat` and `ase task chat` (and the key `x` of the terminal
+    task board) runs the chat in a pseudo-terminal session of the ASE service (on `node-pty`),
+    detachable via `Alt`+`X`, ended via `--kill` resp. after the idle time of `--idle` resp. the new
+    key `agent.chat.idle`, and requires `project.service.auth` other than `none`.
+
 -   IMPROVEMENT [code, docs]: Option Aliases in the Hint Band and Synopsis Form
     The hint band of a typed skill command additionally shows the option aliases (with their
     expansions) and the option defaults of the skill, taken from the new MCP tool `ase_alias_tuning`,

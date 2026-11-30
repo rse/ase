@@ -17,20 +17,36 @@ import writeFileAtomic       from "write-file-atomic"
 import YAML                  from "yaml"
 import * as v                from "valibot"
 
+import type Log              from "./ase-lib-log.js"
 import { userStateDir }      from "./ase-config-scope.js"
+import { Config }            from "./ase-config-core.js"
+import { configSchema, chatIdleMax } from "./ase-config-schema.js"
 import { Task }              from "./ase-task.js"
 import { toolSpecs }         from "./ase-setup-common.js"
 import type { Tool }         from "./ase-setup-common.js"
 
 /*  the options of a chat: the agent tool, the name of the session ("" for a new, unnamed one),
-    the forced start of a new session under the name, the task id ("" for none), and the
-    additional arguments of the agent tool  */
+    the forced start of a new session under the name, the task id ("" for none), the additional
+    arguments of the agent tool, whether the chat is detachable (see "runChat"), the minutes
+    without a terminal after which a detachable chat ends (0 for never, default: "agent.chat.idle"),
+    and the handler of the reason why a detachable chat falls back to the foreground, if it may
+    fall back at all (if the ASE service cannot host it)  */
 export type ChatOptions = {
-    tool:    Tool
-    session: string
-    fresh:   boolean
-    task:    string
-    args:    string[]
+    tool:       Tool
+    session:    string
+    fresh:      boolean
+    task:       string
+    args:       string[]
+    detachable: boolean
+    idle?:      number
+    fallback?:  (reason: string) => void
+}
+
+/*  parse the minutes without a terminal after which a detachable chat ends (0 for never)  */
+export const parseIdle = (value: string): number => {
+    if (!/^\d+$/.test(value) || Number(value) > chatIdleMax)
+        throw new Error(`chat: invalid idle time "${value}" (expected a number of minutes, 0 for never, at most ${chatIdleMax})`)
+    return Number(value)
 }
 
 /*  validate the name of a session given by the user (where the names of the sessions of
@@ -207,14 +223,20 @@ const chatEnv = (task: string): Record<string, string> => {
     return task !== "" ? { ...env, ASE_TASK_ID: task } : env
 }
 
-/*  chat with the agent tool in the foreground, in a new, unnamed session, resp. in the named
-    session, which is resumed, else (or when forced) created, and return the exit code of the
-    agent tool, where the named session is kept even on a failure of the agent tool (as a
-    failure can also stem from its additional arguments), so only a forced new session
-    replaces a session which cannot be resumed anymore  */
-export const runChat = async (opts: ChatOptions): Promise<number> => {
-    if (!process.stdin.isTTY || !process.stdout.isTTY)
-        throw new Error("chat: requires a terminal on standard input and output")
+/*  the invocation of the agent tool of a chat: its program, arguments, working directory,
+    and environment  */
+type ChatInvocation = {
+    cli:  string
+    args: string[]
+    cwd:  string
+    env:  Record<string, string>
+}
+
+/*  prepare the chat with the agent tool in a new, unnamed session, resp. in the named session,
+    which is resumed, else (or when forced) created, where the named session is kept even on a
+    failure of the agent tool (as a failure can also stem from its additional arguments), so
+    only a forced new session replaces a session which cannot be resumed anymore  */
+const chatPrepare = async (opts: ChatOptions): Promise<ChatInvocation> => {
     for (const arg of opts.args)
         if (chatArgsDenied[opts.tool].some((opt) => arg === opt || arg.startsWith(`${opt}=`)))
             throw new Error(`chat: option "${arg}" of the agent tool conflicts with the session of the chat`)
@@ -246,7 +268,90 @@ export const runChat = async (opts: ChatOptions): Promise<number> => {
         if (resume && opts.tool === "claude" && !claudeSaved(session))
             resume = false
     }
-    const result = await execa(cli, [ ...chatArgs[opts.tool](session, resume), ...opts.args ],
-        { cwd, env, extendEnv: false, stdio: "inherit", reject: false })
-    return result.exitCode ?? 1
+    return { cli, args: [ ...chatArgs[opts.tool](session, resume), ...opts.args ], cwd, env }
+}
+
+/*  chat with the agent tool (see "chatPrepare") in the foreground, resp. (if detachable) in a
+    pseudo-terminal session of the ASE service (see "ase-pty-client"), which is started (unless
+    it runs already) with the environment of this process and keeps running while detached,
+    and return the exit code of the agent tool, resp. null if the user detached  */
+export const runChat = async (log: Log, opts: ChatOptions): Promise<number | null> => {
+    if (!process.stdin.isTTY || !process.stdout.isTTY)
+        throw new Error("chat: requires a terminal on standard input and output")
+    if (!opts.detachable) {
+        /*  refuse to resume the named session while a detachable chat runs in it, asking an
+            already running ASE service only (as an unusable one hosts no detachable chat)  */
+        if (opts.session !== "") {
+            const { PtyClient } = await import("./ase-pty-client.js")
+            const client  = await PtyClient.connectExisting(log, "chat").catch(() => null)
+            const running = client !== null && await client.running(`chat:${opts.tool}:${opts.session}`).catch(() => false)
+            if (running)
+                throw new Error(`chat: a detachable chat runs in session "${opts.session}" ` +
+                    "(attach to it with --detachable, resp. end it with --kill)")
+        }
+        const { cli, args, cwd, env } = await chatPrepare(opts)
+        const result = await execa(cli, args, { cwd, env, extendEnv: false, stdio: "inherit", reject: false })
+        return result.exitCode ?? 1
+    }
+
+    /*  attach to the session of the named session, after starting it, unless it runs already
+        (where a running one is attached to only without a forced new session, without an idle
+        time, and without additional arguments, which would be ignored otherwise)  */
+    if (opts.session === "")
+        throw new Error("chat: a detachable chat requires a named session")
+    const { PtyClient } = await import("./ase-pty-client.js")
+    if (!PtyClient.permitted(log))
+        throw new Error("chat: a detachable chat requires the authentication of the ASE service " +
+            "(\"project.service.auth\" other than \"none\")")
+    const key = `chat:${opts.tool}:${opts.session}`
+
+    /*  fall back on a failure of the service only (not of the chat itself), and only before
+        attaching, as the session may run in the service afterwards, where a session prepared
+        already is reused instead of being created once more  */
+    const fallback = async (err: unknown, fresh = opts.fresh): Promise<number | null> => {
+        if (opts.fallback === undefined)
+            throw err
+        const reason = err instanceof Error ? err.message : String(err)
+        log.write("warning", `${reason} (chat runs in the foreground)`)
+        opts.fallback(reason)
+        return runChat(log, { ...opts, detachable: false, fresh })
+    }
+    let client: Awaited<ReturnType<typeof PtyClient.connect>>
+    let running: boolean
+    try {
+        client  = await PtyClient.connect(log, "chat")
+        running = await client.running(key)
+    }
+    catch (err: unknown) {
+        return fallback(err)
+    }
+    if (!running) {
+        const { cli, args, cwd, env } = await chatPrepare(opts)
+        let idle = opts.idle
+        if (idle === undefined) {
+            const cfg = new Config("config", configSchema, log)
+            cfg.read()
+            idle = parseIdle(String(cfg.get("agent.chat.idle")))
+        }
+        try {
+            running = !await client.start(key, { file: cli, args, cwd, env, ...PtyClient.size(), idle })
+        }
+        catch (err: unknown) {
+            return fallback(err, false)
+        }
+    }
+    if (running && (opts.fresh || opts.args.length > 0 || opts.idle !== undefined))
+        throw new Error(`chat: the chat in session "${opts.session}" runs already (attach to it without ` +
+            "a new session, without an idle time, and without additional arguments of the agent tool)")
+    return client.attach(key)
+}
+
+/*  end the detachable chat in the named session (see "runChat"), resolving whether it ran,
+    while the named session itself stays resumable  */
+export const killChat = async (log: Log, tool: Tool, session: string): Promise<boolean> => {
+    const { PtyClient } = await import("./ase-pty-client.js")
+    const client = await PtyClient.connectExisting(log, "chat")
+    if (client === null)
+        return false
+    return client.kill(`chat:${tool}:${session}`)
 }

@@ -27,6 +27,9 @@ export const agentClassification = {
 /*  the default theme color tone of the diagrams  */
 export const diagramToneDefault = "#336699"
 
+/*  the maximum idle minutes of a detachable chat (as a timer of Node.js lasts at most 2^31-1 ms)  */
+export const chatIdleMax = Math.floor((2 ** 31 - 1) / (60 * 1000))
+
 /*  the default colors of the four color roles of the terminal board
     ("default" is the foreground color of the terminal)  */
 export const tuiColorDefaults = {
@@ -57,22 +60,23 @@ export const projectClassificationPresets: Record<string, Record<string, string>
         "project.boxing":  "white"
     },
     default: {
-        "agent.persona":   "engineer",
-        "agent.guidance":  "normal",
-        "agent.diagram.format": "auto",
-        "agent.diagram.theme":  "auto",
-        "agent.diagram.tone":   diagramToneDefault,
-        "agent.cache.guard":     "true",
-        "agent.cache.threshold": "150k",
-        "agent.cache.soft":      "4",
-        "agent.cache.recap":     "true",
-        "agent.cache.hard":      "4,8,12,16,24",
-        "agent.open.url":        "ase util open \"%s\"",
-        "agent.open.file":       "ase util open \"%s\"",
-        "agent.open.line":       "ase util open \"%s:%d\"",
-        "project.name":    "Example Project",
-        "project.boxing":  "white",
-        "project.users":   "",
+        "agent.persona":                  "engineer",
+        "agent.guidance":                 "normal",
+        "agent.diagram.format":           "auto",
+        "agent.diagram.theme":            "auto",
+        "agent.diagram.tone":             diagramToneDefault,
+        "agent.cache.guard":              "true",
+        "agent.cache.threshold":          "150k",
+        "agent.cache.soft":               "4",
+        "agent.cache.recap":              "true",
+        "agent.cache.hard":               "4,8,12,16,24",
+        "agent.chat.idle":                "120",
+        "agent.open.url":                 "ase util open \"%s\"",
+        "agent.open.file":                "ase util open \"%s\"",
+        "agent.open.line":                "ase util open \"%s:%d\"",
+        "project.name":                   "Example Project",
+        "project.boxing":                 "white",
+        "project.users":                  "",
         "project.task.lifecycle":         "solo",
         "project.task.idscheme":          "slug",
         "project.task.store.url":         "ase:./.ase/task",
@@ -121,6 +125,7 @@ export const projectClassificationPresets: Record<string, Record<string, string>
     (reads always cascade through the full chain; this restricts writes only);
     keys absent from this map default to "configWritableScopesDefault"  */
 export const configWritableScopes: Record<string, ReadonlyArray<ScopeTerm["kind"]>> = {
+    "agent.chat.idle":                [ "user", "project" ],
     "project.users":                  [ "user", "project" ],
     "project.task.store.url":         [ "user", "project" ],
     "project.task.store.token":       [ "user" ],
@@ -244,6 +249,7 @@ export const configDescriptions: Record<string, string> = {
     "agent.cache.soft":               "The pings of the automatic SOFT auto-warm of a big idle prompt cache (0 disables).",
     "agent.cache.recap":              "Whether the last ping of a SOFT auto-warm recaps the session for the escalation band.",
     "agent.cache.hard":               "The comma-separated hours (0.1-24, at most 9) offered for a HARD auto-warm of a cooling prompt cache.",
+    "agent.chat.idle":                "The minutes without an attached terminal after which a detachable chat ends (0 for never).",
     "agent.open.url":                 "The command opening a pressed URL link of the agent output, with \"%s\" for the URL.",
     "agent.open.file":                "The command opening a pressed file link of the agent output, with \"%s\" for the file.",
     "agent.open.line":                "The command opening a pressed file link with a line of the agent output, with \"%s\" for the " +
@@ -488,6 +494,11 @@ export const configSchema = v.nullish(v.strictObject({
                 const hours = String(s).split(",").map((h) => h.trim())
                 return hours.length <= 9 && hours.every((h) => /^\d+(?:\.\d+)?$/.test(h) && Number(h) >= 0.1 && Number(h) <= 24)
             }, "expected 1-9 comma-separated hours (0.1-24 each)"), v.metadata({ text: true })))
+        })),
+        chat:     v.optional(v.strictObject({
+            idle:      v.optional(v.pipe(v.union([ v.number(), v.string() ]), v.check((s) =>
+                /^\d+$/.test(String(s)) && Number(s) <= chatIdleMax,
+            `expected a number of minutes (0 for never, at most ${chatIdleMax})`)))
         })),
         open:     v.optional(v.strictObject({
             url:       v.optional(v.pipe(v.string(), v.check((s) => s.includes("%s"),

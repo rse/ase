@@ -269,7 +269,9 @@ Per-project service:
   restarts (`persisted`, which on a fixed `project.service.port` is also
   kept permanently by the browser of the web board), effective on the
   next start. It is read from the `user` scope only, so a shared project
-  configuration cannot weaken it. See `ase-service`(1) and
+  configuration cannot weaken it. With `none`, no chat is detachable, as
+  every local process of every user could otherwise start arbitrary
+  programs as the service user. See `ase-service`(1) and
   `ase-task-board`(1).
 
 Project artifacts (all writable on the `user` and `project` scopes
@@ -367,6 +369,11 @@ Agent:
   cache warm until a certain time (for instance, over a lunch break or
   a meeting), and the pings needed for this depend on the detected
   cache TTL.
+
+- `agent.chat.idle` (*minutes*, `user` and `project` scopes only):
+  The time without an attached terminal after which a detachable chat
+  of `ase-chat`(1) and `ase-task-chat`(1) ends, where `0` lets it run
+  until it is ended explicitly (default: `120`).
 
 - `agent.open.url`, `agent.open.file` (*command*):
   The command opening a pressed link to a URL resp. to a local file in

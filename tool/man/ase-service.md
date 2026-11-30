@@ -49,7 +49,9 @@ The service provides:
   `44318`), routing the received records to the service of the project
   owning the session (see `ase-setup-telemetry`(1)),
 - the web task board of `ase task board --web` (see
-  `ase-task-board`(1)).
+  `ase-task-board`(1)),
+- the pseudo-terminal sessions of the detachable chats of `ase chat
+  --detachable` (see `ase-chat`(1)).
 
 The service accepts requests with a loopback `Host` header only, to
 defeat DNS rebinding attacks from browser pages. As every local process
@@ -60,9 +62,12 @@ request, except the page assets of the web task board, which logs in
 through a one-time nonce (see `ase-task-board`(1)). With
 `project.service.auth` set to `persisted`, the token is kept across
 restarts, and with `none`, no request is authenticated at all (see
-`ase-config`(1)). A detached service
-stops itself after 30 minutes without any request, but never while a
-request is in flight or while it holds open AI usage windows.
+`ase-config`(1)). Without authentication, the pseudo-terminal sessions
+of the detachable chats are refused, as every local process of every
+user could start arbitrary programs as the service user through them.
+A detached service stops itself after 30 minutes without any request,
+but never while a request is in flight, while it holds open AI usage
+windows, or while a detachable chat runs or is attached to.
 
 Without a *command*, the usage information is shown and the command
 exits with status `1`.

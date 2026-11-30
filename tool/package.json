@@ -128,6 +128,9 @@
         "gitea-js":                         "1.23.0",
         "textframe":                        "1.2.1"
     },
+    "optionalDependencies": {
+        "node-pty":                         "1.2.0-beta.18"
+    },
     "overrides": {
         "stylus": {
             "glob":                         "13.0.6"
@@ -141,7 +144,8 @@
         }
     },
     "allowScripts": {
-        "fsevents":                         true
+        "fsevents":                         true,
+        "node-pty":                         true
     },
     "engines": {
         "npm":                              ">=10.0.0",

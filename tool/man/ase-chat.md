@@ -7,6 +7,9 @@
 \[`-t`|`--tool` *tool*\]
 \[`-s`|`--session` *name*\]
 \[`-n`|`--new`\]
+\[`-d`|`--detachable`\]
+\[`-i`|`--idle` *minutes*\]
+\[`-k`|`--kill`\]
 \[`--` *tool-args* \[...\]\]
 
 ## DESCRIPTION
@@ -24,6 +27,35 @@ this session, so the conversation continues where it ended. Each agent
 tool has its own sessions, and the named session is kept even if the
 agent tool ends with a non-zero exit status. Use `--new` to replace a
 named session, e.g. one which cannot be resumed anymore.
+
+With `--detachable`, the chat in a named session runs in a
+pseudo-terminal of the *ASE* service of the project (started on demand,
+see **ase-service**(1)), with the environment of **ase chat**, and the
+terminal is attached to it, so
+
+- the chat is detached from with `Alt`+`X` (or by closing the
+  terminal) and keeps running, and a later **ase chat** `--detachable`
+  in the named session shows its entire output again and continues it,
+
+- the detachable chats run in parallel, each attached to from one
+  terminal at a time (a second terminal is refused).
+
+In macOS terminals, `Option`+`X` detaches where `Option` acts as
+`Alt` (resp. `Meta`), and also in the keyboard layouts where it types `≈`
+(e.g., US, British, German, Swiss, French, and Spanish), so a typed
+lone `≈` always detaches.
+
+Attaching to a running detachable chat accepts neither `--new`,
+`--idle`, nor *tool-args*. A detachable chat which no terminal is
+attached to ends after the minutes of `--idle` (default: the
+configuration key `agent.chat.idle`, else 120, where `0` means never),
+on `--kill`, and with the *ASE* service, while its named session stays
+resumable. The pseudo-terminal requires the optional dependency
+`node-pty` of *ASE*: if it could not be installed (e.g., without a
+prebuilt binary for the platform and without build tools), only the
+chats without `--detachable` are available. The same holds for an
+*ASE* service without authentication (`project.service.auth` set to
+`none`, see **ase-config**(1)).
 
 The chats about tasks of **ase-task-chat**(1) are chats in the named
 sessions `task:`*id*, which hence never clash with the sessions named
@@ -48,6 +80,21 @@ by the user.
   Create the named session anew, even if it exists. Requires
   `--session`.
 
+- \[`-d`|`--detachable`\]:
+  Run the chat in the *ASE* service, detachable with `Alt`+`X`, resp.
+  attach to it if it runs already. Requires `--session`.
+
+- \[`-i`|`--idle` *minutes*\]:
+  The minutes without an attached terminal after which the started
+  detachable chat ends, where `0` means never. Requires
+  `--detachable`. Default: `agent.chat.idle` of **ase-config**(1),
+  else `120`.
+
+- \[`-k`|`--kill`\]:
+  End the running detachable chat in the named session, where a
+  terminal still attached to it ends with an error, and keep the named
+  session resumable. Requires `--session`.
+
 ## ARGUMENTS
 
 - \[`--` *tool-args* \[...\]\]:
@@ -69,9 +116,11 @@ by the user.
 
 ## EXIT STATUS
 
-The exit status of the agent tool, resp. `1` on a failure before (like
-a missing terminal on standard input or output, a missing agent tool,
-or a rejected option of the agent tool).
+The exit status of the agent tool, `0` on detaching and on ending a
+chat with `--kill`, resp. `1` on a failure (like a missing terminal on
+standard input or output, a missing agent tool, a rejected option of
+the agent tool, a missing `node-pty`, a lost connection to the *ASE*
+service, or no running detachable chat on `--kill`).
 
 ## EXAMPLES
 
@@ -85,11 +134,19 @@ $ ase chat --session review
 
 # chat with OpenAI Codex CLI in a named session, starting it anew
 $ ase chat --tool codex --session review --new
+
+# chat detachable in a named session, detach with Alt+X, and later attach again
+$ ase chat --detachable --session review
+$ ase chat --detachable --session review
+
+# chat detachable without ending while detached, and later end it explicitly
+$ ase chat --detachable --idle 0 --session review
+$ ase chat --kill --session review
 ```
 
 ## SEE ALSO
 
-`ase`(1), `ase-task-chat`(1), `ase-hook-session-start`(1).
+`ase`(1), `ase-task-chat`(1), `ase-service`(1), `ase-hook-session-start`(1).
 
 ## AUTHOR
 

@@ -154,9 +154,11 @@ them ignore the prompts (e.g., the `estimate` requests of `ase agent
 estimator --mode request`, see `ase-agent-estimator`(1)), the prompt
 field is disabled, skipped by `TAB`, and no prompt is sent.
 
-`x` chats about the selected task with the agent tool, which takes
-over the terminal until it ends, continuing the earlier chat about the
-task (see `ase-task-chat`(1)).
+`x` chats about the selected task with the agent tool, continuing the
+earlier chat about the task, which takes over the terminal until it
+ends, resp. until it is detached with `Alt`+`X` (only if the optional
+dependency `node-pty` is installed and `project.service.auth` is not
+`none`, see `ase-task-chat`(1)).
 
 `/` focuses the `filter:` field of the header: its keywords are
 matched case-insensitively against the task id and title, AND-combined

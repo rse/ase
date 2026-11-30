@@ -23,6 +23,8 @@ import type { TaskRequests }                  from "./ase-task-request.js"
 import type { StatsRange }                    from "./ase-task-board-stats.js"
 import type { GraphLayout, Place }            from "./ase-task-board-graph.js"
 import { runChat }                            from "./ase-chat-core.js"
+import { ptyInstalled }                       from "./ase-pty-process.js"
+import { PtyClient }                          from "./ase-pty-client.js"
 import { parseTool }                          from "./ase-setup-common.js"
 import { agentLogWidth, agentOpLines, agentOpHeight, AGENT_INFO_H } from "./ase-task-board-tui-view.js"
 import { agentLogLines, agentLogKey, planChanged } from "./ase-task-board-tui-popup.js"
@@ -507,15 +509,25 @@ export const useEditorActions = (ctx: {
         }
     }
 
-    /*  chat about a task with the agent tool of "$ASE_TOOL" (see "ase task chat"), handing the
-        terminal over, and close the dialog of the task (resp. quit the task viewer) if the chat
-        deleted or renamed it, as the vanish check of the task viewer pauses meanwhile  */
+    /*  chat about a task with the agent tool of "$ASE_TOOL" (see "ase task chat"), detachable if
+        possible (with "node-pty" and an authenticating ASE service), handing the terminal over, and
+        close the dialog of the task (resp. quit the task viewer) if the chat deleted or renamed it,
+        as the vanish check of the task viewer pauses meanwhile  */
     const chat = async (id: string): Promise<void> => {
-        const envTool = process.env.ASE_TOOL ?? ""
-        const tool    = parseTool(envTool !== "" ? envTool : "claude")
-        let   code    = 0
+        const envTool    = process.env.ASE_TOOL ?? ""
+        const tool       = parseTool(envTool !== "" ? envTool : "claude")
+        const detachable = ptyInstalled() && PtyClient.permitted(log)
+        let   code       = null as number | null
+        let   reason     = ""
+
+        /*  tell the reason of a fallback to the foreground at once (as the log is deferred meanwhile)  */
+        const fallback = (msg: string) => {
+            reason = msg
+            process.stderr.write(`${msg} (chat runs in the foreground, not detachable)\n`)
+        }
         await handOver(async () => {
-            code = await runChat({ tool, session: `task:${id}`, fresh: false, task: id, args: [] })
+            code = await runChat(log,
+                { tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable, fallback })
         })
         if (await track({ text: "loading task", id }, Task.source(log, id)) === null) {
             if (viewer)
@@ -524,8 +536,9 @@ export const useEditorActions = (ctx: {
             setNotice(`task "${id}" no longer exists`)
             return
         }
-        setNotice(code === 0 ? `chat about task "${id}" ended` :
-            `chatting about task "${id}" failed: agent tool ended with exit code ${code}`)
+        setNotice((code === null ? `chat about task "${id}" detached (it keeps running)` :
+            code === 0 ? `chat about task "${id}" ended` : `chat about task "${id}" ended with exit code ${code}`) +
+            (reason !== "" ? ` (not detachable: ${reason})` : ""))
     }
 
     /*  edit a task with $EDITOR; a draft which failed to save is kept and

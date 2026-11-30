@@ -8,7 +8,7 @@ import { Command }                          from "commander"
 
 import type Log                             from "./ase-lib-log.js"
 import { parseTool }                        from "./ase-setup-common.js"
-import { runChat, validateSessionName }     from "./ase-chat-core.js"
+import { runChat, killChat, parseIdle, validateSessionName } from "./ase-chat-core.js"
 
 /*  CLI command "ase chat"  */
 export default class ChatCommand {
@@ -30,18 +30,44 @@ export default class ChatCommand {
                 "agent tool to chat with (\"claude\", \"copilot\", or \"codex\")", toolDflt)
             .option("-s, --session <name>", "name of the session to resume, else to create", "")
             .option("-n, --new", "create the named session anew, even if it exists", false)
+            .option("-d, --detachable", "run the chat in the ASE service, detachable with Alt+X", false)
+            .option("-i, --idle <minutes>",
+                "minutes without a terminal after which a detachable chat ends (0 for never, default: agent.chat.idle)")
+            .option("-k, --kill", "end the detachable chat in the named session", false)
             .argument("[<tool-args>...]", "additional arguments of the agent tool (after \"--\")")
-            .action(async (args: string[], opts: { tool: string, session: string, new: boolean }) => {
+            .action(async (args: string[], opts: { tool: string, session: string, new: boolean, detachable: boolean, idle?: string, kill: boolean }) => {
                 const tool = parseTool(opts.tool)
                 if (opts.session !== "")
                     validateSessionName(opts.session)
                 else if (opts.new)
                     throw new Error("chat: option --new requires option --session")
-                const code = await runChat({ tool, session: opts.session, fresh: opts.new, task: "", args })
-                if (code !== 0) {
+                else if (opts.detachable)
+                    throw new Error("chat: option --detachable requires option --session")
+                else if (opts.kill)
+                    throw new Error("chat: option --kill requires option --session")
+                const idle = opts.idle !== undefined ? parseIdle(opts.idle) : undefined
+                if (idle !== undefined && !opts.detachable)
+                    throw new Error("chat: option --idle requires option --detachable")
+                if (opts.kill) {
+                    if (opts.new || idle !== undefined || args.length > 0)
+                        throw new Error("chat: option --kill accepts neither --new, --idle, nor additional arguments")
+                    if (await killChat(this.log, tool, opts.session))
+                        this.log.write("info", `chat: ended the chat in session "${opts.session}" (it stays resumable)`)
+                    else {
+                        this.log.write("warning", `chat: no detachable chat runs in session "${opts.session}"`)
+                        process.exitCode = 1
+                    }
+                    return
+                }
+                const code = await runChat(this.log,
+                    { tool, session: opts.session, fresh: opts.new, task: "", args, detachable: opts.detachable, idle })
+                if (code === null)
+                    this.log.write("info", `chat: detached from the chat in session "${opts.session}" (it keeps running)`)
+                else if (code !== 0) {
                     this.log.write("warning", `chat: agent tool ended with exit code ${code}`)
                     process.exitCode = code
                 }
             })
     }
 }
+
