@@ -6,8 +6,8 @@
 
 /*  Claude Code function hooks module ("mod", EARLY ACCESS):
     Reference rendering, turning the URLs and the references of existing local
-    files (bare, with a line, or with a line and a column, of which the column
-    is dropped) in the replies (also inside code spans, but not inside code
+    files (bare, with a line, a line and a column, or a line range, of which the
+    column resp. the range end is dropped) in the replies (also inside code spans, but not inside code
     blocks) and in the outputs of the tool "Bash" into links, where a press on
     any link of them (a plain click in the fullscreen terminal) runs the external
     command of the ASE configuration "agent.open.url", "agent.open.file", resp.
@@ -101,10 +101,11 @@ const words = (line: string): string[] => {
 type Ref = { start: number, end: number, url?: string, path?: string, line?: number }
 
 /*  the references: a URL, resp. a path (relative, absolute, or below the home
-    directory) with an optional line and an optional (dropped) column  */
+    directory) with an optional line, an optional (dropped) column, and an
+    optional (dropped) end of a line range  */
 const REF = new RegExp("(?<![\\w@/.~:%+-])(?:(https?://[^\\s<>\"'`|\\\\]+)|" +
     "((?:~/|\\.{1,2}/|/)?(?:[\\w@%+-][\\w.@%+-]*/)*[\\w@%+-](?:[\\w.@%+-]*[\\w@%+-])?)" +
-    "(?::([1-9]\\d*)(?::\\d+)?)?)(?![\\w/])", "g")
+    "(?::([1-9]\\d*)(?::\\d+)?(?:-[1-9]\\d*)?)?)(?![\\w/])", "g")
 
 /*  strip the trailing punctuation of a URL and its unmatched closing
     parentheses (as GitHub-Flavored Markdown does for its autolinks)  */

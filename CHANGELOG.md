@@ -34,6 +34,10 @@ ChangeLog
     The alias file example of `ase alias` additionally shows the option alias `--sweep` of the skills
     `ase-code-lint`, `ase-code-analyze`, `ase-spec-lint`, and `ase-repo-review`.
 
+-   IMPROVEMENT [code, docs]: Line Ranges in Clickable References
+    The references of `ase-mods-render-refs.ts` additionally support a line range like
+    `<file>:<line>-<line>`, linked as a whole and opened at the first line of the range.
+
 -   BUGFIX [code, docs]: Resilient Agent Branch Publishing and Fleet Startup
     A changeset branch moved on the origin meanwhile is rebased onto it and pushed again instead
     of being rescued, a preserved temporary directory is moved aside to `<name>.preserved-<time>`
