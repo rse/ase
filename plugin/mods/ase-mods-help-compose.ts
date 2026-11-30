@@ -15,7 +15,7 @@
     the composed command into the prompt, and BACKSPACE cancels.  */
 
 import type { Elements, Frozen, PromptBox, PromptEditInput, RenderElement } from "claude-code"
-import { type Engine, type Text, type Key, type BandRender, type BandScroll, type View, PICKED, COMMAND,
+import { type Engine, type Text, type Key, type BandRender, type BandScroll, type View, PICKED, COMMAND, CODE,
     held, decode, section, wrap, uniform, flow, frame, paint, layout, wheel, panel } from "./ase-mods-common"
 
 /*  the trigger of a synopsis form inside the prompt (a skill command suffixed
@@ -28,11 +28,12 @@ const CHOICES  = "gray"
 const TITLE    = "[ ⧉ ASE: Compose Skill Command ]"
 const UNKNOWN  = "unrecognized"
 
-/*  a field of a synopsis form: an option (a flag or with a value) or an argument,
-    with its short option name, placeholder, fixed values, value suffix,
-    description, and state  */
+/*  a field of a synopsis form: an option (a flag, an option alias, or with a
+    value) or an argument, with its short option name, placeholder, fixed values,
+    value suffix, description, and state  */
 type Field = {
     kind:     "option" | "argument",
+    alias:    boolean,
     name:     string,
     short:    string,
     label:    string,
@@ -130,7 +131,7 @@ const synopsis = (manual: string): Field[] => {
                 const choices = [ ...rest.matchAll(/`([\w.-]+)`/g) ].map((m) => m[1]!)
                 const label   = choices.length > 0 ? choices.join("|") :
                     (rest.replace(/[`*]/g, "").replace(/^[\s=]+/, "").trim() || (preset ?? ""))
-                result.push({ kind: "option", name: long, short, label, choices, list: rest.includes("..."),
+                result.push({ kind: "option", alias: false, name: long, short, label, choices, list: rest.includes("..."),
                     valued: label !== "", suffix: "", required, help: opthelp.get(long) ?? "",
                     enabled: required, value: choices[0] ?? "" })
             }
@@ -139,7 +140,8 @@ const synopsis = (manual: string): Field[] => {
                 if (result.some((field) => field.name === label))
                     continue
                 const names = [ ...new Set([ ...inner.matchAll(/\*([^*]+)\*/g) ].map((m) => m[1]!)) ]
-                result.push({ kind: "argument", name: label, short: "", label, choices: [], list: inner.includes("..."),
+                result.push({ kind: "argument", alias: false, name: label, short: "", label, choices: [],
+                    list: inner.includes("..."),
                     valued: true, suffix: /^\*[^*]+\*`:`$/.test(inner) ? ":" : "", required,
                     help: names.flatMap((name) => arghelp.get(name) ?? []).join("\n\n"),
                     enabled: required, value: "" })
@@ -206,7 +208,7 @@ const prefill = (fields: Field[], line: string): void => {
     const rest   = i < words.length ? line.slice(words[i]!.start) : ""
     const params = fields.filter((field) => field.kind === "argument")
     if (rest !== "" && params.length === 0) {
-        fields.push({ kind: "argument", name: UNKNOWN, short: "", label: UNKNOWN, choices: [], list: false,
+        fields.push({ kind: "argument", alias: false, name: UNKNOWN, short: "", label: UNKNOWN, choices: [], list: false,
             valued: true, suffix: "", required: false, enabled: true, value: rest,
             help: "Words not recognized as options or arguments of the skill, kept verbatim." })
         return
@@ -348,14 +350,14 @@ const input = (Text: Text, form: Form, field: Field,
 
 /*  draw a field of a synopsis form, as in the prompt: grey while disabled,
     bold while enabled, and red (and marked by "▶") while focused, with options by their name
-    and, if valued, their input box, marked in front as a drop-down box (for
-    fixed values) resp. as a text field (for free-text values)  */
+    (option aliases in blue while not focused) and, if valued, their input box, marked in
+    front as a drop-down box (for fixed values) resp. as a text field (for free-text values)  */
 const draw = (Text: Text, form: Form, field: Field, i: number): RenderElement => {
     const focus = form.pos === i
     const look  = { color: focus ? PICKED : undefined, dimColor: !field.enabled && !focus, bold: field.enabled }
     const children: RenderElement[] = [ Text({ color: look.color, children: focus ? "▶ " : "  " }) ]
     if (field.kind === "option")
-        children.push(Text({ ...look, children: field.name }))
+        children.push(Text({ ...look, color: look.color ?? (field.alias ? CODE : undefined), children: field.name }))
     if (field.kind === "option" && field.valued)
         children.push(Text({ children: " " }))
     if (field.valued)
@@ -440,9 +442,11 @@ export const modHelpCompose = () => {
     }
 
     /*  for a skill command with a manual page, once suffixed with the trigger,
-        show its synopsis form, prefilled with the typed options and arguments
+        show its synopsis form, with a flag field per option alias (determined anew,
+        as they can change anytime, and taken as none if not determinable) in front
+        of the fields of the synopsis, prefilled with the typed options and arguments
         (and hold the prompt)  */
-    const open = async (box: PromptBox, engine: Pick<Engine, "read">): Promise<PromptBox | undefined> => {
+    const open = async (box: PromptBox, engine: Pick<Engine, "read" | "tuning">): Promise<PromptBox | undefined> => {
         const command = SYNOPSIS.exec(box.text)
         if (command === null)
             return undefined
@@ -454,8 +458,14 @@ export const modHelpCompose = () => {
         const fields = synopses.get(skill)
         if (fields === undefined)
             return undefined
-        const args   = command[3] ?? ""
-        const filled = fields.map((field) => ({ ...field }))
+        const tuning  = await engine.tuning(skill).catch(() => ({ options: {} as Record<string, string> }))
+        const aliases = Object.entries(tuning.options).sort(([ a ], [ b ]) => a.localeCompare(b))
+            .filter(([ option ]) => !fields.some((field) => field.name === option))
+            .map(([ option, expansion ]): Field => ({ kind: "option", alias: true, name: option, short: "",
+                label: "", choices: [], list: false, valued: false, suffix: "", required: false,
+                help: `\`${option}\`\n\n▶ ${expansion}`, enabled: false, value: "" }))
+        const args    = command[3] ?? ""
+        const filled  = [ ...aliases, ...fields.map((field) => ({ ...field })) ]
         prefill(filled, args)
         form = { command: command[1]!, typed: `${command[1]!} ${args !== "" ? `${args} ` : ""}`, fields: filled,
             pos: 0, edit: false, buffer: "", caret: 0, choice: 0, picked: new Set(),

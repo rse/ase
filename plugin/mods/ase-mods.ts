@@ -22,7 +22,7 @@
     services needed by the other modules as plain functions.  */
 
 import type { Register, PromptBox, Timer, EngineInterface } from "claude-code"
-import { type Band, TRIGGER } from "./ase-mods-common"
+import { type Band, type Engine, TRIGGER } from "./ase-mods-common"
 import { modGrill, TOOL as DETAILS } from "./ase-mods-task-grill"
 import { modEvaluate }        from "./ase-mods-meta-evaluate"
 import { modHelpFind }        from "./ase-mods-help-find"
@@ -61,6 +61,18 @@ const controller = ($: EngineInterface): Controller => ({
     compact:    () => $.session.compact({}),
     every:      (ms, fn) => $.clock.every(ms, fn)
 })
+
+/*  bind the engine service of the hint band for the option aliases and option
+    defaults of a skill (at the top level of this module, as the engine follows
+    "$" only into such a function)  */
+const tuning = ($: EngineInterface): Engine["tuning"] => async (skill) => {
+    const result = await $.mcp.call("plugin_ase_ase", "ase_alias_tuning", { name: skill })
+    const block  = result.content.find((c) => c.type === "text")
+    const text   = block !== undefined && "text" in block ? String(block.text) : ""
+    if (result.isError)
+        throw new Error(`ase_alias_tuning failed: ${text}`)
+    return JSON.parse(text) as Awaited<ReturnType<Engine["tuning"]>>
+}
 
 /*  bind the engine services of the reference rendering (at the top level of
     this module, as the engine follows "$" only into such a function)  */
@@ -325,7 +337,7 @@ export const register: Register = (on, options) => {
         const dirs  = async (dir: string) => (await $.fs.list(`${$.plugin.root}/${dir}`))
             .filter((entry) => entry.kind === "dir" || entry.isLink).map((entry) => entry.name)
         const open  = async (box: PromptBox) =>
-            await manual.toggle(box, { read }) ?? await skill.open(box, { read }) ?? intent.open(box, {
+            await manual.toggle(box, { read }) ?? await skill.open(box, { read, tuning: tuning($) }) ?? intent.open(box, {
                 read,
                 invalidate: () => $.ui.invalidate("ui.render"),
                 fork:       (prompt) => $.model.fork({ prompt }),
@@ -355,7 +367,7 @@ export const register: Register = (on, options) => {
         manual.track(box.text)
         if (shown() !== undefined)
             manual.reset()
-        const hinted = await hint.track(box.text, { read })
+        const hinted = await hint.track(box.text, { read, tuning: tuning($) })
         if (poller === undefined && partial.test(box.text)) {
             const stop  = () => {
                 timer.cancel()
@@ -365,7 +377,7 @@ export const register: Register = (on, options) => {
                 $.prompt.read().then(async ({ text }) => {
                     if (!partial.test(text))
                         stop()
-                    if (shown() === undefined && await hint.track(text, { read }))
+                    if (shown() === undefined && await hint.track(text, { read, tuning: tuning($) }))
                         $.ui.invalidate("ui.render")
                 }).catch(stop)
             })

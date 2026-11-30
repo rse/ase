@@ -88,7 +88,9 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         the band above the prompt, with RETURN taking over the command of
         the selected skill), and `ase-mods-help-hint.ts` for the hint band
         (a prompt starting with a skill command showing the entire argument
-        hint of the skill, wrapped over multiple lines, in the band above
+        hint of the skill, wrapped over multiple lines, and its option
+        aliases and option defaults of `ase alias`, taken from the MCP tool
+        `ase_alias_tuning`, in the band above
         the prompt, instead of the truncated one-line argument hint of
         Claude Code, which is dropped for the skills),
         `ase-mods-task-edit.ts` for the task band (the task of

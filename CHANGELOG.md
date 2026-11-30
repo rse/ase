@@ -10,6 +10,11 @@ ChangeLog
     session, which is resumed, else created, and the new command `ase task chat` chats about a task
     in the named session `task:<id>`, with the task as the active task.
 
+-   IMPROVEMENT [code, docs]: Option Aliases in the Hint Band and Synopsis Form
+    The hint band of a typed skill command additionally shows the option aliases (with their
+    expansions) and the option defaults of the skill, taken from the new MCP tool `ase_alias_tuning`,
+    and the synopsis form offers the option aliases as flags in front of the regular options.
+
 -   IMPROVEMENT [docs]: More Option Alias Examples
     The alias file example of `ase alias` additionally shows the option alias `--sweep` of the skills
     `ase-code-lint`, `ase-code-analyze`, `ase-spec-lint`, and `ase-repo-review`.

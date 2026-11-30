@@ -26,8 +26,10 @@ import type { Elements, Frozen, MatchedEvent, McpToolResult, ModelCompleteReques
     (by the MCP tool "ase_diagram"), the reading of a file as bytes (base64),
     the swapping of the source of a drawn keyed image, the probe whether
     the terminal can show inline images, the id of the session, the listing
-    of a directory, the existence of a path, the running of a command, and
-    the base of the temporary directories of Claude Code ("CLAUDE_CODE_TMPDIR")  */
+    of a directory, the existence of a path, the running of a command, the
+    base of the temporary directories of Claude Code ("CLAUDE_CODE_TMPDIR"),
+    and the option aliases and option defaults of a skill (by the MCP tool
+    "ase_alias_tuning")  */
 export type Engine = {
     invalidate: () => void,
     read:       (file: string) => Promise<string>,
@@ -48,7 +50,8 @@ export type Engine = {
     entries:    (dir: string) => Promise<{ name: string, kind: string }[]>,
     exists:     (path: string) => Promise<boolean>,
     run:        (argv: string[]) => Promise<{ exitCode: number, stdout: string }>,
-    tmpdir:     () => Promise<string | undefined>
+    tmpdir:     () => Promise<string | undefined>,
+    tuning:     (skill: string) => Promise<{ options: Record<string, string>, defaults: string[] }>
 }
 
 /*  the colors of a picked (resp. selected or focused) item, of a code span,

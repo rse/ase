@@ -9,20 +9,22 @@
     arguments already typed) the entire argument hint of the skill, wrapped
     over multiple lines, in the band above the prompt (instead of the one-line
     and hence usually truncated argument hint of the engine), together with
-    the hint on the manual band and the synopsis form, while the prompt starts
+    the option aliases and option defaults of the skill (as configured via
+    "ase alias"), and the hint on the manual band and the synopsis form, while the prompt starts
     with the skill command followed by a blank (so the typeahead of the engine
     is closed), until the prompt is submitted.  */
 
 import type { Elements, RenderElement } from "claude-code"
-import { type Engine, type Char, type BandRender, type View, COMMAND,
+import { type Engine, type Char, type BandRender, type View, COMMAND, CODE,
     wrap, uniform, layout, panel } from "./ase-mods-common"
 
 /*  the skill command (followed by a blank) at the start of the prompt, the
     argument hint in the frontmatter of a skill, its groups (the bracketed
     resp. parenthesized options and arguments, with one level of nesting, and
     the other words), the non-breaking space keeping a group on a single line,
-    the colors of its syntax characters and of its references, the indentation
-    of the continuation lines, and the title placed into the top edge of the band  */
+    the colors of its syntax characters and of its references, the
+    indentation of the continuation lines, and the title placed into the top
+    edge of the band  */
 const SKILL  = /^\/(?:ase:)?(ase-[a-z0-9]+-[a-z0-9]+)(?=\s)/
 const HINT   = /^argument-hint:\s*"(.*)"\s*$/m
 const GROUP  = /\[(?:[^[\]]|\[[^\]]*\])*\]|\((?:[^()]|\([^)]*\))*\)|\S+/g
@@ -32,12 +34,16 @@ const REFER  = "ansi256(1)"
 const INDENT = 2
 const TITLE  = "[ ⧉ ASE: Show Skill Synopsis ]"
 
+/*  the option aliases (option alias to expansion) and option default tokens of a skill  */
+type Tuning = { options: Record<string, string>, defaults: string[] }
+
 /*  a hint band: the scroll state of its frame, the skill command as typed,
-    the argument hint of its skill, and the lines with the columns they were
-    wrapped to  */
+    the argument hint and the option aliases and defaults of its skill, and
+    the lines with the columns they were wrapped to  */
 type Hint = View & {
     command: string,
     hint:    string,
+    tuning:  Tuning,
     lines:   Char[][],
     columns: number
 }
@@ -81,14 +87,28 @@ export const modHelpHint = () => {
     }
 
     /*  determine the lines of the hint band, wrapped to the given columns: the
-        skill command after the prompt marker and in the prompt color, followed by the tinted groups of the
-        argument hint, each kept on a single line (if it fits)  */
+        skill command after the prompt marker and in the prompt color, followed by a
+        "[<alias> ▶ <expansion>]" group per option alias and the tinted groups of the
+        argument hint, each kept on a single line (if it fits), and then a line
+        with the option defaults  */
     const wrapped = (current: Hint, columns: number): Char[][] => {
         if (current.columns !== columns) {
-            const groups = (current.hint.match(GROUP) ?? []).map((group) =>
+            const groups  = (current.hint.match(GROUP) ?? []).map((group) =>
                 group.length <= columns - INDENT ? group.replaceAll(" ", NBSP) : group)
-            current.lines   = wrap([ ...uniform("❯ ", false, undefined), ...uniform(current.command, false, COMMAND),
-                ...tint(` ${groups.join(" ")}`) ], columns, INDENT)
+            const aliases = Object.entries(current.tuning.options).sort(([ a ], [ b ]) => a.localeCompare(b))
+                .flatMap(([ option, expansion ]) => {
+                    const sep = `[${option} ▶ ${expansion}]`.length <= columns - INDENT ? NBSP : " "
+                    return [ ...uniform(" [", false, SYNTAX), ...uniform(option, false, CODE),
+                        ...uniform(`${sep}▶${sep}`, false, SYNTAX), ...tint(expansion.replaceAll(" ", sep)),
+                        ...uniform("]", false, SYNTAX) ]
+                })
+            const label   = (text: string) => uniform(`${text}:`.padEnd(9, NBSP), false, SYNTAX)
+            const quote   = (token: string) => /\s/.test(token) ? `"${token}"` : token
+            current.lines = wrap([ ...uniform("❯ ", false, undefined), ...uniform(current.command, false, COMMAND),
+                ...aliases, ...tint(` ${groups.join(" ")}`) ], columns, INDENT)
+            if (current.tuning.defaults.length > 0)
+                current.lines.push(...wrap([ ...label("default"),
+                    ...tint(current.tuning.defaults.map(quote).join(" ")) ], columns, 2 * INDENT, INDENT))
             current.columns = columns
         }
         return current.lines
@@ -96,18 +116,21 @@ export const modHelpHint = () => {
 
     /*  track the prompt and show the hint band while the prompt starts with the
         command of a skill with an argument hint and a blank, else close it
-        (and tell whether the band changed)  */
-    const track = async (text: string, engine: Pick<Engine, "read">): Promise<boolean> => {
+        (and tell whether the band changed), where the option aliases and option
+        defaults are determined anew on each showing (as they can change anytime),
+        and are taken as none if not determinable  */
+    const track = async (text: string, engine: Pick<Engine, "read" | "tuning">): Promise<boolean> => {
         const prior   = shown
         const current = ++generation
         const command = SKILL.exec(text)
         if (command === null)
             shown = undefined
         else if (shown?.command !== command[0]) {
-            const hint = await synopsis(command[1]!, engine)
+            const [ hint, tuning ] = await Promise.all([ synopsis(command[1]!, engine),
+                engine.tuning(command[1]!).catch((): Tuning => ({ options: {}, defaults: [] })) ])
             if (current !== generation)
                 return false
-            shown = hint !== undefined ? { command: command[0], hint, lines: [], columns: 0,
+            shown = hint !== undefined ? { command: command[0], hint, tuning, lines: [], columns: 0,
                 top: 0, scroll: 0, page: 1, split: 0 } : undefined
         }
         return shown !== prior
