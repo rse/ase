@@ -22,6 +22,9 @@ about the task resumes this session, so the conversation continues
 where it ended. Use `--new` to replace the session of the task, e.g.
 one which cannot be resumed anymore.
 
+The terminal task board starts the same task chat on the key `x`
+(see **ase-task-board**(1)).
+
 ## OPTIONS
 
 - \[`-h`|`--help`\]:

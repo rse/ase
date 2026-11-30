@@ -15,15 +15,18 @@ import type { DOMElement }                    from "ink"
 
 import type Log                               from "./ase-lib-log.js"
 import { Task }                               from "./ase-task.js"
-import { newTaskText, createTask, saveTask, TaskConflict, requestNames, requestPrompt } from "./ase-task-board-core.js"
+import { newTaskText, createTask, saveTask, TaskConflict, requestNames, requestPrompt, dataLoad } from "./ase-task-board-core.js"
 import type { Board, SurfaceView, AgentsState } from "./ase-task-board-core.js"
 import * as TaskFormat                        from "./ase-task-format.js"
 import { editRefused, editPrompt, requestEdit, requestsOf } from "./ase-task-request.js"
 import type { TaskRequests }                  from "./ase-task-request.js"
 import type { StatsRange }                    from "./ase-task-board-stats.js"
 import type { GraphLayout, Place }            from "./ase-task-board-graph.js"
+import { runChat }                            from "./ase-chat-core.js"
+import { parseTool }                          from "./ase-setup-common.js"
 import { agentLogWidth, agentOpLines, agentOpHeight, AGENT_INFO_H } from "./ase-task-board-tui-view.js"
-import { agentLogLines, agentLogKey }         from "./ase-task-board-tui-popup.js"
+import { agentLogLines, agentLogKey, planChanged } from "./ase-task-board-tui-popup.js"
+import type { PlanParts }                     from "./ase-task-board-tui-popup.js"
 import { BUSY_DELAY, mouseReporting }         from "./ase-task-board-tui-model.js"
 import type { Sel, DialogState, PromptState, BusyLabel } from "./ase-task-board-tui-model.js"
 
@@ -227,6 +230,79 @@ export const useBeats = (agents: AgentsState | null, view: SurfaceView) => {
     return { now, beatOf }
 }
 
+/*  the content of the read dialog of the terminal board: the plan (with its
+    attachments) of its task and the file content of the attachment of its selected tab  */
+export const useDialogContent = (ctx: {
+    log:       Log
+    all:       Board
+    dialogId:  string | undefined
+    dialogTab: number
+    track:     ReturnType<typeof useBusy>["track"]
+}) => {
+    const { log, all, dialogId, dialogTab, track } = ctx
+    const [ plan,  setPlan  ] = React.useState<{ id: string, parts: PlanParts, before?: PlanParts } | null>(null)
+    const [ files, setFiles ] = React.useState<Map<string, Buffer | Error>>(new Map())
+
+    /*  fetch the plan (with its attachments) of the read dialog whenever it is opened or the board changes
+        (the latter in the background, i.e. without the busy popup), together with loading the
+        syntax highlighter of YAML or JSON attachments (on the first opening only), where a
+        change with a shown effect remembers its predecessor for the diff of the read dialog,
+        and where closing the dialog forgets the plan, as its changes are followed only while open  */
+    React.useEffect(() => {
+        if (dialogId === undefined) {
+            setPlan(null)
+            return
+        }
+        let live = true
+        const load = Promise.all([ Task.parts(log, dialogId), Task.attachments(log, dialogId), dataLoad() ])
+        const run  = plan?.id === dialogId ? load : track({ text: "loading task", id: dialogId }, load)
+        run.then(([ parts, atts ]) => {
+            if (live)
+                setPlan((prev) => {
+                    const next = parts === null ? null : { ...parts, atts }
+                    const same = prev?.id === dialogId && next !== null
+                    return { id: dialogId, parts: next, before: !same ? undefined : planChanged(prev.parts, next) ? prev.parts : prev.before }
+                })
+        }).catch((err: unknown) => {
+            log.write("warning", `board: loading plan failed: ${err instanceof Error ? err.message : String(err)}`)
+            if (live)
+                setPlan({ id: dialogId, parts: err instanceof Error ? err : new Error(String(err)) })
+        })
+        return () => {
+            live = false
+        }
+    }, [ log, all, dialogId ])
+
+    /*  fetch the file content of the attachment of the selected tab, whenever the tab is selected or the plan changes
+        (the latter in the background, i.e. without the busy popup)  */
+    React.useEffect(() => {
+        if (plan === null || plan.id !== dialogId)
+            return
+        const { id, parts } = plan
+        if (parts === undefined || parts === null || parts instanceof Error)
+            return
+        const tab = Math.min(dialogTab, parts.atts.length)
+        if (tab === 0 || parts.atts[tab - 1].file === undefined)
+            return
+        const key = `${id}:${tab}`
+        let live = true
+        const load = Task.attachmentContent(log, id, tab - 1)
+        const run  = files.has(key) ? load : track({ text: "loading attachment of task", id }, load)
+        run.then((content) =>
+            content?.content ?? new Error("no such attachment content")
+        ).catch((err: unknown) =>
+            err instanceof Error ? err : new Error(String(err))
+        ).then((content) => {
+            if (live)
+                setFiles(new Map([[ key, content ]]))
+        })
+        return () => {
+            live = false
+        }
+    }, [ log, plan, dialogId, dialogTab ])
+    return { plan, setPlan, files }
+}
+
 /*  the actions of the prompt popup of the terminal board: opening it for an edit request
     or for a request by prompt of any name, cancelling it, and submitting it, with the
     drafts of the cancelled (or failed to be sent) prompts and requests, per task  */
@@ -373,7 +449,8 @@ export const usePromptActions = (ctx: {
 }
 
 /*  the actions of the $EDITOR of the terminal board: editing an existing task and
-    creating a new one, with the drafts of the failed to be saved texts, per task  */
+    creating a new one, with the drafts of the failed to be saved texts, per task, and
+    chatting about a task, which all hand the terminal over  */
 export const useEditorActions = (ctx: {
     log:       Log
     all:       Board
@@ -382,12 +459,33 @@ export const useEditorActions = (ctx: {
     setDialog: React.Dispatch<React.SetStateAction<DialogState | null>>
     setNotice: (notice: string | null) => void
     track:     ReturnType<typeof useBusy>["track"]
+    viewer:    boolean
 }) => {
-    const { log, all, mouseOn, setSel, setDialog, setNotice, track } = ctx
+    const { log, all, mouseOn, setSel, setDialog, setNotice, track, viewer } = ctx
     const { suspendTerminal } = useApp()
 
     /*  the drafts of the texts which failed to save, per task (under the empty id for a new task)  */
     const drafts = React.useRef(new Map<string, string>())
+
+    /*  run a child process, handing the terminal over to it  */
+    const handOver = async (run: () => Promise<unknown>): Promise<void> => {
+        await suspendTerminal(async () => {
+            mouseReporting(false)
+
+            /*  stop the read of stdin still pending from Ink, which only removes its
+                listener, as it else takes the next input away from the child process and
+                passes it to the board afterwards (a pause in non-flowing mode does
+                not emit the event on which Node stops reading, and the stop is deferred)  */
+            process.stdin.emit("pause")
+            await new Promise((resolve) => { process.nextTick(resolve) })
+            try {
+                await run()
+            }
+            finally {
+                mouseReporting(mouseOn.current)
+            }
+        })
+    }
 
     /*  run $EDITOR on a text in a temporary file, handing the terminal over
         to the editor, and return the edited text  */
@@ -401,27 +499,33 @@ export const useEditorActions = (ctx: {
                 quoting), passing the file via the environment to avoid quoting it  */
             const editor = (process.env.EDITOR ?? "").trim() || "vi"
             const ref    = process.platform === "win32" ? "\"%ASE_TASK_FILE%\"" : "\"$ASE_TASK_FILE\""
-            await suspendTerminal(async () => {
-                mouseReporting(false)
-
-                /*  stop the read of stdin still pending from Ink, which only removes its
-                    listener, as it else takes the next input away from the editor and
-                    passes it to the board afterwards (a pause in non-flowing mode does
-                    not emit the event on which Node stops reading, and the stop is deferred)  */
-                process.stdin.emit("pause")
-                await new Promise((resolve) => { process.nextTick(resolve) })
-                try {
-                    await execa(`${editor} ${ref}`, { shell: true, stdio: "inherit", env: { ASE_TASK_FILE: file } })
-                }
-                finally {
-                    mouseReporting(mouseOn.current)
-                }
-            })
+            await handOver(() => execa(`${editor} ${ref}`, { shell: true, stdio: "inherit", env: { ASE_TASK_FILE: file } }))
             return await fs.promises.readFile(file, "utf8")
         }
         finally {
             await fs.promises.rm(dir, { recursive: true, force: true })
         }
+    }
+
+    /*  chat about a task with the agent tool of "$ASE_TOOL" (see "ase task chat"), handing the
+        terminal over, and close the dialog of the task (resp. quit the task viewer) if the chat
+        deleted or renamed it, as the vanish check of the task viewer pauses meanwhile  */
+    const chat = async (id: string): Promise<void> => {
+        const envTool = process.env.ASE_TOOL ?? ""
+        const tool    = parseTool(envTool !== "" ? envTool : "claude")
+        let   code    = 0
+        await handOver(async () => {
+            code = await runChat({ tool, session: `task:${id}`, fresh: false, task: id, args: [] })
+        })
+        if (await track({ text: "loading task", id }, Task.source(log, id)) === null) {
+            if (viewer)
+                log.write("warning", `board: task "${id}" no longer exists`)
+            setDialog((d) => d?.id === id ? null : d)
+            setNotice(`task "${id}" no longer exists`)
+            return
+        }
+        setNotice(code === 0 ? `chat about task "${id}" ended` :
+            `chatting about task "${id}" failed: agent tool ended with exit code ${code}`)
     }
 
     /*  edit a task with $EDITOR; a draft which failed to save is kept and
@@ -496,6 +600,6 @@ export const useEditorActions = (ctx: {
             setNotice(`creating task failed: ${msg} (press "N" to re-edit, or empty it to discard)`)
         }
     }
-    return { edit, create }
+    return { edit, create, chat }
 }
 

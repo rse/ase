@@ -12,7 +12,7 @@ import { Task }                               from "./ase-task.js"
 import { userId }                             from "./ase-service-otel-common.js"
 import {
     buildBoard, watchTasks, BoardState, byCreation, toneOf,
-    watchAgents, busyAgents, agentsDigest, assignable, dataLoad, viewOrder
+    watchAgents, busyAgents, agentsDigest, assignable, viewOrder
 }                                             from "./ase-task-board-core.js"
 import type { Board, Surface, SurfaceFlag, SurfaceList, SurfaceView, StoreState, AgentsState } from "./ase-task-board-core.js"
 import type * as TaskFormat                   from "./ase-task-format.js"
@@ -24,13 +24,13 @@ import type { GraphLayout }                   from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, flowState }      from "./ase-task-board-flow.js"
 import type { Flow }                          from "./ase-task-board-flow.js"
 import { fitGroups }                          from "./ase-task-board-tui-view.js"
-import { dialogTabs, planLines, planChanged, planDiffLines, attachmentLines, DIALOG_CHROME, DIALOG_WIDTH } from "./ase-task-board-tui-popup.js"
-import type { PlanParts }                     from "./ase-task-board-tui-popup.js"
+import { dialogTabs, planLines, planDiffLines, attachmentLines, DIALOG_CHROME, DIALOG_WIDTH } from "./ase-task-board-tui-popup.js"
 import { pulseFrames }                        from "./ase-task-board-tui-style.js"
 import { assignOptions, relocate, transferEntries, mouseReporting } from "./ase-task-board-tui-model.js"
 import type { Sel, Carry, DialogState, PromptState, AssignState } from "./ase-task-board-tui-model.js"
 import {
-    useBusy, useHitBoxes, boxAt, placesOf, useAgentsView, useBeats, usePromptActions, useEditorActions
+    useBusy, useHitBoxes, boxAt, placesOf, useAgentsView, useBeats, usePromptActions, useEditorActions,
+    useDialogContent
 }                                             from "./ase-task-board-tui-hooks.js"
 
 /*  the surface state of the terminal boards (shared with the other terminal boards
@@ -95,8 +95,6 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
     const [ sel,     setSel     ] = React.useState<Sel>(() => relocate(board, { g: 0, l: 0, id: "" }, surface))
     const [ dialog,  setDialog  ] = React.useState<DialogState | null>(
         watched !== undefined ? { id: watched, tab: 0, first: 0, scrolls: {} } : null)
-    const [ plan,    setPlan    ] = React.useState<{ id: string, parts: PlanParts, before?: PlanParts } | null>(null)
-    const [ files,   setFiles   ] = React.useState<Map<string, Buffer | Error>>(new Map())
     const [ first,   setFirst   ] = React.useState(0)
     const [ scroll,  setScroll  ] = React.useState({ x: 0, y: 0 })
     const [ layout,  setLayout  ] = React.useState<{ board: Board, graph: GraphLayout, titles: boolean } | null>(null)
@@ -207,7 +205,8 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
     }, [ all, prompt ])
 
     /*  quit the task viewer once its dialog is closed, resp. with a warning once
-        its task vanished (except while an edit may rename it, which the dialog follows)  */
+        its task vanished (except while an edit or a task chat holds the terminal, as an edit
+        follows a rename of it, and a task chat closes its dialog once it vanished)  */
     const seen = React.useRef("")
     React.useEffect(() => {
         if (watched === undefined)
@@ -330,65 +329,11 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
             setRange(statsRanges[k])
     }
 
-    /*  fetch the plan (with its attachments) of the read dialog whenever it is opened or the board changes
-        (the latter in the background, i.e. without the busy popup), together with loading the
-        syntax highlighter of YAML or JSON attachments (on the first opening only), where a
-        change with a shown effect remembers its predecessor for the diff of the read dialog,
-        and where closing the dialog forgets the plan, as its changes are followed only while open  */
+    /*  the content of the read dialog: the plan (with its attachments) of its task
+        and the file content of the attachment of its selected tab  */
     const dialogId  = dialog?.id
     const dialogTab = dialog?.tab ?? 0
-    React.useEffect(() => {
-        if (dialogId === undefined) {
-            setPlan(null)
-            return
-        }
-        let live = true
-        const load = Promise.all([ Task.parts(log, dialogId), Task.attachments(log, dialogId), dataLoad() ])
-        const run  = plan?.id === dialogId ? load : track({ text: "loading task", id: dialogId }, load)
-        run.then(([ parts, atts ]) => {
-            if (live)
-                setPlan((prev) => {
-                    const next = parts === null ? null : { ...parts, atts }
-                    const same = prev?.id === dialogId && next !== null
-                    return { id: dialogId, parts: next, before: !same ? undefined : planChanged(prev.parts, next) ? prev.parts : prev.before }
-                })
-        }).catch((err: unknown) => {
-            log.write("warning", `board: loading plan failed: ${err instanceof Error ? err.message : String(err)}`)
-            if (live)
-                setPlan({ id: dialogId, parts: err instanceof Error ? err : new Error(String(err)) })
-        })
-        return () => {
-            live = false
-        }
-    }, [ log, all, dialogId ])
-
-    /*  fetch the file content of the attachment of the selected tab, whenever the tab is selected or the plan changes
-        (the latter in the background, i.e. without the busy popup)  */
-    React.useEffect(() => {
-        if (plan === null || plan.id !== dialogId)
-            return
-        const { id, parts } = plan
-        if (parts === undefined || parts === null || parts instanceof Error)
-            return
-        const tab = Math.min(dialogTab, parts.atts.length)
-        if (tab === 0 || parts.atts[tab - 1].file === undefined)
-            return
-        const key = `${id}:${tab}`
-        let live = true
-        const load = Task.attachmentContent(log, id, tab - 1)
-        const run  = files.has(key) ? load : track({ text: "loading attachment of task", id }, load)
-        run.then((content) =>
-            content?.content ?? new Error("no such attachment content")
-        ).catch((err: unknown) =>
-            err instanceof Error ? err : new Error(String(err))
-        ).then((content) => {
-            if (live)
-                setFiles(new Map([[ key, content ]]))
-        })
-        return () => {
-            live = false
-        }
-    }, [ log, plan, dialogId, dialogTab ])
+    const { plan, setPlan, files } = useDialogContent({ log, all, dialogId, dialogTab, track })
 
     /*  lay out the dependency graph whenever it is shown, the board changes,
         the showing of task titles is toggled, or the window width changes
@@ -410,8 +355,9 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         }
     }, [ log, board, view, graphTitles, graphNodeW ])
 
-    /*  the actions of the $EDITOR (with the drafts of the failed to be saved texts, per task)  */
-    const { edit, create } = useEditorActions({ log, all, mouseOn, setSel, setDialog, setNotice, track })
+    /*  the actions of the $EDITOR (with the drafts of the failed to be saved texts, per task)
+        and of the task chat  */
+    const { edit, create, chat } = useEditorActions({ log, all, mouseOn, setSel, setDialog, setNotice, track, viewer: watched !== undefined })
 
     /*  delete a task (after its confirmation), closing its read dialog
         (in the task viewer only once it vanished, as closing it quits the process)  */
@@ -494,6 +440,19 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         const run = id !== null ? edit(id) : create()
         run.catch((err: unknown) => {
             setNotice(`${id !== null ? `editing task "${id}"` : "creating task"} failed: ${err instanceof Error ? err.message : String(err)}`)
+        }).finally(() => {
+            editing.current = false
+        })
+    }
+
+    /*  chat about a task with the agent tool, guarded like an edit, as both hand the terminal over  */
+    const startChat = (id: string) => {
+        if (editing.current)
+            return
+        editing.current = true
+        setNotice(null)
+        chat(id).catch((err: unknown) => {
+            setNotice(`chatting about task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
         }).finally(() => {
             editing.current = false
         })
@@ -669,7 +628,7 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, store, busy, busyTick,
         agents, working, cycleView, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, usage, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,
-        toggle, toggleFlag, setHeights, startEdit, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
+        toggle, toggleFlag, setHeights, startEdit, startChat, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
         startAssign, assignTo, drop
     }
 }

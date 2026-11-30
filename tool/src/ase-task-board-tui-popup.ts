@@ -762,6 +762,31 @@ export const renderAssign = (assign: AssignState, choices: AssignChoice[], unkno
         h(Text, cx("dim"), keys))
 }
 
+/*  render a content row of the read dialog: its line, split into runs of equal inline style
+    (cut to the body width, as a wider line would wrap and push the rows of the dialog out of
+    place), followed by the cell of the scroll bar  */
+const renderDialogRow = (key: number, line: DialogLine | undefined, bar: string, bodyW: number) => {
+    const text = (line?.sign ?? " ") + (line?.text ?? "").slice(0, bodyW).padEnd(bodyW)
+    const mask = [ line?.sign !== undefined ? CHANGED : 0, ...(line?.mask ?? []) ]
+    const runs = [] as { text: string, style: number }[]
+    for (let k = 0; k < text.length; k++) {
+        const style = mask[k] ?? 0
+        if (runs.length > 0 && runs[runs.length - 1].style === style)
+            runs[runs.length - 1].text += text[k]
+        else
+            runs.push({ text: text[k], style })
+    }
+    return h(Box, { key },
+        ...runs.map((run, k) => h(Text, {
+            key: k, wrap: "truncate",
+            color: line?.tint ?? ((run.style & (CODE | ACCENT)) !== 0 ? palette.accent : (run.style & SIGNAL) !== 0 ? palette.signal :
+                (run.style & DIM) !== 0 ? palette.dim : line?.color),
+            inverse: (run.style & CHANGED) !== 0,
+            bold: (line?.bold ?? false) || (run.style & BOLD) !== 0, italic: (run.style & ITALIC) !== 0
+        }, run.text)),
+        h(Text, cx("signal"), ` ${bar}`))
+}
+
 /*  render the read dialog: full height, horizontally centered, with a
     vertical scroll bar in its right border  */
 export const renderDialog = ({ card, group, id, pred, succ, tint, tabs, tab, first, scroll, lines, width, columns, rows, notice, viewer, diffed }: DialogArgs) => {
@@ -823,7 +848,7 @@ export const renderDialog = ({ card, group, id, pred, succ, tint, tabs, tab, fir
     const free   = Math.max(0, innerW - pos.length - 1)
     const keys   = (notice !== null ? " " + sanitize(notice) :
         (diffed ? " #: clear diff ·" : "") +
-        " ←/→/⇤/⇥: switch tab · ↑/↓/⇈/⇊: scroll · e: edit · E: edit by prompt · R: request by prompt · T: transition · A: assign · D: delete · M: toggle mouse · " +
+        " ←/→/⇤/⇥: switch tab · ↑/↓/⇈/⇊: scroll · e: edit · E: edit by prompt · R: request by prompt · x: chat · T: transition · A: assign · D: delete · M: toggle mouse · " +
         (viewer ? "q: quit" : "⏎/ESC: close")).slice(0, free)
 
     return h(Box, { key: "dialog", top: 0, left, width, height: rows, ...cx("popup", "border-dim") },
@@ -843,32 +868,8 @@ export const renderDialog = ({ card, group, id, pred, succ, tint, tabs, tab, fir
         h(Text, { wrap: "truncate" }, ...tabBar.map((seg, k) =>
             h(Text, { key: k, color: seg.color, bold: seg.bold, inverse: seg.inverse }, seg.text))),
         separator("sep-tabs"),
-        ...Array.from({ length: viewH }, (_, i) => {
-            const line = lines[s + i]
-            const bar  = lines.length <= viewH ? " " : (i >= thumbY && i < thumbY + thumbH ? "█" : "░")
-
-            /*  split the padded line into runs of equal inline style (cut to the body width,
-                as a wider line would wrap and push the rows of the dialog out of place)  */
-            const text = (line?.sign ?? " ") + (line?.text ?? "").slice(0, bodyW).padEnd(bodyW)
-            const mask = [ line?.sign !== undefined ? CHANGED : 0, ...(line?.mask ?? []) ]
-            const runs = [] as { text: string, style: number }[]
-            for (let k = 0; k < text.length; k++) {
-                const style = mask[k] ?? 0
-                if (runs.length > 0 && runs[runs.length - 1].style === style)
-                    runs[runs.length - 1].text += text[k]
-                else
-                    runs.push({ text: text[k], style })
-            }
-            return h(Box, { key: i },
-                ...runs.map((run, k) => h(Text, {
-                    key: k, wrap: "truncate",
-                    color: line?.tint ?? ((run.style & (CODE | ACCENT)) !== 0 ? palette.accent : (run.style & SIGNAL) !== 0 ? palette.signal :
-                        (run.style & DIM) !== 0 ? palette.dim : line?.color),
-                    inverse: (run.style & CHANGED) !== 0,
-                    bold: (line?.bold ?? false) || (run.style & BOLD) !== 0, italic: (run.style & ITALIC) !== 0
-                }, run.text)),
-                h(Text, cx("signal"), ` ${bar}`))
-        }),
+        ...Array.from({ length: viewH }, (_, i) => renderDialogRow(i, lines[s + i],
+            lines.length <= viewH ? " " : (i >= thumbY && i < thumbY + thumbH ? "█" : "░"), bodyW)),
         separator("sep-foot"),
         h(Box, {},
             h(Text, cx("hint", notice !== null && "signal"), keys),

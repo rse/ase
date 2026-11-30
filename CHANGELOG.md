@@ -10,6 +10,10 @@ ChangeLog
     session, which is resumed, else created, and the new command `ase task chat` chats about a task
     in the named session `task:<id>`, with the task as the active task.
 
+-   FEATURE [code, docs]: Task Chat from the Terminal Task Board
+    The key `x` of the terminal task board starts the task chat of `ase task chat` about the
+    selected task with the agent tool of `$ASE_TOOL`, which takes over the terminal until it ends.
+
 -   IMPROVEMENT [code, docs]: Option Aliases in the Hint Band and Synopsis Form
     The hint band of a typed skill command additionally shows the option aliases (with their
     expansions) and the option defaults of the skill, taken from the new MCP tool `ase_alias_tuning`,
