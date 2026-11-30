@@ -10,6 +10,10 @@ ChangeLog
     session, which is resumed, else created, and the new command `ase task chat` chats about a task
     in the named session `task:<id>`, with the task as the active task.
 
+-   IMPROVEMENT [docs]: More Option Alias Examples
+    The alias file example of `ase alias` additionally shows the option alias `--sweep` of the skills
+    `ase-code-lint`, `ase-code-analyze`, `ase-spec-lint`, and `ase-repo-review`.
+
 -   BUGFIX [code, docs]: Resilient Agent Branch Publishing and Fleet Startup
     A changeset branch moved on the origin meanwhile is rebased onto it and pushed again instead
     of being rescued, a preserved temporary directory is moved aside to `<name>.preserved-<time>`

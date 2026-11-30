@@ -173,6 +173,13 @@ alias:
 option:
     ase-code-lint:
         --sec:    --include=A05,A06 -S HIGH
+        --sweep:  --auto --severity LOW --unstaged
+    ase-code-analyze:
+        --sweep:  --auto --severity LOW --unstaged
+    ase-spec-lint:
+        --sweep:  --auto --severity LOW --unstaged
+    ase-repo-review:
+        --sweep:  --auto --severity LOW --unstaged
     ase-code-edit:
         --well-done: --ground --approach --grill --grill-rounds=3
 default:
