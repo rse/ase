@@ -583,7 +583,7 @@ export default class ServiceCommand {
             token:   ctx.token,
             persist: ctx.auth === "persisted" && ctx.portPref === ctx.port,
             capability
-        })
+        }, pty)
 
         /*  serve the pseudo-terminal sessions of the project (e.g. of the detachable chats), whose
             WebSocket handshakes, which the HTTP server passes by all extensions, are authenticated

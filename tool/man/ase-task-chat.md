@@ -26,10 +26,14 @@ where it ended. Use `--new` to replace the session of the task, e.g.
 one which cannot be resumed anymore.
 
 With `--detachable`, the task chat runs in the *ASE* service and is
-detached from with `Alt`+`X` (see **ase-chat**(1)).
+detached from with `Alt`+`X` (see **ase-chat**(1)), where it can be
+attached to from several terminals at once, and from the web board
+(see **Task Chat** in **ase-task-board**(1)), where it has the size of
+the smallest of them.
 
 The terminal task board starts the same task chat on the key `x`,
-detachable if possible (see **ase-task-board**(1)).
+detachable if possible, and the web board shows the detachable one on
+the key `x` (see **ase-task-board**(1)).
 
 ## OPTIONS
 

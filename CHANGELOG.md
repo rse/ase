@@ -20,6 +20,11 @@ ChangeLog
     detachable via `Alt`+`X`, ended via `--kill` resp. after the idle time of `--idle` resp. the new
     key `agent.chat.idle`, and requires `project.service.auth` other than `none`.
 
+-   FEATURE [code, docs]: Task Chat in the Web Task Board
+    The key `x` of the web board shows the detachable task chat in a resizable terminal emulator
+    (`restty`) below resp. beside the task plan, where several clients share a chat at the smallest
+    size, and a chat of Claude still working on a turn outlives its idle time until the turn is done.
+
 -   IMPROVEMENT [code, docs]: Option Aliases in the Hint Band and Synopsis Form
     The hint band of a typed skill command additionally shows the option aliases (with their
     expansions) and the option defaults of the skill, taken from the new MCP tool `ase_alias_tuning`,

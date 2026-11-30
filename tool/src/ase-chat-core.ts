@@ -24,6 +24,7 @@ import { configSchema, chatIdleMax } from "./ase-config-schema.js"
 import { Task }              from "./ase-task.js"
 import { toolSpecs }         from "./ase-setup-common.js"
 import type { Tool }         from "./ase-setup-common.js"
+import type { PtySpec }      from "./ase-pty-process.js"
 
 /*  the options of a chat: the agent tool, the name of the session ("" for a new, unnamed one),
     the forced start of a new session under the name, the task id ("" for none), the additional
@@ -271,6 +272,57 @@ const chatPrepare = async (opts: ChatOptions): Promise<ChatInvocation> => {
     return { cli, args: [ ...chatArgs[opts.tool](session, resume), ...opts.args ], cwd, env }
 }
 
+/*  whether the agent tool of a chat is working on a turn, from the window title Claude sets in its
+    output (a spinner glyph while working, "✳" while waiting for input), scanned across the chunks
+    of the output (the tail of the last one kept for a title split between two)  */
+export type ChatBusy = { busy: boolean, tail: Buffer }
+export const chatBusyScan = (state: ChatBusy, data: Buffer): void => {
+    const all = Buffer.concat([ state.tail, data ])
+    const at  = Math.max(all.lastIndexOf("\x1b]0;"), all.lastIndexOf("\x1b]2;"))
+    if (at >= 0) {
+        const end = [ all.indexOf(0x07, at), all.indexOf(0x1b, at + 4) ].filter((i) => i >= 0).sort((a, b) => a - b)[0]
+        if (end !== undefined)
+            state.busy = !all.subarray(at + 4, end).toString("utf8").startsWith("✳")
+    }
+    state.tail = all.subarray(Math.max(0, all.length - 1024))
+}
+
+/*  the key of the pseudo-terminal session of a detachable chat in the named session  */
+export const chatKey = (tool: Tool, session: string): string =>
+    `chat:${tool}:${session}`
+
+/*  the start of the detachable chat about the task <id> by the ASE service itself (for the web
+    board, see "ase-task-board-web-server"), in the same session as "ase task chat --detachable",
+    in a terminal with all colors (as all clients, terminals and browsers, are emulating xterm),
+    in the fixed light color theme of Claude, as the web board shows the chat on a light
+    background, and identified as Ghostty, which its emulator is built on (so the inline images
+    of ASE use the Kitty Graphics Protocol, which the emulator renders)  */
+export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: number, rows: number): Promise<PtySpec> => {
+    Task.validateId(id)
+    const { cli, args, cwd, env } = await chatPrepare({
+        tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable: true
+    })
+
+    /*  drop the identity of the terminal which launched the ASE service  */
+    const foreign = [ "TMUX", "TMUX_PANE", "STY", "KITTY_WINDOW_ID", "GHOSTTY_RESOURCES_DIR",
+        "TERM_PROGRAM", "TERM_PROGRAM_VERSION" ]
+    const term: Record<string, string> = {
+        ...Object.fromEntries(Object.entries(env).filter(([ name ]) => !foreign.includes(name))),
+        TERM: "xterm-256color", COLORTERM: "truecolor", TERM_PROGRAM: "ghostty"
+    }
+    const cfg = new Config("config", configSchema, log)
+    cfg.read()
+    return {
+        file: cli,
+        args: [ ...args, ...(tool === "claude" ? [ "--settings", JSON.stringify({ theme: "light" }) ] : []) ],
+        cwd,
+        env:  term,
+        cols,
+        rows,
+        idle: parseIdle(String(cfg.get("agent.chat.idle")))
+    }
+}
+
 /*  chat with the agent tool (see "chatPrepare") in the foreground, resp. (if detachable) in a
     pseudo-terminal session of the ASE service (see "ase-pty-client"), which is started (unless
     it runs already) with the environment of this process and keeps running while detached,
@@ -284,7 +336,7 @@ export const runChat = async (log: Log, opts: ChatOptions): Promise<number | nul
         if (opts.session !== "") {
             const { PtyClient } = await import("./ase-pty-client.js")
             const client  = await PtyClient.connectExisting(log, "chat").catch(() => null)
-            const running = client !== null && await client.running(`chat:${opts.tool}:${opts.session}`).catch(() => false)
+            const running = client !== null && await client.running(chatKey(opts.tool, opts.session)).catch(() => false)
             if (running)
                 throw new Error(`chat: a detachable chat runs in session "${opts.session}" ` +
                     "(attach to it with --detachable, resp. end it with --kill)")
@@ -303,7 +355,7 @@ export const runChat = async (log: Log, opts: ChatOptions): Promise<number | nul
     if (!PtyClient.permitted(log))
         throw new Error("chat: a detachable chat requires the authentication of the ASE service " +
             "(\"project.service.auth\" other than \"none\")")
-    const key = `chat:${opts.tool}:${opts.session}`
+    const key = chatKey(opts.tool, opts.session)
 
     /*  fall back on a failure of the service only (not of the chat itself), and only before
         attaching, as the session may run in the service afterwards, where a session prepared
@@ -353,5 +405,5 @@ export const killChat = async (log: Log, tool: Tool, session: string): Promise<b
     const client = await PtyClient.connectExisting(log, "chat")
     if (client === null)
         return false
-    return client.kill(`chat:${tool}:${session}`)
+    return client.kill(chatKey(tool, session))
 }

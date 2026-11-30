@@ -373,7 +373,8 @@ Agent:
 - `agent.chat.idle` (*minutes*, `user` and `project` scopes only):
   The time without an attached terminal after which a detachable chat
   of `ase-chat`(1) and `ase-task-chat`(1) ends, where `0` lets it run
-  until it is ended explicitly (default: `120`).
+  until it is ended explicitly (default: `120`), but a chat of Claude
+  not while it is still working on a turn (then once it is done).
 
 - `agent.open.url`, `agent.open.file` (*command*):
   The command opening a pressed link to a URL resp. to a local file in

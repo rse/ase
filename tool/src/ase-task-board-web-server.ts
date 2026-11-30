@@ -28,6 +28,11 @@ import type { StatsRange }       from "./ase-task-board-stats.js"
 import type { Board, StoreState, AgentsState } from "./ase-task-board-core.js"
 import type { AgentPresence, AgentLine } from "./ase-agent-relay-core.js"
 import * as TaskFormat           from "./ase-task-format.js"
+import { parseTool }             from "./ase-setup-common.js"
+import type { Tool }             from "./ase-setup-common.js"
+import { SIZE_MAX }              from "./ase-pty-process.js"
+import type { PtyBinding }       from "./ase-pty-server.js"
+import { chatKey, chatTaskStart } from "./ase-chat-core.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
 import pkg                       from "../package.json" with { type: "json" }
 
@@ -37,21 +42,22 @@ import pkg                       from "../package.json" with { type: "json" }
 export const BOARD_BUILD = (() => {
     const dir  = path.dirname(fileURLToPath(import.meta.url))
     const hash = crypto.createHash("sha1")
-    for (const f of [ "core.js", "diff.js", "filter.js", "flow.js", "graph.js", "stats.js", "web-server.js", "web-client.html", "web-client.css", "web-client.js" ])
+    for (const f of [ "core.js", "diff.js", "filter.js", "flow.js", "graph.js", "stats.js", "web-server.js", "web-client.html", "web-client.css", "web-client.js", "web-client-restty.js" ])
         hash.update(fs.readFileSync(path.join(dir, `ase-task-board-${f}`)))
     return `${pkg.version}:${hash.digest("hex")}`
 })()
 
 /*  the static assets of the browser client of the web board: its HTML page,
-    its stylesheet, and its code (all built by Vite out of the Vue client),
+    its stylesheet, and its code (all built by Vite out of the Vue client), plus
+    the lazily loaded chunk of the terminal emulator of the task chat,
     installed next to this module and loaded once on first use  */
 const clientAssets = new Map<string, string>()
-const clientAsset = (ext: "html" | "css" | "js"): string => {
-    let asset = clientAssets.get(ext)
+const clientAsset = (suffix: ".html" | ".css" | ".js" | "-restty.js"): string => {
+    let asset = clientAssets.get(suffix)
     if (asset === undefined) {
         const dir = path.dirname(fileURLToPath(import.meta.url))
-        asset = fs.readFileSync(path.join(dir, `ase-task-board-web-client.${ext}`), "utf8")
-        clientAssets.set(ext, asset)
+        asset = fs.readFileSync(path.join(dir, `ase-task-board-web-client${suffix}`), "utf8")
+        clientAssets.set(suffix, asset)
     }
     return asset
 }
@@ -456,21 +462,30 @@ const registerPageRoutes = (server: Hapi.Server, log: Log): void => {
         method:  "GET",
         path:    "/task-board",
         options: { app: { public: true } },
-        handler: (_request, h) => h.response(clientAsset("html")
+        handler: (_request, h) => h.response(clientAsset(".html")
             .replace(/<html\b/, `<html data-theme="${boardTheme(log)}"`)).type("text/html; charset=utf-8")
     })
     server.route({
         method:  "GET",
         path:    "/task-board/ase-task-board-web-client.css",
         options: { app: { public: true } },
-        handler: (_request, h) => h.response(clientAsset("css")).type("text/css; charset=utf-8")
+        handler: (_request, h) => h.response(clientAsset(".css")).type("text/css; charset=utf-8")
             .etag(BOARD_BUILD).header("Cache-Control", "no-cache")
     })
     server.route({
         method:  "GET",
         path:    "/task-board/ase-task-board-web-client.js",
         options: { app: { public: true } },
-        handler: (_request, h) => h.response(clientAsset("js")).type("text/javascript; charset=utf-8")
+        handler: (_request, h) => h.response(clientAsset(".js")).type("text/javascript; charset=utf-8")
+            .etag(BOARD_BUILD).header("Cache-Control", "no-cache")
+    })
+
+    /*  the lazily loaded chunk of the terminal emulator of the task chat  */
+    server.route({
+        method:  "GET",
+        path:    "/task-board/ase-task-board-web-client-restty.js",
+        options: { app: { public: true } },
+        handler: (_request, h) => h.response(clientAsset("-restty.js")).type("text/javascript; charset=utf-8")
             .etag(BOARD_BUILD).header("Cache-Control", "no-cache")
     })
 
@@ -978,12 +993,103 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
     })
 }
 
+/*  the fonts of the task chat of the web board, as its terminal emulator takes TrueType fonts
+    only: the code font of the board (as TrueType, in its four faces), with the fallbacks for the
+    punctuation, technical symbols, symbols, mathematical symbols, arrows, and emojis the agent
+    tool draws (shipped by "build-font"), each loaded once on first use with its hash  */
+const chatFonts = new Map<string, { data: Buffer, hash: string } | null>([
+    [ "DejaVuSansMono.ttf",             null ],
+    [ "DejaVuSansMono-Bold.ttf",        null ],
+    [ "DejaVuSansMono-Oblique.ttf",     null ],
+    [ "DejaVuSansMono-BoldOblique.ttf", null ],
+    [ "NotoSansMono.ttf",               null ],
+    [ "DejaVuSans.ttf",                 null ],
+    [ "NotoSansSymbols.ttf",            null ],
+    [ "NotoSansSymbols2.ttf",           null ],
+    [ "NotoSansMath.ttf",               null ],
+    [ "NotoEmoji.ttf",                  null ]
+])
+
+/*  register the routes of the task chat of the web board: its fonts, and the start of the
+    detachable chat about a task in the pseudo-terminal sessions of the service (the same one as
+    of "ase task chat --detachable", see "chatTaskStart"), unless it runs already, with the requested
+    agent tool (else the one of "$ASE_TOOL" of the service, else "claude"), at the terminal size of
+    the requesting client, answering the WebSocket path of attaching to it with its capability (as
+    the browser sends no headers on the handshake)  */
+const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty: PtyBinding): void => {
+    /*  the fonts (public like all page assets, as they carry no task data)  */
+    server.route({
+        method:  "GET",
+        path:    "/task-chat/font/{file}",
+        options: { app: { public: true } },
+        handler: (request, h) => {
+            const name = String(request.params.file)
+            if (!chatFonts.has(name))
+                return h.response({ error: `chat: no font "${name}"` }).code(404)
+            let font = chatFonts.get(name) ?? null
+            if (font === null) {
+                const data = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "font-chat", name))
+                font = { data, hash: crypto.createHash("sha1").update(data).digest("hex") }
+                chatFonts.set(name, font)
+            }
+            return h.response(font.data).type("font/ttf").etag(font.hash).header("Cache-Control", "no-cache")
+        }
+    })
+
+    /*  the start of the chat about a task  */
+    const envTool  = process.env.ASE_TOOL ?? ""
+    const toolDflt = envTool !== "" ? envTool : "claude"
+    const size     = (value: unknown): number | null =>
+        typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= SIZE_MAX ? value : null
+    server.route({
+        method:  "POST",
+        path:    "/task-chat/{id}",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: async (request, h) => {
+            const id   = String(request.params.id)
+            const p    = request.payload as { tool?: unknown, cols?: unknown, rows?: unknown } | null
+            const cols = size(p?.cols)
+            const rows = size(p?.rows)
+            if (!TaskFormat.TASK_ID_RE.test(id))
+                return h.response({ error: `chat: invalid task id "${id}"` }).code(400)
+            if (cols === null || rows === null)
+                return h.response({ error: `chat: invalid terminal size (expected 1 to ${SIZE_MAX})` }).code(400)
+            if (!pty.enabled)
+                return h.response({ error: pty.disabled }).code(403)
+            let tool: Tool
+            try {
+                tool = parseTool(typeof p?.tool === "string" ? p.tool : toolDflt)
+            }
+            catch (err: unknown) {
+                return h.response({ error: `chat: ${err instanceof Error ? err.message : String(err)}` }).code(400)
+            }
+            const key   = chatKey(tool, `task:${id}`)
+            const route = pty.path(key)
+            const state = { url: `${route}?cap=${auth.capability(route)}` }
+            if (pty.running(key))
+                return h.response(state)
+            if (pty.full())
+                return h.response({ error: "chat: too many running chats" }).code(429)
+            try {
+                await pty.start(key, await chatTaskStart(log, id, tool, cols, rows))
+            }
+            catch (err: unknown) {
+                const message = err instanceof Error ? err.message : String(err)
+                log.write("warning", message)
+                return h.response({ error: message }).code(500)
+            }
+            return h.response(state)
+        }
+    })
+}
+
 /*  register the board routes on the ASE service of the project  */
-export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): void => {
+export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty: PtyBinding): void => {
     registerPageRoutes(server, log)
     registerLoginRoutes(server, auth)
     registerViewRoutes(server, log, auth)
     registerUpdateRoutes(server, log)
     registerStreamRoutes(server, log)
+    registerChatRoutes(server, log, auth, pty)
 }
 

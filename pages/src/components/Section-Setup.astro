@@ -62,7 +62,7 @@ const configParams: Array<{ name: string, value: string, scopes: string, desc: s
     { name: "agent.chat.idle",
       value: "120",
       scopes: "user, project",
-      desc: "Minutes without an attached terminal after which a detachable chat ends (0 for never)." },
+      desc: "Minutes without an attached terminal after which a detachable chat ends (0 for never), but not while Claude is still working on a turn." },
     { name: "agent.open.url",
       value: "ase util open \"%s\"",
       scopes: "user, project, task, session",

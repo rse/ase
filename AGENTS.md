@@ -256,13 +256,14 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
             service, with its client in
             `ase-task-board-web-client.{html,ts,vue,styl}`, a Vue
             application bundled by Vite, whose root component is split
-            into the modules `task-board-web-client-{model,editor,control}`
-            (shared state and service access, task plan editor, and
+            into the modules `task-board-web-client-{model,editor,chat,control}`
+            (shared state and service access, task plan editor, task chat
+            with its lazily loaded terminal emulator, and
             actions and key dispatching) and the components
-            `task-board-web-client-{lanes,graph,flow,agents,stats,dialog,popup,title}`,
+            `task-board-web-client-{lanes,graph,flow,agents,stats,dialog,popup,title,chat}`,
             and whose stylesheet imports the styles of the other views
-            and of the task dialog and popups from
-            `task-board-web-client-{views,dialog}.styl`
+            and of the task dialog, its popups, and its chat from
+            `task-board-web-client-{views,dialog,chat}.styl`
 
         -   the task chat: `task-chat` for the `ase task chat` CLI
             command, a thin layer over the chat of `chat-core`
@@ -407,6 +408,7 @@ npm start build-cmd     # tsc of the program and its public types + vite build
                         # of the web board client (emits into dst/)
 npm start build-man     # copy of man/*.md into dst/man/*.md
 npm start build-font    # copy of the bundled rasterizer fonts into dst/font/*.ttf
+                        # and of the task chat fonts into dst/font-chat/*.ttf
 npm start build-plugin  # copy ../plugin and ../.claude-plugin into the package
 npm start build-container # build and push the multi-arch container image (etc/ase.dockerfile)
 npm start build-watch   # nodemon rebuild on src/**/*.{ts,vue,styl,html}

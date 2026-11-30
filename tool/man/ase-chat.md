@@ -37,8 +37,12 @@ terminal is attached to it, so
   terminal) and keeps running, and a later **ase chat** `--detachable`
   in the named session shows its entire output again and continues it,
 
-- the detachable chats run in parallel, each attached to from one
-  terminal at a time (a second terminal is refused).
+- a detachable chat can be attached to from several terminals at
+  once (and, for a task chat, from the web board, see
+  **ase-task-board**(1)), where it has the size of the smallest of
+  them, and
+
+- the detachable chats run in parallel.
 
 In macOS terminals, `Option`+`X` detaches where `Option` acts as
 `Alt` (resp. `Meta`), and also in the keyboard layouts where it types `≈`
@@ -49,6 +53,7 @@ Attaching to a running detachable chat accepts neither `--new`,
 `--idle`, nor *tool-args*. A detachable chat which no terminal is
 attached to ends after the minutes of `--idle` (default: the
 configuration key `agent.chat.idle`, else 120, where `0` means never),
+but not while Claude is still working on a turn (then once it is done),
 on `--kill`, and with the *ASE* service, while its named session stays
 resumable. The pseudo-terminal requires the optional dependency
 `node-pty` of *ASE*: if it could not be installed (e.g., without a

@@ -249,7 +249,8 @@ export const configDescriptions: Record<string, string> = {
     "agent.cache.soft":               "The pings of the automatic SOFT auto-warm of a big idle prompt cache (0 disables).",
     "agent.cache.recap":              "Whether the last ping of a SOFT auto-warm recaps the session for the escalation band.",
     "agent.cache.hard":               "The comma-separated hours (0.1-24, at most 9) offered for a HARD auto-warm of a cooling prompt cache.",
-    "agent.chat.idle":                "The minutes without an attached terminal after which a detachable chat ends (0 for never).",
+    "agent.chat.idle":                "The minutes without an attached terminal after which a detachable chat ends (0 for never), " +
+                                      "but not while Claude is still working on a turn.",
     "agent.open.url":                 "The command opening a pressed URL link of the agent output, with \"%s\" for the URL.",
     "agent.open.file":                "The command opening a pressed file link of the agent output, with \"%s\" for the file.",
     "agent.open.line":                "The command opening a pressed file link with a line of the agent output, with \"%s\" for the " +
