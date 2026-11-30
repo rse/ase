@@ -536,7 +536,7 @@ export const useEditorActions = (ctx: {
             setNotice(`task "${id}" no longer exists`)
             return
         }
-        setNotice((code === null ? `chat about task "${id}" detached (it keeps running)` :
+        setNotice((code === null ? `chat about task "${id}" suspended (it keeps running)` :
             code === 0 ? `chat about task "${id}" ended` : `chat about task "${id}" ended with exit code ${code}`) +
             (reason !== "" ? ` (not detachable: ${reason})` : ""))
     }

@@ -156,7 +156,7 @@ field is disabled, skipped by `TAB`, and no prompt is sent.
 
 `x` chats about the selected task with the agent tool, continuing the
 earlier chat about the task, which takes over the terminal until it
-ends, resp. until it is detached with `Alt`+`X` (only if the optional
+ends, resp. until it is suspended with `Alt`+`X` (only if the optional
 dependency `node-pty` is installed and `project.service.auth` is not
 `none`, see `ase-task-chat`(1)).
 
@@ -286,8 +286,8 @@ tool ended starts again when shown again.
 A shown chat has the focus, framed in the signal color, and then takes
 all keys: a click onto the task plan gives them back to the task
 dialog, a click into the chat to the chat again, and `Alt`+`X` (resp.
-`Option`+`X`) hides the chat also while it has the keys, while the
-agent tool keeps running. The chat shows light colors, with Claude in
+`Option`+`X`) suspends the chat also while it has the keys: it is
+hidden, while the agent tool keeps running. The chat shows light colors, with Claude in
 its light color theme, mapped onto dark ones while the board shows
 its dark color theme.
 
@@ -627,7 +627,7 @@ lower-case letter under the kitty keyboard protocol.
 - `PgUp`/`PgDn`: Scroll the content by one page.
 - `e`: Edit the task plan.
 - `#`: Clear the diff of the last change of the task plan.
-- `Alt`+`X`: Show or hide the chat, also while it has the keys (web
+- `Alt`+`X`: Show or suspend the chat, also while it has the keys (web
   board only). See **Task Chat**.
 - `X`: Place the chat beside resp. below the task plan (web board
   only). See **Task Chat**.
