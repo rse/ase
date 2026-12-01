@@ -15,16 +15,90 @@ import type { BoardCtx }                      from "./ase-task-board-tui-state.j
 import { gridColumns }                        from "./ase-task-board-tui-view.js"
 import {
     refSegs, tabFirst, tabLayout, confirmBox, transferBox, assignBox, promptBox, promptIgnored, promptNext, dropFirst,
-    CONFIRM_BUTTON, DIALOG_CHROME, DIALOG_CLOSE, DROP_ROWS
+    CONFIRM_BUTTON, DIALOG_CLOSE, DROP_ROWS
 }                                             from "./ase-task-board-tui-popup.js"
+import { paneBar }                            from "./ase-task-board-tui-term.js"
+import type { TermArea }                      from "./ase-task-board-tui-term.js"
+
+/*  handle a mouse press onto the read dialog, its button bar, its chat pane, or its editor pane  */
+const handleDialogMouse = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>, btn: number, mx: number, my: number): void => {
+    const { columns, all, setDialog, setNotice, dialogW, tabLabels, dialogSel, dialogScroll, watched, panes, areas } = ctx
+
+    /*  a click onto an item of the button bar of the chat pane presses it, a click into a pane
+        focuses it (where the input of a focused pane passes on the mouse reports into it, and
+        else the wheel scrolls its scrollback), and while the editor pane runs, a click
+        elsewhere is refused, as the dialog has to stay open, and else focuses the dialog  */
+    const inside = (area: TermArea | null) =>
+        area !== null && mx >= area.x && mx < area.x + area.w && my >= area.y && my < area.y + area.h
+    if (inside(areas.bar)) {
+        const item = paneBar(areas.bar!.w, panes.place).find((it) =>
+            mx >= areas.bar!.x + it.x && mx < areas.bar!.x + it.x + it.text.length)
+        if (btn === 0 && item !== undefined)
+            panes.press(item.action)
+        return
+    }
+    for (const kind of [ "chat", "editor" ] as const) {
+        if (!inside(areas[kind]))
+            continue
+        if (btn === 0)
+            panes.setFocus(kind)
+        else if ((btn === 64 || btn === 65) && panes.focus !== kind)
+            panes.scroll(kind, btn === 64 ? -3 : 3)
+        return
+    }
+    if (panes.editor !== null) {
+        if (btn === 0)
+            setNotice("quit the editor first to save the task")
+        return
+    }
+    if (btn === 0)
+        panes.setFocus("dialog")
+
+    /*  a click onto the " X " of the header (the second dialog row) closes
+        (the task viewer has no " X " at all, as only "q" quits it)  */
+    const barX   = Math.floor((columns - dialogW) / 2) + 1
+    const closeX = barX - 1 + dialogW - DIALOG_CLOSE
+    if (btn === 0 && my === 1 && mx >= closeX && mx < closeX + 3 && watched === undefined)
+        setDialog(null)
+    else if (btn === 0 && my === 3 && mx >= barX && mx < barX + dialogW - 2) {
+        /*  a click onto a predecessor or successor id (in the fourth dialog row) jumps to its task view  */
+        let x = barX
+        for (const seg of refSegs(all.pred.get(dialog.id) ?? [], all.succ.get(dialog.id) ?? [], () => undefined, dialogW - 2)) {
+            if (mx >= x && mx < x + seg.text.length) {
+                if (seg.ref !== undefined && all.cards.has(seg.ref))
+                    setDialog({ id: seg.ref, tab: 0, first: 0, scrolls: {} })
+                break
+            }
+            x += seg.text.length
+        }
+    }
+    else if (btn === 0 && my === 5 && mx >= barX && mx < barX + dialogW - 2) {
+        /*  a click onto the tab bar (the sixth dialog row) selects the clicked
+            tab, or the previous/next tab on a scroll arrow, but never closes  */
+        const lay  = tabLayout(tabLabels, dialog.first, dialogSel, dialogW - 2)
+        const x    = mx - barX
+        const item = lay.items.find((it) => x >= it.x && x < it.x + it.text.length)
+        let   tab  = dialogSel
+        if (item !== undefined)
+            tab = item.index
+        else if (x === 0 && lay.less)
+            tab = dialogSel - 1
+        else if (x === dialogW - 3 && lay.more)
+            tab = dialogSel + 1
+        if (tab !== dialogSel)
+            setDialog({ ...dialog, tab, first: tabFirst(tabLabels, dialog.first, tab, dialogW - 4) })
+    }
+    else if (btn === 64 || btn === 65)
+        dialogScroll(btn === 64 ? -3 : 3)
+}
 
 /*  handle a mouse press onto the deletion confirmation, the transfer popup, the assign
     popup, the prompt popup, or the read dialog, returning whether one of them was open  */
 const handlePopupMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): boolean => {
     const {
-        columns, rows, all, dialog, setDialog, setNotice, confirm, setConfirm, transfer, setTransfer,
+        columns, rows, dialog, setNotice, confirm, setConfirm, transfer, setTransfer,
         assign, setAssign, assignTo, prompt, setPrompt, cancelPrompt, submitPrompt,
-        dialogW, tabLabels, dialogSel, dialogScroll, transferList, remove, transferTo, watched
+        transferList, remove, transferTo
     } = ctx
 
     if (prompt !== null) {
@@ -99,42 +173,7 @@ const handlePopupMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): b
         return true
     }
     if (dialog !== null) {
-        /*  a click onto the " X " of the header (the second dialog row) closes
-            (the task viewer has no " X " at all, as only "q" quits it)  */
-        const barX   = Math.floor((columns - dialogW) / 2) + 1
-        const closeX = barX - 1 + dialogW - DIALOG_CLOSE
-        if (btn === 0 && my === 1 && mx >= closeX && mx < closeX + 3 && watched === undefined)
-            setDialog(null)
-        else if (btn === 0 && my === 3 && mx >= barX && mx < barX + dialogW - 2) {
-            /*  a click onto a predecessor or successor id (in the fourth dialog row) jumps to its task view  */
-            let x = barX
-            for (const seg of refSegs(all.pred.get(dialog.id) ?? [], all.succ.get(dialog.id) ?? [], () => undefined, dialogW - 2)) {
-                if (mx >= x && mx < x + seg.text.length) {
-                    if (seg.ref !== undefined && all.cards.has(seg.ref))
-                        setDialog({ id: seg.ref, tab: 0, first: 0, scrolls: {} })
-                    break
-                }
-                x += seg.text.length
-            }
-        }
-        else if (btn === 0 && my === 5 && mx >= barX && mx < barX + dialogW - 2) {
-            /*  a click onto the tab bar (the sixth dialog row) selects the clicked
-                tab, or the previous/next tab on a scroll arrow, but never closes  */
-            const lay  = tabLayout(tabLabels, dialog.first, dialogSel, dialogW - 2)
-            const x    = mx - barX
-            const item = lay.items.find((it) => x >= it.x && x < it.x + it.text.length)
-            let   tab  = dialogSel
-            if (item !== undefined)
-                tab = item.index
-            else if (x === 0 && lay.less)
-                tab = dialogSel - 1
-            else if (x === dialogW - 3 && lay.more)
-                tab = dialogSel + 1
-            if (tab !== dialogSel)
-                setDialog({ ...dialog, tab, first: tabFirst(tabLabels, dialog.first, tab, dialogW - 4) })
-        }
-        else if (btn === 64 || btn === 65)
-            dialogScroll(btn === 64 ? -3 : 3)
+        handleDialogMouse(ctx, dialog, btn, mx, my)
         return true
     }
     return false
@@ -157,8 +196,12 @@ export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number):
     const {
         board, surface, view, setFilter, typing, setTyping, sel, setSel, setDialog, scroll, layout,
         carry, setCarry, lastClick, cardBoxes, laneBoxes, groupBoxes, headBoxes, agentBoxes, boxAt, graphView, toggle, grown, setGrow,
-        cycleView, agentList, agentIdx, selectAgent, scrollLog, rangeBoxes, setRange, flowLayout, setFlowSel, scrollFlow
+        cycleView, agentList, agentIdx, selectAgent, scrollLog, rangeBoxes, setRange, flowLayout, setFlowSel, scrollFlow, panes, inDialog
     } = ctx
+
+    /*  the window of the editor pane of a new task takes all mouse reports (see "useTermPanes")  */
+    if (panes.editor !== null && !inDialog)
+        return
     if (handlePopupMouse(ctx, btn, mx, my))
         return
 
@@ -497,14 +540,17 @@ const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
     }
 }
 
-/*  handle a key press within the read dialog  */
+/*  handle a key press within the read dialog (where "X", which arrives as "x" with the shift
+    modifier under the kitty keyboard protocol, places the chat pane below resp. beside the plan)  */
 const handleDialogKey = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>, input: string, key: Key): void => {
-    const { rows, setDialog, dialogW, tabLabels, dialogSel, dialogScroll, dialogDiff, clearDiff, startEdit, watched } = ctx
-    const page = Math.max(1, rows - DIALOG_CHROME - 2)
+    const { setDialog, dialogW, dialogBodyH, tabLabels, dialogSel, dialogScroll, dialogDiff, clearDiff, startEdit, watched, panes } = ctx
+    const page = Math.max(1, dialogBodyH - 2)
     if (watched !== undefined ? input === "q" : key.escape || key.return)
         setDialog(null)
     else if (input === "e")
         startEdit(dialog.id)
+    else if ((input === "X" || (input === "x" && key.shift)) && panes.chat !== null)
+        panes.togglePlace()
     else if (input === "#" && dialogDiff)
         clearDiff()
     else if (key.leftArrow || key.rightArrow || key.tab) {

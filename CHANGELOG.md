@@ -25,6 +25,11 @@ ChangeLog
     (`restty`) below resp. beside the task plan, where several clients share a chat at the smallest
     size, and a chat of Claude still working on a turn outlives its idle time until the turn is done.
 
+-   FEATURE [code, docs]: Task Chat and Editor in Windows of the Terminal Task Board
+    The keys `x`, `e`, and `N` of the terminal board run the task chat and `$EDITOR` in emulated
+    terminal panes (`@xterm/headless`) of the task dialog, like the web board, instead of taking over
+    the terminal, focused via `Alt`+`Y`, and require `node-pty` and service authentication.
+
 -   IMPROVEMENT [code, docs]: Option Aliases in the Hint Band and Synopsis Form
     The hint band of a typed skill command additionally shows the option aliases (with their
     expansions) and the option defaults of the skill, taken from the new MCP tool `ase_alias_tuning`,

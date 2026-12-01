@@ -7,10 +7,10 @@
 import fs                                     from "node:fs"
 import os                                     from "node:os"
 import path                                   from "node:path"
+import { StringDecoder }                      from "node:string_decoder"
 
 import React                                  from "react"
-import { execa }                              from "execa"
-import { useApp, measureElement }             from "ink"
+import { useStdin, measureElement }           from "ink"
 import type { DOMElement }                    from "ink"
 
 import type Log                               from "./ase-lib-log.js"
@@ -22,16 +22,12 @@ import { editRefused, editPrompt, requestEdit, requestsOf } from "./ase-task-req
 import type { TaskRequests }                  from "./ase-task-request.js"
 import type { StatsRange }                    from "./ase-task-board-stats.js"
 import type { GraphLayout, Place }            from "./ase-task-board-graph.js"
-import { runChat }                            from "./ase-chat-core.js"
-import { chatButtons }                        from "./ase-task-chat-buttons.js"
-import { ptyInstalled }                       from "./ase-pty-process.js"
-import { PtyClient }                          from "./ase-pty-client.js"
-import { parseTool }                          from "./ase-setup-common.js"
 import { agentLogWidth, agentOpLines, agentOpHeight, AGENT_INFO_H } from "./ase-task-board-tui-view.js"
 import { agentLogLines, agentLogKey, planChanged } from "./ase-task-board-tui-popup.js"
 import type { PlanParts }                     from "./ase-task-board-tui-popup.js"
-import { BUSY_DELAY, mouseReporting }         from "./ase-task-board-tui-model.js"
+import { BUSY_DELAY }                         from "./ase-task-board-tui-model.js"
 import type { Sel, DialogState, PromptState, BusyLabel } from "./ase-task-board-tui-model.js"
+import type { TermPanes, TermSize }           from "./ase-task-board-tui-term.js"
 
 /*  the duration (in ms) the heart of an agent card stays filled after a received heartbeat  */
 const BEAT_SHOWN_MS = 1000
@@ -93,6 +89,76 @@ export const useHitBoxes = () => {
     const agentRef   = (id: string) => register(agentBoxes.current, id)
     const rangeRef   = (range: StatsRange) => register(rangeBoxes.current, range)
     return { cardBoxes, laneBoxes, groupBoxes, headBoxes, agentBoxes, rangeBoxes, graphView, cardRef, laneRef, groupRef, headRef, agentRef, rangeRef }
+}
+
+/*  pass each chunk of the input (decoded as UTF-8), read directly from stdin alongside Ink, as
+    Ink 8 drops mouse reports before "useInput" and parses all other input into keys; the "data"
+    events accompany the reads of Ink, so no input is taken away (and none is read while Ink
+    pauses its input)  */
+export const useStdinData = (onData: (data: string) => void): void => {
+    const { stdin } = useStdin()
+    const handler   = React.useRef(onData)
+    handler.current = onData
+    React.useEffect(() => {
+        const decoder = new StringDecoder("utf8")
+        const onChunk = (chunk: Buffer | string) => {
+            const data = typeof chunk === "string" ? chunk : decoder.write(chunk)
+            if (data !== "")
+                handler.current(data)
+        }
+
+        /*  listen only alongside the "readable" listener of Ink, which Ink detaches
+            while it suspends the terminal, as a sole "data" listener would switch stdin into
+            flowing mode and hence read the input away from Ink; a removed listener is
+            reported after its removal, an added listener before its addition  */
+        let tapped = false
+        let live   = true
+        const sync = () => {
+            const reading = live && stdin.listenerCount("readable") > 0
+            if (reading && !tapped)
+                stdin.on("data", onChunk)
+            else if (!reading && tapped)
+                stdin.off("data", onChunk)
+            tapped = reading
+        }
+        const onAdded = (event: string | symbol) => {
+            if (event === "readable")
+                queueMicrotask(sync)
+        }
+        const onRemoved = (event: string | symbol) => {
+            if (event === "readable")
+                sync()
+        }
+        stdin.on("newListener",    onAdded)
+        stdin.on("removeListener", onRemoved)
+        sync()
+        return () => {
+            stdin.off("newListener",    onAdded)
+            stdin.off("removeListener", onRemoved)
+            if (tapped)
+                stdin.off("data", onChunk)
+            tapped = false
+            live   = false
+        }
+    }, [ stdin ])
+}
+
+/*  pass each pressed SGR mouse report ("ESC[<b;x;y" plus "M"/"m" for press/release, 1-based)
+    with its 0-based column/row, read directly from stdin (see "useStdinData")  */
+export const useMouseReports = (onPress: (button: number, col: number, row: number) => void): void => {
+    const rest = React.useRef("")
+    useStdinData((data) => {
+        const parts = (rest.current + data).split("\x1b")
+        const last  = parts.length - 1
+        rest.current = ""
+        parts.forEach((part, i) => {
+            const report = /^\[<(\d+);(\d+);(\d+)([Mm])/.exec(part)
+            if (report !== null && report[4] === "M")
+                onPress(Number(report[1]), Number(report[2]) - 1, Number(report[3]) - 1)
+            else if (report === null && i === last && i > 0 && /^(\[(<[\d;]*)?)?$/.test(part))
+                rest.current = "\x1b" + part
+        })
+    })
 }
 
 /*  find the registered box under a (0-based) mouse position  */
@@ -452,95 +518,36 @@ export const usePromptActions = (ctx: {
 }
 
 /*  the actions of the $EDITOR of the terminal board: editing an existing task and
-    creating a new one, with the drafts of the failed to be saved texts, per task, and
-    chatting about a task, which all hand the terminal over  */
+    creating a new one, in the editor pane (see "useTermPanes"), with the drafts of the
+    failed to be saved texts, per task  */
 export const useEditorActions = (ctx: {
     log:       Log
     all:       Board
-    mouseOn:   React.RefObject<boolean>
     setSel:    React.Dispatch<React.SetStateAction<Sel>>
     setDialog: React.Dispatch<React.SetStateAction<DialogState | null>>
     setNotice: (notice: string | null) => void
     track:     ReturnType<typeof useBusy>["track"]
-    viewer:    boolean
+    panes:     TermPanes
+    sizeOf:    (kind: "editor" | "window") => TermSize
 }) => {
-    const { log, all, mouseOn, setSel, setDialog, setNotice, track, viewer } = ctx
-    const { suspendTerminal } = useApp()
+    const { log, all, setSel, setDialog, setNotice, track, panes, sizeOf } = ctx
 
     /*  the drafts of the texts which failed to save, per task (under the empty id for a new task)  */
     const drafts = React.useRef(new Map<string, string>())
 
-    /*  run a child process, handing the terminal over to it  */
-    const handOver = async (run: () => Promise<unknown>): Promise<void> => {
-        await suspendTerminal(async () => {
-            mouseReporting(false)
-
-            /*  stop the read of stdin still pending from Ink, which only removes its
-                listener, as it else takes the next input away from the child process and
-                passes it to the board afterwards (a pause in non-flowing mode does
-                not emit the event on which Node stops reading, and the stop is deferred)  */
-            process.stdin.emit("pause")
-            await new Promise((resolve) => { process.nextTick(resolve) })
-            try {
-                await run()
-            }
-            finally {
-                mouseReporting(mouseOn.current)
-            }
-        })
-    }
-
-    /*  run $EDITOR on a text in a temporary file, handing the terminal over
-        to the editor, and return the edited text  */
-    const runEditor = async (name: string, text: string): Promise<string> => {
+    /*  run $EDITOR on a text in a temporary file, in the editor pane of a task (resp. without one,
+        of a new task), and return the edited text  */
+    const runEditor = async (id: string | null, text: string): Promise<string> => {
         const dir  = await fs.promises.mkdtemp(path.join(os.tmpdir(), "ase-task-"))
-        const file = path.join(dir, `${name}.md`)
+        const file = path.join(dir, `${id ?? "new-task"}.md`)
         try {
             await fs.promises.writeFile(file, text, "utf8")
-
-            /*  run $EDITOR through the shell (to support values with arguments or
-                quoting), passing the file via the environment to avoid quoting it  */
-            const editor = (process.env.EDITOR ?? "").trim() || "vi"
-            const ref    = process.platform === "win32" ? "\"%ASE_TASK_FILE%\"" : "\"$ASE_TASK_FILE\""
-            await handOver(() => execa(`${editor} ${ref}`, { shell: true, stdio: "inherit", env: { ASE_TASK_FILE: file } }))
+            await panes.openEditor(id, file, sizeOf(id !== null ? "editor" : "window"))
             return await fs.promises.readFile(file, "utf8")
         }
         finally {
             await fs.promises.rm(dir, { recursive: true, force: true })
         }
-    }
-
-    /*  chat about a task with the agent tool of "$ASE_TOOL" (see "ase task chat"), detachable if
-        possible (with "node-pty" and an authenticating ASE service, then with the button bar of
-        the web board on the top row of the terminal), handing the terminal over, and
-        close the dialog of the task (resp. quit the task viewer) if the chat deleted or renamed it,
-        as the vanish check of the task viewer pauses meanwhile  */
-    const chat = async (id: string): Promise<void> => {
-        const envTool    = process.env.ASE_TOOL ?? ""
-        const tool       = parseTool(envTool !== "" ? envTool : "claude")
-        const detachable = ptyInstalled() && PtyClient.permitted(log)
-        let   code       = null as number | null
-        let   reason     = ""
-
-        /*  tell the reason of a fallback to the foreground at once (as the log is deferred meanwhile)  */
-        const fallback = (msg: string) => {
-            reason = msg
-            process.stderr.write(`${msg} (chat runs in the foreground, not detachable)\n`)
-        }
-        await handOver(async () => {
-            code = await runChat(log,
-                { tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable, fallback, buttons: chatButtons })
-        })
-        if (await track({ text: "loading task", id }, Task.source(log, id)) === null) {
-            if (viewer)
-                log.write("warning", `board: task "${id}" no longer exists`)
-            setDialog((d) => d?.id === id ? null : d)
-            setNotice(`task "${id}" no longer exists`)
-            return
-        }
-        setNotice((code === null ? `chat about task "${id}" suspended (it keeps running)` :
-            code === 0 ? `chat about task "${id}" ended` : `chat about task "${id}" ended with exit code ${code}`) +
-            (reason !== "" ? ` (not detachable: ${reason})` : ""))
     }
 
     /*  edit a task with $EDITOR; a draft which failed to save is kept and
@@ -596,7 +603,7 @@ export const useEditorActions = (ctx: {
         const draft = drafts.current.get("")
         const orig  = draft ?? await track<string>({ text: "preparing new task" },
             Task.lifecycle(log).then((lifecycle) => newTaskText(log, all, lifecycle)))
-        const text  = await runEditor("new-task", orig)
+        const text  = await runEditor(null, orig)
         if ((draft === undefined && text === orig) || text.trim() === "") {
             drafts.current.delete("")
             setNotice(draft !== undefined ? "new task draft discarded" : "new task discarded")
@@ -615,6 +622,6 @@ export const useEditorActions = (ctx: {
             setNotice(`creating task failed: ${msg} (press "N" to re-edit, or empty it to discard)`)
         }
     }
-    return { edit, create, chat }
+    return { edit, create }
 }
 

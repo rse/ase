@@ -133,7 +133,9 @@
         "@octokit/plugin-paginate-rest":    "16.0.0",
         "@gitbeaker/rest":                  "44.1.10",
         "gitea-js":                         "1.23.0",
-        "textframe":                        "1.2.1"
+        "textframe":                        "1.2.1",
+        "@xterm/headless":                  "6.0.0",
+        "@xterm/addon-unicode11":           "0.9.0"
     },
     "optionalDependencies": {
         "node-pty":                         "1.2.0-beta.18"

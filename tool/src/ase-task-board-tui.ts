@@ -4,8 +4,7 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import React                                  from "react"
-import { render, Box, Text, useInput, useStdin } from "ink"
+import { render, Box, Text, useInput, useCursor } from "ink"
 import stringWidth                            from "string-width"
 
 import type Log                               from "./ase-lib-log.js"
@@ -20,19 +19,114 @@ import { handleMouse, handleKey }             from "./ase-task-board-tui-control
 import { h, renderLanes, renderGraph, renderAgents, renderFlow, renderStats } from "./ase-task-board-tui-view.js"
 import { palette, loadPalette, cx }           from "./ase-task-board-tui-style.js"
 import { sanitize, renderDialog, renderConfirm, renderTransfer, renderAssign, renderPrompt, renderBusy } from "./ase-task-board-tui-popup.js"
+import { useMouseReports }                    from "./ase-task-board-tui-hooks.js"
+import {
+    renderTermRows, renderChatPane, renderEditorWindow, renderFrame, paneLines, windowLines, windowLayout
+}                                             from "./ase-task-board-tui-term.js"
+import { ptyTermProbe }                       from "./ase-pty-term.js"
+
+/*  render the header, enclosed on its left and right side by the upward lines of the rule below
+    it, with the view value and the filter field (disabled in the agents view and the agent graph,
+    which are not filtered) in boxes of their own, so that they are measurable for the mouse
+    hit-testing; the parts are centered as a single box, as centering them individually places
+    them on half columns, which rounds the text and box parts apart by one column  */
+const renderHeader = (ctx: BoardCtx, project: string) => {
+    const { board, view, filter, typing, dim, headRef } = ctx
+
+    /*  the counted tasks (without the context tasks of a filtered graph), and
+        the (inversely rendered) filter field of the header: the tail of the
+        filter query (with the cursor while typing), padded to a fixed width,
+        followed by its clear button (shown with a filter query only)  */
+    const tasks = [ ...board.cards.values() ].filter((c) => !board.context.has(c.id))
+    const field = (sanitize(filter) + (typing ? "▏" : "")).slice(-14).padEnd(14)
+
+    /*  the filter field is disabled (and dimmed) in the agents view and the agent graph, which are not filtered  */
+    const off   = view === "agents" || view === "flow"
+
+    /*  the view value, centered within the fixed width of the longest view name  */
+    const viewW = Math.max(...Object.values(viewLabels).map((v) => v.length))
+    const shown = (" ".repeat(Math.floor((viewW - viewLabels[view].length) / 2)) + viewLabels[view]).padEnd(viewW)
+
+    return h(Box, { paddingX: 1 },
+        h(Box, cx("fixed"), h(Text, cx("dim", dim && "dimmed"), "│")),
+        h(Box, cx("grow", "bar"),
+            h(Box, { flexShrink: 1, minWidth: 0 },
+                h(Text, cx("normal", "truncate", dim && "dimmed"),
+                    "⧉ ASE: ",
+                    h(Text, cx("bold"), "Task Board"),
+                    " · project: ",
+                    h(Text, cx("bold"), project),
+                    " · mode: ",
+                    h(Text, cx("bold"), board.mode),
+                    " · tasks: ",
+                    h(Text, cx("bold"), `${tasks.filter((c) => toneOf(board, c) !== "done").length}/${tasks.length}`),
+                    " · view: "),
+                h(Box, { ref: headRef("view"), ...cx("fixed") },
+                    h(Text, cx("dim", "badge", dim && "dimmed"), ` ${shown} `)),
+                h(Text, cx("normal", "truncate", (dim || off) && "dimmed"), " · filter: "),
+                h(Box, { ref: headRef("filter"), ...cx("fixed") },
+                    h(Text, cx(typing ? "signal" : "dim", off ? "inverse" : "badge", dim && "dimmed"), field)),
+                h(Box, { ref: headRef("clear"), ...cx("fixed") },
+                    h(Text, cx(typing ? "signal" : "dim", off ? "inverse" : "badge", dim && "dimmed"),
+                        filter !== "" && !off ? "✕ " : "  ")))),
+        h(Box, cx("fixed"), h(Text, cx("dim", dim && "dimmed"), "│")))
+}
+
+/*  render the status line in the last line of the screen, below the key hints, enclosed
+    on its left and right side by the downward lines of the rule above it,
+    showing the kind and connection state of the task store (a disconnected one in
+    signal color), the number of agents and the connection state of the agent relay (if
+    any), and the ASE version (dimmed) while there is nothing else to report  */
+const renderStatus = (ctx: BoardCtx) => {
+    const { notice, carry, typing, dim, store, agents } = ctx
+    const report = notice !== null ? sanitize(notice) :
+        carry !== null ? `moving task "${carry.id}" from ${carry.from}: select a bold lane, SPACE drops, ESC cancels` :
+            typing ? "filtering tasks by fuzzy matched keywords or effort:<size> (SPACE: and, COMMA: or): ⏎ keeps, ESC clears" : null
+    return h(Box, { key: "status", paddingX: 1 },
+        h(Box, cx("fixed"), h(Text, cx("dim", dim && "dimmed"), "│")),
+        h(Box, cx("grow", "bar"),
+            h(Text, cx("hint", report !== null && "signal", dim && "dimmed"),
+                report ?? [ "⧉ ASE: ", h(Text, { key: "app", ...cx("bold") }, "Task Board"),
+                    ...(store !== null ? [ " · store: ", h(Text, { key: "store", ...cx("bold") }, `${store.kind} `),
+                        h(Text, { key: "state", ...cx(!store.connected && "signal") }, store.connected ? "●" : "○") ] : []),
+                    ...(agents !== null ? [ " · agents: ", h(Text, { key: "agents", ...cx("bold") }, `${agents.agents.length} `),
+                        h(Text, { key: "relay", ...cx(!agents.connected && "signal") }, agents.connected ? "●" : "○") ] : []),
+                    " · version: ", h(Text, { key: "version", ...cx("bold") }, `ASE ${pkg.version}`) ])),
+        h(Box, cx("fixed"), h(Text, cx("dim", dim && "dimmed"), "│")))
+}
 
 /*  render the whole screen  */
 const renderScreen = (ctx: BoardCtx, project: string) => {
     const {
-        columns, rows, all, board, surface, view, filter, typing, dialog, notice, carry, confirm, transfer, assign, prompt,
-        headRef, tabLabels, dialogW, dialogSel, dialogLines, dialogDiff, transferCard, transferList, dim, store, busy, busyTick,
-        agents, watched
+        columns, rows, all, board, surface, view, dialog, notice, confirm, transfer, assign, prompt,
+        tabLabels, dialogW, dialogSel, dialogLines, dialogDiff, transferCard, transferList, dim, busy, busyTick,
+        watched, panes, geo, inDialog
     } = ctx
 
     /*  refuse to draw into a too small window  */
     if (columns < 40 || rows < 16)
         return h(Box, { width: columns, height: rows, justifyContent: "center", alignItems: "center" },
             h(Text, cx("signal"), `window too small (${columns}×${rows}) — needs at least 40×16`))
+
+    /*  the panes of the read dialog: the editor pane replacing its plan, and the chat pane below
+        resp. beside it, with the key hints of the focused pane  */
+    const editor   = panes.editor !== null && inDialog ? renderTermRows(panes.editor, geo.plan.w, geo.plan.h) : null
+    const pane     = panes.chat !== null && geo.chat !== null ? {
+        below: panes.place === "below",
+        size:  panes.place === "below" ? geo.plan.h : geo.plan.w,
+        rows:  renderChatPane(panes.chat, geo.chat.bar.w, geo.chat.bar.h + geo.chat.term.h, panes.place)
+    } : null
+    const scrolls  = "⇧PgUp/⇧PgDn: scroll back"
+    const paneKeys = panes.focus === "chat" ? `⌥Y: switch focus · ⌥X: suspend chat · ${scrolls}` :
+        panes.focus === "editor" ? `${panes.chat !== null ? "⌥Y: switch focus · " : ""}quit the editor to save the task · ${scrolls}` : null
+
+    /*  the frame of the focused pane, over the read dialog resp. the window of a new task  */
+    const frame    = dialog !== null && panes.focus === "chat" && geo.chat !== null ?
+        renderFrame(geo.chat.term, paneLines(columns, rows, geo.width, true, panes.place)) :
+        dialog !== null && panes.focus === "editor" && inDialog ?
+            renderFrame(geo.plan, paneLines(columns, rows, geo.width, panes.chat !== null, panes.place)) :
+            panes.focus === "editor" && panes.editor !== null && !inDialog ?
+                renderFrame(windowLayout(columns, rows).body, windowLines(columns, rows)) : []
 
     /*  the dialog and popups on top of the screen  */
     const overlays = [
@@ -57,8 +151,13 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
             rows,
             notice,
             viewer:  watched !== undefined,
-            diffed:  dialogDiff
+            diffed:  dialogDiff,
+            editor,
+            pane,
+            keys:    paneKeys
         }) : null,
+        panes.editor !== null && !inDialog ? renderEditorWindow(panes.editor, columns, rows) : null,
+        ...frame,
         confirm !== null ? renderConfirm(confirm.id, confirm.yes, columns, rows) : null,
         transfer !== null && transferCard !== undefined ?
             renderTransfer(transfer.id, transferCard.status, transferList, transfer.at, columns, rows) : null,
@@ -71,71 +170,9 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
     if (watched !== undefined)
         return h(Box, { width: columns, height: rows, flexDirection: "column" }, ...overlays)
 
-    /*  the status line in the last line of the screen, below the key hints, enclosed
-        on its left and right side by the downward lines of the rule above it,
-        showing the kind and connection state of the task store (a disconnected one in
-        signal color), the number of agents and the connection state of the agent relay (if
-        any), and the ASE version (dimmed) while there is nothing else to report  */
-    const report = notice !== null ? sanitize(notice) :
-        carry !== null ? `moving task "${carry.id}" from ${carry.from}: select a bold lane, SPACE drops, ESC cancels` :
-            typing ? "filtering tasks by fuzzy matched keywords or effort:<size> (SPACE: and, COMMA: or): ⏎ keeps, ESC clears" : null
-    const status = h(Box, { key: "status", paddingX: 1 },
-        h(Box, cx("fixed"), h(Text, cx("dim", dim && "dimmed"), "│")),
-        h(Box, cx("grow", "bar"),
-            h(Text, cx("hint", report !== null && "signal", dim && "dimmed"),
-                report ?? [ "⧉ ASE: ", h(Text, { key: "app", ...cx("bold") }, "Task Board"),
-                    ...(store !== null ? [ " · store: ", h(Text, { key: "store", ...cx("bold") }, `${store.kind} `),
-                        h(Text, { key: "state", ...cx(!store.connected && "signal") }, store.connected ? "●" : "○") ] : []),
-                    ...(agents !== null ? [ " · agents: ", h(Text, { key: "agents", ...cx("bold") }, `${agents.agents.length} `),
-                        h(Text, { key: "relay", ...cx(!agents.connected && "signal") }, agents.connected ? "●" : "○") ] : []),
-                    " · version: ", h(Text, { key: "version", ...cx("bold") }, `ASE ${pkg.version}`) ])),
-        h(Box, cx("fixed"), h(Text, cx("dim", dim && "dimmed"), "│")))
-
-    /*  the counted tasks (without the context tasks of a filtered graph), and
-        the (inversely rendered) filter field of the header: the tail of the
-        filter query (with the cursor while typing), padded to a fixed width,
-        followed by its clear button (shown with a filter query only)  */
-    const tasks = [ ...board.cards.values() ].filter((c) => !board.context.has(c.id))
-    const field = (sanitize(filter) + (typing ? "▏" : "")).slice(-14).padEnd(14)
-
-    /*  the filter field is disabled (and dimmed) in the agents view and the agent graph, which are not filtered  */
-    const off   = view === "agents" || view === "flow"
-
-    /*  the view value, centered within the fixed width of the longest view name  */
-    const viewW = Math.max(...Object.values(viewLabels).map((v) => v.length))
-    const shown = (" ".repeat(Math.floor((viewW - viewLabels[view].length) / 2)) + viewLabels[view]).padEnd(viewW)
-
     /*  render the screen, with the dialog and popups on top  */
     return h(Box, { width: columns, height: rows, flexDirection: "column" },
-        /*  the header, enclosed on its left and right side by the upward lines of
-            the rule below it, with the view value and the filter field (disabled in the
-            agents view and the agent graph, which are not filtered) in boxes of their own, so that they
-            are measurable for the mouse hit-testing; the parts
-            are centered as a single box, as centering them individually places them on
-            half columns, which rounds the text and box parts apart by one column  */
-        h(Box, { paddingX: 1 },
-            h(Box, cx("fixed"), h(Text, cx("dim", dim && "dimmed"), "│")),
-            h(Box, cx("grow", "bar"),
-                h(Box, { flexShrink: 1, minWidth: 0 },
-                    h(Text, cx("normal", "truncate", dim && "dimmed"),
-                        "⧉ ASE: ",
-                        h(Text, cx("bold"), "Task Board"),
-                        " · project: ",
-                        h(Text, cx("bold"), project),
-                        " · mode: ",
-                        h(Text, cx("bold"), board.mode),
-                        " · tasks: ",
-                        h(Text, cx("bold"), `${tasks.filter((c) => toneOf(board, c) !== "done").length}/${tasks.length}`),
-                        " · view: "),
-                    h(Box, { ref: headRef("view"), ...cx("fixed") },
-                        h(Text, cx("dim", "badge", dim && "dimmed"), ` ${shown} `)),
-                    h(Text, cx("normal", "truncate", (dim || off) && "dimmed"), " · filter: "),
-                    h(Box, { ref: headRef("filter"), ...cx("fixed") },
-                        h(Text, cx(typing ? "signal" : "dim", off ? "inverse" : "badge", dim && "dimmed"), field)),
-                    h(Box, { ref: headRef("clear"), ...cx("fixed") },
-                        h(Text, cx(typing ? "signal" : "dim", off ? "inverse" : "badge", dim && "dimmed"),
-                            filter !== "" && !off ? "✕ " : "  ")))),
-            h(Box, cx("fixed"), h(Text, cx("dim", dim && "dimmed"), "│"))),
+        renderHeader(ctx, project),
 
         /*  the horizontal rule below the header, turning upward with rounded corners at both ends  */
         h(Text, cx("dim", dim && "dimmed"), " ╰" + "─".repeat(Math.max(0, columns - 4)) + "╯ "),
@@ -148,71 +185,17 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
 
         /*  the horizontal rule between the key hints and the status line, turning downward with rounded corners at both ends  */
         h(Text, cx("dim", dim && "dimmed"), " ╭" + "─".repeat(Math.max(0, columns - 4)) + "╮ "),
-        status,
+        renderStatus(ctx),
         ...overlays)
-}
-
-/*  pass each pressed SGR mouse report ("ESC[<b;x;y" plus "M"/"m" for press/release, 1-based)
-    with its 0-based column/row, read directly from stdin, as Ink 8 drops them before
-    "useInput"; the "data" events accompany the reads of Ink, so no input is taken away
-    (and none is read while Ink pauses its input)  */
-export const useMouseReports = (onPress: (button: number, col: number, row: number) => void): void => {
-    const { stdin } = useStdin()
-    const handler   = React.useRef(onPress)
-    handler.current = onPress
-    React.useEffect(() => {
-        let rest = ""
-        const onData = (chunk: Buffer | string) => {
-            const parts = (rest + String(chunk)).split("\x1b")
-            const last  = parts.length - 1
-            rest = ""
-            parts.forEach((part, i) => {
-                const report = /^\[<(\d+);(\d+);(\d+)([Mm])/.exec(part)
-                if (report !== null && report[4] === "M")
-                    handler.current(Number(report[1]), Number(report[2]) - 1, Number(report[3]) - 1)
-                else if (report === null && i === last && i > 0 && /^(\[(<[\d;]*)?)?$/.test(part))
-                    rest = "\x1b" + part
-            })
-        }
-
-        /*  listen only alongside the "readable" listener of Ink, which Ink detaches
-            while "suspendTerminal" hands the terminal to a child process (like the
-            $EDITOR), as a sole "data" listener would switch stdin into flowing mode
-            and hence read the input of the child process away; a removed listener is
-            reported after its removal, an added listener before its addition  */
-        let tapped = false
-        const sync = () => {
-            const reading = stdin.listenerCount("readable") > 0
-            if (reading && !tapped)
-                stdin.on("data", onData)
-            else if (!reading && tapped)
-                stdin.off("data", onData)
-            tapped = reading
-        }
-        const onAdded = (event: string | symbol) => {
-            if (event === "readable")
-                queueMicrotask(sync)
-        }
-        const onRemoved = (event: string | symbol) => {
-            if (event === "readable")
-                sync()
-        }
-        stdin.on("newListener",    onAdded)
-        stdin.on("removeListener", onRemoved)
-        sync()
-        return () => {
-            stdin.off("newListener",    onAdded)
-            stdin.off("removeListener", onRemoved)
-            if (tapped)
-                stdin.off("data", onData)
-            tapped = false
-        }
-    }, [ stdin ])
 }
 
 /*  the root component of the terminal board  */
 const App = ({ log, initial, project, relay, watched }: { log: Log, initial: Board, project: string, relay?: string, watched?: string }) => {
     const ctx = useBoardState(log, initial, relay, watched)
+
+    /*  show the cursor of the program of the focused pane (and else none)  */
+    const { setCursorPosition } = useCursor()
+    setCursorPosition(ctx.cursor)
 
     /*  handle the mouse, but ignore it while the modal busy popup is shown  */
     useMouseReports((button, col, row) => {
@@ -226,6 +209,20 @@ const App = ({ log, initial, project, relay, watched }: { log: Log, initial: Boa
             as otherwise every toggling key would toggle twice  */
         if (key.eventType === "release")
             return
+
+        /*  leave all input to a focused pane (see "useTermPanes")  */
+        if (ctx.panes.focus !== "dialog")
+            return
+
+        /*  never take the focus switching key (Alt+Y resp. "¥", handled by "useTermPanes") for a key  */
+        if ((key.meta && input === "y") || input === "¥")
+            return
+
+        /*  quit on Ctrl+C (only here, as it belongs to the program of a focused pane otherwise)  */
+        if (key.ctrl && input === "c") {
+            ctx.exit()
+            return
+        }
 
         /*  ignore all input while the modal busy popup is shown  */
         if (ctx.busy !== null)
@@ -275,6 +272,10 @@ export const runTUI = async (log: Log, relay?: string, watched?: string): Promis
     const tty = process.stdin.isTTY ? process.stdin : null
     tty?.setRawMode(true)
 
+    /*  probe the colors and the keyboard protocol of the terminal for the programs of the
+        panes, before Ink reads the input  */
+    await ptyTermProbe()
+
     /*  ensure the terminal never stays in mouse reporting mode,
         even on a premature process exit (e.g. an uncaught exception)  */
     const reset = () => {
@@ -283,12 +284,13 @@ export const runTUI = async (log: Log, relay?: string, watched?: string): Promis
     process.once("exit", reset)
     try {
         /*  enable the kitty keyboard protocol (if the terminal supports it),
-            as only under it the Shift modifier of RETURN is reported, and
+            as only under it the Shift modifier of RETURN is reported,
             rewrite only the changed lines of a frame, as otherwise every frame
             is erased and redrawn entirely, which flickers in terminals not
-            honoring synchronized output (DEC mode 2026), like tmux popups  */
+            honoring synchronized output (DEC mode 2026), like tmux popups, and
+            quit on Ctrl+C by the board itself (see "App")  */
         const app = render(h(App, { log, initial, project, relay, watched }), {
-            alternateScreen: true, exitOnCtrlC: true, patchConsole: true, kittyKeyboard: { mode: "auto" },
+            alternateScreen: true, exitOnCtrlC: false, patchConsole: true, kittyKeyboard: { mode: "auto" },
             incrementalRendering: true, stdout: lateErasing(process.stdout)
         })
         await app.waitUntilExit()

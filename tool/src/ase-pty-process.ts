@@ -69,6 +69,19 @@ export const ptyInstalled = (): boolean => {
     }
 }
 
+/*  the environment of a program in a terminal emulator of ASE (the task chat of the web board and
+    the panes of the terminal board): without the identity of the terminal which launched ASE,
+    and with all colors (as all these emulators are emulating xterm)  */
+export const ptyTermEnv = (env: Record<string, string | undefined>): Record<string, string> => {
+    const foreign = [ "TMUX", "TMUX_PANE", "STY", "KITTY_WINDOW_ID", "GHOSTTY_RESOURCES_DIR",
+        "TERM_PROGRAM", "TERM_PROGRAM_VERSION" ]
+    const out: Record<string, string> = {}
+    for (const [ name, value ] of Object.entries(env))
+        if (value !== undefined && !foreign.includes(name))
+            out[name] = value
+    return { ...out, TERM: "xterm-256color", COLORTERM: "truecolor" }
+}
+
 /*  load the optional dependency "node-pty" (once), after ensuring that it is installed, that its
     prebuilt binaries match the C library under Linux (as the ones of the GNU C library crash the
     process under the musl C library), and that its "spawn-helper" under macOS is executable

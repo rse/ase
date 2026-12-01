@@ -167,9 +167,11 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         of the service: `pty-process` for the sessions of arbitrary programs
         with arbitrary environments (on the optional dependency
         `node-pty`), `pty-server` for their HTTP and WebSocket binding
-        in the service, and `pty-client` for the client of the service,
+        in the service, `pty-client` for the client of the service,
         attaching the terminal to a session, optionally with a button bar
-        on its top row (the program getting one row less)
+        on its top row (the program getting one row less), resp. a stream
+        to a session for an own terminal emulator, and `pty-term` for the
+        terminal emulated for such a stream (on `@xterm/headless`)
 
     -   `tool/src/ase-alias-core.ts`: the skill command aliases of
         `ase alias` (loading, merging, and modifying the alias files of
@@ -252,9 +254,11 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
             model (where `flow` is the agent graph along the lifecycle model,
             and `diff` the diff of the last change of a task plan),
             `task-board-tui` (split into
-            `task-board-tui-{model,hooks,state,control,view,popup,style}`, where
-            `model` holds the pure types and helpers, `hooks` the sub-hooks, and
-            `state` the central state hook) for the terminal UI, and
+            `task-board-tui-{model,hooks,state,control,view,popup,style,term}`, where
+            `model` holds the pure types and helpers, `hooks` the sub-hooks,
+            `state` the central state hook, and `term` the chat pane and the
+            editor pane, emulated terminals of programs in pseudo-terminal
+            sessions of the service) for the terminal UI, and
             `task-board-web-server` for the browser UI, served by the
             service, with its client in
             `ase-task-board-web-client.{html,ts,vue,styl}`, a Vue

@@ -27,7 +27,7 @@ const ROWS_INIT  = 24
     of "x" with Alt (also with Caps Lock or Num Lock), and the "≈" which Option+X types on macOS
     in most Latin layouts  */
 /*  eslint-disable-next-line no-control-regex  */
-const DETACH = /^(?:\x1bx|\x1b\[120(?::\d*)*;(?:3|67|131|195)(?::1)?(?:;[\d:]*)?u|≈)$/
+export const DETACH = /^(?:\x1bx|\x1b\[120(?::\d*)*;(?:3|67|131|195)(?::1)?(?:;[\d:]*)?u|≈)$/
 
 /*  the terminal modes a program may have set (mouse reporting, bracketed paste, focus events,
     kitty keyboard protocol, colors, hidden cursor, and the alternate screen), reset on leaving  */
@@ -216,6 +216,23 @@ class PtyBar {
 /*  the response of the service: its HTTP status and JSON body  */
 type PtyResponse = { status: number, data: { error?: string, running?: boolean, attached?: boolean } }
 
+/*  the stream of a client to a session (see "PtyClient.stream"): its input, its terminal size,
+    and its closing  */
+export type PtyStream = {
+    input:  (data: string) => void
+    resize: (cols: number, rows: number) => void
+    close:  () => void
+}
+
+/*  the handlers of a stream: its connection, its output (the retained part replayed first), the
+    end of its program (with the exit code), and its refusal, failure, or lost connection  */
+export type PtyStreamHandlers = {
+    open?:  () => void
+    output: (data: Buffer) => void
+    exit:   (code: number) => void
+    error:  (err: Error) => void
+}
+
 /*  the client of the pseudo-terminal sessions of the ASE service of the project (see
     "ase-pty-server"), with the area <label> prefixing its errors  */
 export class PtyClient {
@@ -307,28 +324,23 @@ export class PtyClient {
         of the terminal (if any, see "PtyBar")  */
     attach (key: string, buttons: ChatButton[] = []): Promise<number | null> {
         return new Promise((resolve, reject) => {
-            const ws      = new WebSocket(`ws://${this.path(key)}/attach`, { headers: this.headers, handshakeTimeout: REQUEST_MS })
             const decoder = new StringDecoder("utf8")
             let   settled = false
-            const send = (msg: object) => {
-                if (ws.readyState === WebSocket.OPEN)
-                    ws.send(JSON.stringify(msg))
-            }
             const bar = buttons.length > 0 ? new PtyBar(buttons, (button) => {
                 if (button.keys === null)
                     finish(null)
                 else
-                    chatButtonSend(button, (data) => { send({ type: "input", data }) }).catch(() => {})
+                    chatButtonSend(button, (data) => { stream.input(data) }).catch(() => {})
             }) : null
             const resize = () => {
                 const size = PtyClient.size()
                 if (bar === null) {
-                    send({ type: "resize", ...size })
+                    stream.resize(size.cols, size.rows)
                     return
                 }
                 const { output, ...shrunk } = bar.resize(size.cols, size.rows)
                 process.stdout.write(output)
-                send({ type: "resize", ...shrunk })
+                stream.resize(shrunk.cols, shrunk.rows)
             }
 
             /*  restore the terminal and settle  */
@@ -342,7 +354,7 @@ export class PtyClient {
                     process.stdin.setRawMode(false)
                 process.stdin.pause()
                 process.stdout.write((bar?.leave() ?? "") + RESET + "\r\n")
-                ws.close()
+                stream.close()
                 if (result instanceof Error)
                     reject(result)
                 else
@@ -357,64 +369,111 @@ export class PtyClient {
                 else {
                     const passed = bar !== null ? bar.input(data) : data
                     if (passed !== "")
-                        send({ type: "input", data: passed })
+                        stream.input(passed)
                 }
             }
 
             /*  pass the bytes through, and settle on the end, a refusal, or a failure  */
-            ws.on("open", () => {
-                process.stdout.write("\x1b[2J\x1b[H")
-                if (process.stdin.isTTY)
-                    process.stdin.setRawMode(true)
-                process.stdin.resume()
-                process.stdin.on("data", input)
-                process.stdout.on("resize", resize)
-                resize()
-            })
-            ws.on("message", (raw: Buffer, binary: boolean) => {
-                /*  ignore the output still arriving after detaching (as the terminal is restored)  */
-                if (settled)
-                    return
-                if (binary) {
+            const stream = this.stream(key, {
+                open: () => {
+                    process.stdout.write("\x1b[2J\x1b[H")
+                    if (process.stdin.isTTY)
+                        process.stdin.setRawMode(true)
+                    process.stdin.resume()
+                    process.stdin.on("data", input)
+                    process.stdout.on("resize", resize)
+                    resize()
+                },
+                output: (raw) => {
                     process.stdout.write(bar === null ? raw : Buffer.from(bar.output(raw.toString("latin1")), "latin1"))
-                    return
-                }
-                let msg = null as { type?: unknown, code?: unknown, message?: unknown } | null
-                try {
-                    msg = JSON.parse(raw.toString("utf8"))
-                }
-                catch {
-                    /*  ignore a malformed message  */
-                }
-                if (msg?.type === "error")
-                    finish(new Error(`${this.label}: ${String(msg.message)}`))
-                else if (msg?.type === "exit")
-                    finish(typeof msg.code === "number" ? msg.code : 1)
-            })
-            ws.on("unexpected-response", (_req, res) => {
-                /*  report the error text of the refusal (without the repeated area), else its status  */
-                let body = ""
-                res.on("data", (chunk: Buffer) => { body += chunk.toString("utf8") })
-                res.on("end", () => {
-                    let error = `HTTP status ${res.statusCode}`
-                    try {
-                        const parsed = JSON.parse(body) as { error?: unknown }
-                        if (typeof parsed.error === "string")
-                            error = parsed.error.replace(/^\w+: /, "")
-                    }
-                    catch {
-                        /*  no error text, keeping the status  */
-                    }
-                    finish(new Error(`${this.label}: attaching refused: ${error}`))
-                })
-            })
-            ws.on("close", () => {
-                finish(new Error(`${this.label}: connection lost`))
-            })
-            ws.on("error", (err) => {
-                finish(new Error(`${this.label}: connection failed: ${err.message}`))
+                },
+                exit:  (code) => { finish(code) },
+                error: (err)  => { finish(err) }
             })
         })
+    }
+
+    /*  attach a stream to a session (for a terminal emulator of ASE, like the panes of the terminal
+        board), passing its output, and its end, refusal, failure, or lost connection (each passed at
+        most once, while closing the stream passes nothing anymore), where the terminal size is
+        passed on once connected  */
+    stream (key: string, on: PtyStreamHandlers): PtyStream {
+        const ws    = new WebSocket(`ws://${this.path(key)}/attach`, { headers: this.headers, handshakeTimeout: REQUEST_MS })
+        let   done  = false
+        let   size  = null as { cols: number, rows: number } | null
+        const send  = (msg: object) => {
+            if (ws.readyState === WebSocket.OPEN)
+                ws.send(JSON.stringify(msg))
+        }
+        const close = () => {
+            done = true
+            ws.close()
+        }
+        const finish = (result: number | Error) => {
+            if (done)
+                return
+            close()
+            if (result instanceof Error)
+                on.error(result)
+            else
+                on.exit(result)
+        }
+        ws.on("open", () => {
+            if (size !== null)
+                send({ type: "resize", ...size })
+            on.open?.()
+        })
+        ws.on("message", (raw: Buffer, binary: boolean) => {
+            /*  ignore the output still arriving after closing  */
+            if (done)
+                return
+            if (binary) {
+                on.output(raw)
+                return
+            }
+            let msg: { type?: unknown, code?: unknown, message?: unknown } | null = null
+            try {
+                msg = JSON.parse(raw.toString("utf8"))
+            }
+            catch {
+                /*  ignore a malformed message  */
+            }
+            if (msg?.type === "error")
+                finish(new Error(`${this.label}: ${String(msg.message)}`))
+            else if (msg?.type === "exit")
+                finish(typeof msg.code === "number" ? msg.code : 1)
+        })
+        ws.on("unexpected-response", (_req, res) => {
+            /*  report the error text of the refusal (without the repeated area), else its status  */
+            let body = ""
+            res.on("data", (chunk: Buffer) => { body += chunk.toString("utf8") })
+            res.on("end", () => {
+                let error = `HTTP status ${res.statusCode}`
+                try {
+                    const parsed = JSON.parse(body) as { error?: unknown }
+                    if (typeof parsed.error === "string")
+                        error = parsed.error.replace(/^\w+: /, "")
+                }
+                catch {
+                    /*  no error text, keeping the status  */
+                }
+                finish(new Error(`${this.label}: attaching refused: ${error}`))
+            })
+        })
+        ws.on("close", () => {
+            finish(new Error(`${this.label}: connection lost`))
+        })
+        ws.on("error", (err) => {
+            finish(new Error(`${this.label}: connection failed: ${err.message}`))
+        })
+        return {
+            input:  (data) => { send({ type: "input", data }) },
+            resize: (cols, rows) => {
+                size = { cols, rows }
+                send({ type: "resize", cols, rows })
+            },
+            close
+        }
     }
 }
 

@@ -24,7 +24,7 @@ import type { GraphLayout }                   from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, flowState }      from "./ase-task-board-flow.js"
 import type { Flow }                          from "./ase-task-board-flow.js"
 import { fitGroups }                          from "./ase-task-board-tui-view.js"
-import { dialogTabs, planLines, planDiffLines, attachmentLines, DIALOG_CHROME, DIALOG_WIDTH } from "./ase-task-board-tui-popup.js"
+import { dialogTabs, planLines, planDiffLines, attachmentLines } from "./ase-task-board-tui-popup.js"
 import { pulseFrames }                        from "./ase-task-board-tui-style.js"
 import { assignOptions, relocate, transferEntries, mouseReporting } from "./ase-task-board-tui-model.js"
 import type { Sel, Carry, DialogState, PromptState, AssignState } from "./ase-task-board-tui-model.js"
@@ -32,6 +32,8 @@ import {
     useBusy, useHitBoxes, boxAt, placesOf, useAgentsView, useBeats, usePromptActions, useEditorActions,
     useDialogContent
 }                                             from "./ase-task-board-tui-hooks.js"
+import { useTermPanes, paneLayout, windowLayout, dialogWidth, paneRefusal } from "./ase-task-board-tui-term.js"
+import type { TermArea, TermSize }            from "./ase-task-board-tui-term.js"
 
 /*  the surface state of the terminal boards (shared with the other terminal boards
     of the project, except the view) and its persisting actions  */
@@ -124,9 +126,7 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
     /*  report mouse clicks while the board runs and mouse support is enabled
         (disabling it gives the regular text selection of the terminal back)  */
     const [ mouse, setMouse ] = React.useState(true)
-    const mouseOn = React.useRef(true)
     React.useEffect(() => {
-        mouseOn.current = mouse
         mouseReporting(mouse)
         return () => {
             mouseReporting(false)
@@ -355,9 +355,50 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         }
     }, [ log, board, view, graphTitles, graphNodeW ])
 
-    /*  the actions of the $EDITOR (with the drafts of the failed to be saved texts, per task)
-        and of the task chat  */
-    const { edit, create, chat } = useEditorActions({ log, all, mouseOn, setSel, setDialog, setNotice, track, viewer: watched !== undefined })
+    /*  the chat pane and the editor pane, the width of the read dialog (widened by a chat pane
+        beside the plan), and the areas of its body, of its panes, and of the window of the editor
+        pane of a new task, where an editor pane runs in the read dialog of its task, else in
+        its own window  */
+    const panes    = useTermPanes(log, setNotice)
+    const dialogAt = (chat: boolean) => {
+        const width = dialogWidth(columns, watched !== undefined, chat && panes.place === "beside")
+        return { width, ...paneLayout(columns, rows, width, chat, panes.place) }
+    }
+    const geo      = dialogAt(panes.chat !== null)
+    const winArea  = windowLayout(columns, rows).body
+    const inDialog = panes.editor !== null && panes.editor.id !== null && dialog?.id === panes.editor.id
+    const areas    = {
+        chat:   geo.chat?.term ?? null,
+        bar:    geo.chat?.bar  ?? null,
+        editor: panes.editor === null ? null : inDialog ? geo.plan : winArea
+    }
+    panes.areas.current = { chat: areas.chat, editor: areas.editor }
+
+    /*  the terminal size of an area, and the size of a pane to be opened  */
+    const sizeOfArea = (area: TermArea): TermSize => ({ cols: area.w, rows: area.h })
+    const sizeOf = (kind: "chat" | "editor" | "window"): TermSize =>
+        sizeOfArea(kind === "chat" ? dialogAt(true).chat!.term : kind === "editor" ? geo.plan : winArea)
+
+    /*  resize the panes to their areas, and suspend the chat once the read dialog of its task is
+        closed (resp. shows another task)  */
+    React.useEffect(() => {
+        panes.resize("chat",   areas.chat   !== null ? sizeOfArea(areas.chat)   : null)
+        panes.resize("editor", areas.editor !== null ? sizeOfArea(areas.editor) : null)
+    })
+    React.useEffect(() => {
+        if (panes.chat !== null && dialog?.id !== panes.chat.id)
+            panes.closeChat()
+    }, [ dialog?.id, panes.chat ])
+
+    /*  the cursor of the program of the focused pane, placed on the screen  */
+    const focusArea = panes.focused !== null ? areas[panes.focused.kind] : null
+    const focusCur  = panes.focused?.term.cursor()
+    const cursor    = focusArea !== null && focusCur !== undefined && focusCur.visible
+        && focusCur.col < focusArea.w && focusCur.row < focusArea.h ?
+        { x: focusArea.x + focusCur.col, y: focusArea.y + focusCur.row } : undefined
+
+    /*  the actions of the $EDITOR (with the drafts of the texts which failed to be saved, per task)  */
+    const { edit, create } = useEditorActions({ log, all, setSel, setDialog, setNotice, track, panes, sizeOf })
 
     /*  delete a task (after its confirmation), closing its read dialog
         (in the task viewer only once it vanished, as closing it quits the process)  */
@@ -431,30 +472,50 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         })
     }
 
-    /*  edit an existing task, or create a new one (without id)  */
+    /*  edit an existing task in its read dialog (opened on its plan tab, and closed again
+        after the edit, unless it was already open), or create a new one (without id),
+        refused without the panes  */
     const startEdit = (id: string | null) => {
         if (editing.current)
             return
+        const action  = id !== null ? `editing task "${id}"` : "creating task"
+        const refusal = paneRefusal(log)
+        if (refusal !== null) {
+            setNotice(`${action} refused: ${refusal}`)
+            return
+        }
+        const opened = id !== null && dialog?.id !== id
+        if (id !== null)
+            setDialog((d) => d?.id === id ? { ...d, tab: 0 } : { id, tab: 0, first: 0, scrolls: {} })
         editing.current = true
         setNotice(null)
         const run = id !== null ? edit(id) : create()
         run.catch((err: unknown) => {
-            setNotice(`${id !== null ? `editing task "${id}"` : "creating task"} failed: ${err instanceof Error ? err.message : String(err)}`)
+            setNotice(`${action} failed: ${err instanceof Error ? err.message : String(err)}`)
         }).finally(() => {
             editing.current = false
+            if (opened)
+                setDialog(null)
         })
     }
 
-    /*  chat about a task with the agent tool, guarded like an edit, as both hand the terminal over  */
+    /*  open the chat pane of a task in its read dialog (resp. suspend the chat of an open one),
+        refused without the panes  */
     const startChat = (id: string) => {
-        if (editing.current)
+        if (panes.chat?.id === id) {
+            panes.closeChat()
             return
-        editing.current = true
+        }
+        const refusal = paneRefusal(log)
+        if (refusal !== null) {
+            setNotice(`chatting about task "${id}" refused: ${refusal}`)
+            return
+        }
+        if (dialog?.id !== id)
+            setDialog({ id, tab: 0, first: 0, scrolls: {} })
         setNotice(null)
-        chat(id).catch((err: unknown) => {
+        panes.openChat(id, sizeOf("chat")).catch((err: unknown) => {
             setNotice(`chatting about task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
-        }).finally(() => {
-            editing.current = false
         })
     }
 
@@ -498,20 +559,23 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         useAgentsView(agents, columns, boardH)
 
     /*  the tabs of the read dialog, the lines of its selected tab (clamped to
-        the existing tabs), and the maximum scroll offset of these lines  */
-    const dialogW     = watched !== undefined ? columns : Math.min(columns - 2, DIALOG_WIDTH)
+        the existing tabs, and wrapped to the text width of its plan), and the maximum
+        scroll offset of these lines  */
+    const dialogW     = geo.width
+    const dialogTxtW  = Math.max(1, geo.plan.w - 3)
+    const dialogBodyH = geo.plan.h
     const dialogParts = dialog !== null && plan?.id === dialog.id ? plan.parts : undefined
     const tabLabels   = dialogTabs(dialogParts)
     const dialogSel   = Math.min(dialogTab, tabLabels.length - 1)
     const dialogAtt   = dialogSel > 0 && dialogParts !== undefined && dialogParts !== null && !(dialogParts instanceof Error) ?
         dialogParts.atts[dialogSel - 1] : undefined
     const planDiff    = React.useMemo(() => plan?.before !== undefined ?
-        planDiffLines(plan.before, plan.parts, plan.id, Math.max(1, dialogW - 5)) : null, [ plan, dialogW ])
+        planDiffLines(plan.before, plan.parts, plan.id, dialogTxtW) : null, [ plan, dialogTxtW ])
     const dialogDiff  = planDiff !== null && dialogSel === 0 && plan?.id === dialog?.id
     const dialogLines = dialog === null ? [] : dialogAtt !== undefined ?
-        attachmentLines(dialogAtt, files.get(`${dialog.id}:${dialogSel}`), Math.max(1, dialogW - 5)) :
-        dialogDiff ? planDiff : planLines(dialogParts, dialog.id, Math.max(1, dialogW - 5))
-    const dialogMax   = Math.max(0, dialogLines.length - (rows - DIALOG_CHROME))
+        attachmentLines(dialogAtt, files.get(`${dialog.id}:${dialogSel}`), dialogTxtW) :
+        dialogDiff ? planDiff : planLines(dialogParts, dialog.id, dialogTxtW)
+    const dialogMax   = Math.max(0, dialogLines.length - dialogBodyH)
 
     /*  drop the diff of the last change from the read dialog, so just the latest state remains  */
     const clearDiff = () => {
@@ -590,6 +654,7 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
 
     /*  the board is dimmed while a dialog or popup is shown (incl. the busy popup)  */
     const dim = dialog !== null || confirm !== null || transfer !== null || assign !== null || prompt !== null || busy !== null
+        || panes.editor !== null
 
     /*  pulse the tasks of active lanes (or the active nodes of the graph, or the busy agents), but only while
         any of them (or its pulse) is actually visible, in order to not needlessly re-render the board  */
@@ -624,7 +689,8 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         sel, setSel, dialog, setDialog, scroll, layout, notice, setNotice, carry, setCarry, cycle,
         confirm, setConfirm, transfer, setTransfer, assign, setAssign, prompt, setPrompt, mouse, setMouse, lastClick, grown, setGrow,
         cardBoxes, laneBoxes, groupBoxes, headBoxes, agentBoxes, rangeBoxes, cardRef, laneRef, groupRef, headRef, agentRef, rangeRef, boxAt, graphView,
-        places, graphTitles, boardH, dialogW, tabLabels, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
+        places, graphTitles, boardH, dialogW, dialogBodyH, tabLabels, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
+        panes, geo, areas, inDialog, cursor,
         transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, store, busy, busyTick,
         agents, working, cycleView, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, usage, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,

@@ -125,11 +125,15 @@ user is marked `unknown`, and its assignment is warned about (see
 `ase-task-assign`(1)).
 
 `e` edits the selected task plan with `$EDITOR` (default: `vi`, run
-through the shell, with the file passed as `$ASE_TASK_FILE`), where a
-draft which failed to save is offered again on the next `e`. `N`
+through the shell, with the file passed as `$ASE_TASK_FILE`) in the
+*editor pane* (see **Task Chat**), which replaces the plan in the task
+dialog of the task (opened on its plan tab) until the editor ends, where
+a task dialog opened just for editing is closed again afterwards, and
+a draft which failed to save is offered again on the next `e`. `N`
 creates a new task by editing a pre-filled task plan (all frontmatter
 keys, a free placeholder id, the initial state, and the section
-template of the task format), which is stored under the id of its `Id:`
+template of the task format) in an editor pane in a window of its own,
+which is stored under the id of its `Id:`
 line (refused for an existing id, while an unchanged text creates no
 task at all), where a text which failed to save is offered again on the
 next `N` (created again even if unchanged) until it is emptied, which
@@ -154,14 +158,9 @@ them ignore the prompts (e.g., the `estimate` requests of `ase agent
 estimator --mode request`, see `ase-agent-estimator`(1)), the prompt
 field is disabled, skipped by `TAB`, and no prompt is sent.
 
-`x` chats about the selected task with the agent tool, continuing the
-earlier chat about the task, which takes over the terminal until it
-ends, resp. until it is suspended with `Alt`+`X` (only if the optional
-dependency `node-pty` is installed and `project.service.auth` is not
-`none`, see `ase-task-chat`(1)). Then the top row of the terminal shows
-the button bar of the chat (see **Task Chat**), whose buttons are pressed
-by a click while the agent tool reports the mouse (`SUSPEND` also with
-`Alt`+`X`).
+`x` chats about the selected task with the agent tool in the *chat
+pane* of its task dialog (see **Task Chat**), continuing the earlier
+chat about the task.
 
 `/` focuses the `filter:` field of the header: its keywords are
 matched case-insensitively against the task id and title, AND-combined
@@ -276,11 +275,12 @@ task is printed as plain text and the command exits.
 
 ### Task Chat
 
-In the web board, `x` (or the button `❯` in the header of the task
+`x` (or, in the web board, the button `❯` in the header of the task
 dialog) shows the *task chat* of a task below its plan in its task
-dialog, resp. hides it again (as does the button `✕` in the button bar
-of the chat): the chat with the agent tool (of
-`$ASE_TOOL` of the *ASE* service, else `claude`) about the task,
+dialog (opening the task dialog first), resp. hides it again (as does
+the button `✕` in the button bar of the chat): the chat with the agent
+tool (of `$ASE_TOOL` of the *ASE* service, resp. of the terminal board,
+else `claude`) about the task,
 shared with `ase task chat --detachable` and with every other browser
 showing it (see `ase-task-chat`(1)), and hence available under the same
 conditions as a detachable chat (see `ase-chat`(1)). Showing the chat
@@ -307,6 +307,23 @@ in the browser, as does `X` while the task dialog has the keys, unless
 the window is too narrow.
 Dragging the bar between the task plan and the chat resizes both,
 remembered in the browser, too.
+
+In the terminal board, the chat runs in the *chat pane*, and the
+`$EDITOR` of `e` and `N` in the *editor pane*: a terminal emulated
+within the task dialog (resp. the window of a new task), for a program
+in a pseudo-terminal session of the *ASE* service, which hence requires
+the same as a detachable chat (the optional dependency `node-pty` and a
+`project.service.auth` other than `none`), else `x`, `e`, and `N` are
+refused with a notice naming the reason. Closing the task dialog
+suspends the chat, while a running editor keeps it open until it ends.
+
+A pane takes all keys while it has the focus (its terminal then framed
+by thick lines in the signal color), except `Alt`+`Y` (resp.
+`Option`+`Y`), which moves the focus between the task dialog (resp. the
+editor pane replacing its plan) and the chat pane, as does a click,
+`Alt`+`X` in the chat pane, and `Shift`+`PgUp`/`PgDn` (resp. the mouse
+wheel, unless the program reports the mouse), which scrolls its
+scrollback. The panes show no inline images.
 
 ### Task Stats View
 
@@ -638,10 +655,13 @@ lower-case letter under the kitty keyboard protocol.
 - `PgUp`/`PgDn`: Scroll the content by one page.
 - `e`: Edit the task plan.
 - `#`: Clear the diff of the last change of the task plan.
-- `Alt`+`X`: Show or suspend the chat, also while it has the keys (web
-  board only). See **Task Chat**.
-- `X`: Place the chat beside resp. below the task plan (web board
-  only). See **Task Chat**.
+- `Alt`+`X`: Show or suspend the chat, also while it has the keys.
+  See **Task Chat**.
+- `X`: Place the chat beside resp. below the task plan. See **Task Chat**.
+- `Alt`+`Y`: Move the focus between the task dialog (resp. the editor
+  pane) and the chat pane (terminal board only). See **Task Chat**.
+- `Shift`+`PgUp`/`PgDn`: Scroll the scrollback of the focused pane
+  (terminal board only). See **Task Chat**.
 - `D`, `T`, `A`, `E`, `R`, `x`, `M`, `L`: As in every view.
 - `⏎`, `ESC`: Close the task dialog.
 
@@ -739,7 +759,8 @@ The following configuration keys (on scope `user` or `project`, see
 
 - `EDITOR`:
   The text editor of the terminal board for `e` and `N` (default:
-  `vi`), run through the shell, so a value with arguments is supported.
+  `vi`), run through the shell in the editor pane, so a value with
+  arguments is supported.
 
 - `ASE_AGENT_RELAY_TOKEN`:
   The bearer token of an agent relay URL without an embedded token.

@@ -27,13 +27,15 @@ one which cannot be resumed anymore.
 
 With `--detachable`, the task chat runs in the *ASE* service and is
 detached from with `Alt`+`X` (see **ase-chat**(1)), where it can be
-attached to from several terminals at once, and from the web board
-(see **Task Chat** in **ase-task-board**(1)), where it has the size of
-the smallest of them.
+attached to from several terminals at once, and from the terminal and
+web boards (see **Task Chat** in **ase-task-board**(1)), where it has the
+size of the smallest of them.
 
-The terminal task board starts the same task chat on the key `x`,
-detachable if possible, and the web board shows the detachable one on
-the key `x` (see **ase-task-board**(1)).
+The terminal task board starts the same task chat, always detachable,
+on the key `x` in the chat pane of its task dialog (refused without the
+optional dependency `node-pty` and the authentication of the *ASE*
+service), and the web board shows the detachable one on the key `x`
+(see **ase-task-board**(1)).
 
 ## OPTIONS
 

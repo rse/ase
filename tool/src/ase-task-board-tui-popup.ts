@@ -4,6 +4,7 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
+import type React                             from "react"
 import { Box, Text }                          from "ink"
 
 import type { Task }                          from "./ase-task.js"
@@ -321,17 +322,24 @@ export const tabLayout = (tabs: string[], first: number, tab: number, innerW: nu
     header lines, the tab bar, four separators, and the footer)  */
 export const DIALOG_CHROME = 10
 
+/*  the screen row of the first content row of the read dialog (below its top border, two
+    header lines, the tab bar, and three separators)  */
+export const DIALOG_BODY   = 7
+
 /*  the column offset of the " X " close button of the read dialog from its right edge  */
 export const DIALOG_CLOSE  = 5
 
 /*  the maximum width of the read dialog  */
 export const DIALOG_WIDTH  = 110
 
-/*  the parameters of the read dialog  */
+/*  the parameters of the read dialog, with the rendered rows of an editor pane replacing the
+    plan (if any), the rendered rows of a chat pane below the plan (with the rows of the plan)
+    resp. beside it (with the columns of the plan), and the key hints of a focused pane  */
 type DialogArgs = {
     card: Card | undefined, group: string | undefined, id: string, pred: string[], succ: string[],
     tint: (id: string) => string | undefined, tabs: string[], tab: number, first: number, scroll: number,
-    lines: DialogLine[], width: number, columns: number, rows: number, notice: string | null, viewer: boolean, diffed: boolean
+    lines: DialogLine[], width: number, columns: number, rows: number, notice: string | null, viewer: boolean, diffed: boolean,
+    editor: React.ReactElement[] | null, pane: { below: boolean, size: number, rows: React.ReactElement[] } | null, keys: string | null
 }
 
 /*  the segments of the dependencies row of the read dialog within its inner width:
@@ -788,19 +796,26 @@ const renderDialogRow = (key: number, line: DialogLine | undefined, bar: string,
 }
 
 /*  render the read dialog: full height, horizontally centered, with a
-    vertical scroll bar in its right border  */
-export const renderDialog = ({ card, group, id, pred, succ, tint, tabs, tab, first, scroll, lines, width, columns, rows, notice, viewer, diffed }: DialogArgs) => {
+    vertical scroll bar in its right border (resp. in the right border of the plan, with
+    a chat pane beside it), where an editor pane replaces the plan  */
+export const renderDialog = ({
+    card, group, id, pred, succ, tint, tabs, tab, first, scroll, lines, width, columns, rows, notice, viewer, diffed,
+    editor, pane, keys: paneKeys
+}: DialogArgs) => {
+    /*  without a background fill, every inner cell has to be written
+        explicitly (with spaces) to hide the dimmed board underneath  */
+    const innerW = width - 2
+
+    /*  the rows and columns of the plan, with the column of the sign before and the columns
+        of the scroll bar behind its text  */
     const left   = Math.floor((columns - width) / 2)
-    const bodyW  = width - 5
-    const viewH  = rows - DIALOG_CHROME
+    const bodyH  = rows - DIALOG_CHROME
+    const viewH  = pane?.below === true ? pane.size : bodyH
+    const bodyW  = (pane?.below === false ? pane.size : innerW) - 3
     const maxS   = Math.max(0, lines.length - viewH)
     const s      = Math.min(scroll, maxS)
     const thumbH = Math.max(1, Math.round(viewH * Math.min(1, viewH / Math.max(1, lines.length))))
     const thumbY = maxS === 0 ? 0 : Math.round((viewH - thumbH) * s / maxS)
-
-    /*  without a background fill, every inner cell has to be written
-        explicitly (with spaces) to hide the dimmed board underneath  */
-    const innerW = width - 2
 
     /*  the header width, without its outer spaces and the " X " close button  */
     const titleW = Math.max(0, innerW - 2 - 4)
@@ -824,7 +839,7 @@ export const renderDialog = ({ card, group, id, pred, succ, tint, tabs, tab, fir
         preceded by the task group between "♛" and "▶" in bold  */
     const leftW  = Math.max(0, titleW - right.length - 2 - groupW)
     const head   = title.length > leftW ? title.slice(0, Math.max(0, leftW - 1)) + "…" : title.padEnd(leftW)
-    const pos    = `lines ${s + 1}–${Math.min(lines.length, s + viewH)} of ${lines.length} `
+    const pos    = editor !== null ? "" : `lines ${s + 1}–${Math.min(lines.length, s + viewH)} of ${lines.length} `
 
     /*  the dependencies: predecessors on the left, successors on the right  */
     const segs   = refSegs(pred, succ, tint, innerW)
@@ -844,12 +859,31 @@ export const renderDialog = ({ card, group, id, pred, succ, tint, tabs, tab, fir
     const separator = (key: string) => h(Box, { key, marginLeft: -1, width, flexShrink: 0 },
         h(Text, cx("dim"), "├" + "─".repeat(innerW) + "┤"))
 
-    /*  the key hints, or instead the status notice of an edit, truncated to the free width  */
+    /*  the key hints (resp. those of a focused pane), or instead the status notice of an edit,
+        truncated to the free width  */
     const free   = Math.max(0, innerW - pos.length - 1)
-    const keys   = (notice !== null ? " " + sanitize(notice) :
+    const keys   = (notice !== null ? " " + sanitize(notice) : paneKeys !== null ? " " + paneKeys :
         (diffed ? " #: clear diff ·" : "") +
-        " ←/→/⇤/⇥: switch tab · ↑/↓/⇈/⇊: scroll · e: edit · E: edit by prompt · R: request by prompt · x: chat · T: transition · A: assign · D: delete · M: toggle mouse · " +
+        " ←/→/⇤/⇥: switch tab · ↑/↓/⇈/⇊: scroll · e: edit · E: edit by prompt · R: request by prompt · x: chat · " +
+        (pane !== null ? "X: place chat · ⌥Y: switch focus · " : "") +
+        "T: transition · A: assign · D: delete · M: toggle mouse · " +
         (viewer ? "q: quit" : "⏎/ESC: close")).slice(0, free)
+
+    /*  the rows of the plan (resp. of the editor pane), and the rows of the chat pane below
+        (after a separator) resp. beside them (after a vertical separator), with a separator
+        between the button bar of the chat pane and its terminal, joined with the borders (where
+        beside the plan, the separator overlays the right border, like the dialog separators)  */
+    const plan   = Array.from({ length: viewH }, (_, i) => editor !== null ? editor[i] : renderDialogRow(i, lines[s + i],
+        lines.length <= viewH ? " " : (i >= thumbY && i < thumbY + thumbH ? "█" : "░"), bodyW))
+    const paneW  = innerW - (pane?.below === false ? pane.size + 1 : 0)
+    const body   = pane === null ? plan : pane.below ?
+        [ ...plan, separator("sep-pane"), pane.rows[0], separator("sep-bar"), ...pane.rows.slice(1) ] :
+        Array.from({ length: bodyH }, (_, i) => i === 1 ?
+            h(Box, { key: `split-${i}`, width: innerW + 1, flexShrink: 0 },
+                plan[i], h(Text, cx("dim"), "├"),
+                h(Box, { width: paneW + 1, flexShrink: 0 }, h(Text, cx("dim"), "─".repeat(paneW) + "┤"))) :
+            h(Box, { key: `split-${i}` },
+                plan[i], h(Text, cx("dim"), "│"), pane.rows[i === 0 ? 0 : i - 1]))
 
     return h(Box, { key: "dialog", top: 0, left, width, height: rows, ...cx("popup", "border-dim") },
         h(Text, {},
@@ -868,8 +902,7 @@ export const renderDialog = ({ card, group, id, pred, succ, tint, tabs, tab, fir
         h(Text, { wrap: "truncate" }, ...tabBar.map((seg, k) =>
             h(Text, { key: k, color: seg.color, bold: seg.bold, inverse: seg.inverse }, seg.text))),
         separator("sep-tabs"),
-        ...Array.from({ length: viewH }, (_, i) => renderDialogRow(i, lines[s + i],
-            lines.length <= viewH ? " " : (i >= thumbY && i < thumbY + thumbH ? "█" : "░"), bodyW)),
+        ...body,
         separator("sep-foot"),
         h(Box, {},
             h(Text, cx("hint", notice !== null && "signal"), keys),
