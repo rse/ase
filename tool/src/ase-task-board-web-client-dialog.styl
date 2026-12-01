@@ -360,7 +360,8 @@
     border-radius: 10px
     box-shadow: 0 8px 32px unquote("color-mix(in srgb, var(--c-shade) 18%, transparent)")
 
-    /*  the header: task id and title on the left, lane group and lane on the right  */
+    /*  the header: task id and title on the left, right after it the lane group and lane,
+        and the buttons on the right  */
     .dhd
         display: flex
         align-items: center
@@ -370,7 +371,7 @@
         border-bottom: 1px solid var(--c-fill)
         border-radius: 10px 10px 0 0
         h1
-            flex: 1
+            flex: 0 1 auto
             min-width: 0
             margin: 0
             font-size: 1rem
@@ -391,7 +392,11 @@
                 color: var(--c-accent-strong)
             &.tone-done
                 color: var(--c-line)
+
+        /*  the lane group and lane, at the doubled gap after the title  */
         .where
+            flex-shrink: 0
+            margin-left: 12px
             white-space: nowrap
             color: var(--c-text-soft)
             .val
@@ -402,6 +407,14 @@
                 background: var(--c-paper)
                 color: var(--c-text)
                 font-weight: bold
+
+        /*  the spacer pushing the buttons to the right  */
+        .dgap
+            flex: 1
+
+        /*  the buttons, closer together than the other parts of the header  */
+        .dbtn + .dbtn
+            margin-left: -8px
 
     /*  the dependencies: predecessors on the left, successors on the right  */
     .drefs
@@ -586,13 +599,21 @@
         text-align: center
         align-content: center
 
-/*  the chat, edit, and close buttons of the header of the task dialog  */
+/*  the icon buttons of the header of the task dialog and of the bar of its chat,
+    each in a small rounded box with a grey border  */
 .dbtn
-    border: 0
+    min-width: 24px
+    padding: 1px 5px
+    border: 1px solid var(--c-border-strong)
+    border-radius: 4px
     background: none
-    font-size: 1rem
+    font-size: 0.875rem
+    line-height: 1.2
     cursor: pointer
     color: var(--c-text)
+    &:hover
+        border-color: var(--c-signal)
+        color: var(--c-signal)
 
 /*  the task id references to the predecessors and successors, filled
     like the task id boxes: accent for active, dim for done, else default  */

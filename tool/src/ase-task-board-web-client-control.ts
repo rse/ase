@@ -928,10 +928,20 @@ const onChatKey = (ev: KeyboardEvent) => {
     toggleChat(task.value.id)
 }
 
+/*  the keys pressed while the task plan editor was open (marked in the capture phase, before the
+    editor sees them), so a key stopping the editor itself (like the Enter of the ":q" of the Vim
+    key bindings) never reaches the task dialog afterwards, where it would close it  */
+const editorKeys = new WeakSet<Event>()
+const onKeyStart = (ev: KeyboardEvent) => {
+    if (editing.value !== null)
+        editorKeys.add(ev)
+}
+
 /*  dispatch a key to the deletion confirmation, the transfer popup, the assign popup,
-    the prompt popup, the task plan editor, the task dialog, or the board (except within the chat)  */
+    the prompt popup, the task plan editor, the task dialog, or the board (except within the chat,
+    and except a key which meanwhile stopped the task plan editor)  */
 const onKey = (ev: KeyboardEvent) => {
-    if (inChat(ev.target))
+    if (inChat(ev.target) || (editing.value === null && editorKeys.has(ev)))
         return
     if (confirmDel.value !== null)
         onConfirmKey(ev, confirmDel.value)
@@ -986,6 +996,7 @@ export const controlStart = () => {
     Mousetrap.bind("L", () => { if (task.value === null) cycleTheme() })
     window.addEventListener("keydown", onBusyKey, true)
     window.addEventListener("keydown", onChatKey, true)
+    window.addEventListener("keydown", onKeyStart, true)
     document.addEventListener("keydown", onKey)
 }
 
@@ -995,6 +1006,7 @@ export const controlStop = () => {
     Mousetrap.stopCallback = stopCallback
     window.removeEventListener("keydown", onBusyKey, true)
     window.removeEventListener("keydown", onChatKey, true)
+    window.removeEventListener("keydown", onKeyStart, true)
     document.removeEventListener("keydown", onKey)
     if (noteTimer !== null)
         clearTimeout(noteTimer)

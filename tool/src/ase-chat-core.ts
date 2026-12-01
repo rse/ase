@@ -25,13 +25,15 @@ import { Task }              from "./ase-task.js"
 import { toolSpecs }         from "./ase-setup-common.js"
 import type { Tool }         from "./ase-setup-common.js"
 import type { PtySpec }      from "./ase-pty-process.js"
+import type { ChatButton }   from "./ase-task-chat-buttons.js"
 
 /*  the options of a chat: the agent tool, the name of the session ("" for a new, unnamed one),
     the forced start of a new session under the name, the task id ("" for none), the additional
     arguments of the agent tool, whether the chat is detachable (see "runChat"), the minutes
     without a terminal after which a detachable chat ends (0 for never, default: "agent.chat.idle"),
-    and the handler of the reason why a detachable chat falls back to the foreground, if it may
-    fall back at all (if the ASE service cannot host it)  */
+    the handler of the reason why a detachable chat falls back to the foreground, if it may
+    fall back at all (if the ASE service cannot host it), and the buttons of the bar on the top
+    row of the terminal of a detachable chat (none by default, see "ase-pty-client")  */
 export type ChatOptions = {
     tool:       Tool
     session:    string
@@ -41,6 +43,7 @@ export type ChatOptions = {
     detachable: boolean
     idle?:      number
     fallback?:  (reason: string) => void
+    buttons?:   ChatButton[]
 }
 
 /*  parse the minutes without a terminal after which a detachable chat ends (0 for never)  */
@@ -395,7 +398,7 @@ export const runChat = async (log: Log, opts: ChatOptions): Promise<number | nul
     if (running && (opts.fresh || opts.args.length > 0 || opts.idle !== undefined))
         throw new Error(`chat: the chat in session "${opts.session}" runs already (attach to it without ` +
             "a new session, without an idle time, and without additional arguments of the agent tool)")
-    return client.attach(key)
+    return client.attach(key, opts.buttons)
 }
 
 /*  end the detachable chat in the named session (see "runChat"), resolving whether it ran,

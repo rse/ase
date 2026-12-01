@@ -9,14 +9,13 @@
     <div v-show="task !== null" id="scrim" @click.self="leaveEdit(true)">
         <div v-if="task !== null" id="dlg" :class="{ full: watched !== null, wide: beside }">
             <!--  the header: task group (if any, and not for an epic), task id (behind "≡", and of an epic also behind "♛"),
-                  and title on the left, lane group and lane on the right  -->
+                  and title on the left, right after it lane group and lane, and the buttons on the right  -->
             <div class="dhd">
                 <h1 :class="`tone-${task.tone}`"><TaskTitle :id="task.id" :epic="task.epic" :title="task.title" /></h1>
                 <span v-if="editing?.id !== ''" class="where"><span class="val">{{ task.group }}</span> ▷ <span class="val">{{ task.status }}</span></span>
-                <button v-if="chatTask === task.id" class="dbtn" :title="beside ? 'place chat below (X)' : 'place chat beside (X)'"
-                    @click="chatPlace()">{{ beside ? "⬓" : "◧" }}</button>
-                <button class="dbtn" title="show/hide chat (x, Alt+X)" @click="toggleChat(task.id)">⌨</button>
+                <span class="dgap"></span>
                 <button v-if="editing === null" class="dbtn" title="edit (e)" @click="startEdit(false)">✎</button>
+                <button v-if="chatTask !== task.id" class="dbtn" title="show chat (x, Alt+X)" @click="toggleChat(task.id)">❯</button>
                 <button v-if="watched === null" class="dbtn" title="close (ESC)" @click="leaveEdit(true)">✕</button>
             </div>
 
@@ -34,45 +33,46 @@
                 </span>
             </div>
 
-            <!--  the tabs: the task plan, followed by its attachments, with a
-                  scroll arrow on each side where further tabs are hidden  -->
-            <div class="dtabs">
-                <button class="tarr" :style="{ visibility: tabScroll.less ? 'visible' : 'hidden' }" @click="selectTab(tab - 1)">◁</button>
-                <div ref="tabsEl" class="tlist" @scroll="updateTabScroll">
-                    <button v-for="(label, i) in task.tabs" :key="i" class="tab" :class="{ sel: i === tab }" @click="selectTab(i)">{{ label }}</button>
-                </div>
-                <button class="tarr" :style="{ visibility: tabScroll.more ? 'visible' : 'hidden' }" @click="selectTab(tab + 1)">▷</button>
-            </div>
-
-            <!--  the notice of the task plan editor: a restorable draft, a confirmation
-                  to discard the changes, a save conflict, or a save error  -->
-            <div v-if="notice !== null" class="dnote">
-                <template v-if="notice.kind === 'draft'">
-                    an unsaved draft of this task exists
-                    <button @click="restoreDraft">restore</button>
-                    <button @click="dropDraft">discard</button>
-                </template>
-                <template v-else-if="notice.kind === 'discard'">
-                    discard the unsaved changes?
-                    <button @click="notice.close ? closeTask() : stopEdit()">discard</button>
-                    <button @click="notice = null">keep editing</button>
-                </template>
-                <template v-else-if="notice.kind === 'conflict'">
-                    {{ notice.message }} (draft kept)
-                    <button v-if="notice.base !== null" @click="saveEdit(notice.base)">overwrite</button>
-                    <button @click="dropDraft(); stopEdit()">discard</button>
-                </template>
-                <template v-else>{{ notice.message }}</template>
-            </div>
-
-            <!--  the notices of the task actions, as the status line is behind the backdrop, and for
-                  the task viewer, which has no status line, also their errors (stale ones of the board stay out)  -->
-            <div v-if="actionNote !== null || (watched !== null && actionError !== null)" class="dnote">{{ actionNote ?? actionError }}</div>
-
-            <!--  the content: the rendered task plan or attachment of the selected tab, or the task plan editor,
-                  and below resp. beside it the chat about the task (if shown), behind a bar resizing both  -->
+            <!--  the content: the task with its tabs, notices, and rendered task plan or attachment of the
+                  selected tab, or the task plan editor, and below resp. beside it the chat about the task
+                  (if shown, with its own bar of buttons), behind a bar resizing both  -->
             <div class="dbody" :class="{ beside }">
                 <div class="dmain" :style="chatTask === task.id ? { flex: `0 0 ${share * 100}%` } : {}">
+                    <!--  the tabs: the task plan, followed by its attachments, with a
+                          scroll arrow on each side where further tabs are hidden  -->
+                    <div class="dtabs">
+                        <button class="tarr" :style="{ visibility: tabScroll.less ? 'visible' : 'hidden' }" @click="selectTab(tab - 1)">◁</button>
+                        <div ref="tabsEl" class="tlist" @scroll="updateTabScroll">
+                            <button v-for="(label, i) in task.tabs" :key="i" class="tab" :class="{ sel: i === tab }" @click="selectTab(i)">{{ label }}</button>
+                        </div>
+                        <button class="tarr" :style="{ visibility: tabScroll.more ? 'visible' : 'hidden' }" @click="selectTab(tab + 1)">▷</button>
+                    </div>
+
+                    <!--  the notice of the task plan editor: a restorable draft, a confirmation
+                          to discard the changes, a save conflict, or a save error  -->
+                    <div v-if="notice !== null" class="dnote">
+                        <template v-if="notice.kind === 'draft'">
+                            an unsaved draft of this task exists
+                            <button @click="restoreDraft">restore</button>
+                            <button @click="dropDraft">discard</button>
+                        </template>
+                        <template v-else-if="notice.kind === 'discard'">
+                            discard the unsaved changes?
+                            <button @click="notice.close ? closeTask() : stopEdit()">discard</button>
+                            <button @click="notice = null">keep editing</button>
+                        </template>
+                        <template v-else-if="notice.kind === 'conflict'">
+                            {{ notice.message }} (draft kept)
+                            <button v-if="notice.base !== null" @click="saveEdit(notice.base)">overwrite</button>
+                            <button @click="dropDraft(); stopEdit()">discard</button>
+                        </template>
+                        <template v-else>{{ notice.message }}</template>
+                    </div>
+
+                    <!--  the notices of the task actions, as the status line is behind the backdrop, and for
+                          the task viewer, which has no status line, also their errors (stale ones of the board stay out)  -->
+                    <div v-if="actionNote !== null || (watched !== null && actionError !== null)" class="dnote">{{ actionNote ?? actionError }}</div>
+
                     <iframe v-show="editing === null" id="plan" ref="planEl" title="task plan"
                         sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"
                         :srcdoc="planDoc" @load="restorePlanScroll"></iframe>
@@ -103,7 +103,6 @@ import {
 import {
     editorEl, startEdit, saveEdit, stopEdit, leaveEdit, restoreDraft, dropDraft
 } from "./ase-task-board-web-client-editor"
-import { chatPlace } from "./ase-task-board-web-client-control"
 import { chatTask, chatFocused, toggleChat } from "./ase-task-board-web-client-chat"
 
 /*  the document of the selected tab, themed only when it changes, as a theme

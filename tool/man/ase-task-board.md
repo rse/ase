@@ -158,7 +158,10 @@ field is disabled, skipped by `TAB`, and no prompt is sent.
 earlier chat about the task, which takes over the terminal until it
 ends, resp. until it is suspended with `Alt`+`X` (only if the optional
 dependency `node-pty` is installed and `project.service.auth` is not
-`none`, see `ase-task-chat`(1)).
+`none`, see `ase-task-chat`(1)). Then the top row of the terminal shows
+the button bar of the chat (see **Task Chat**), whose buttons are pressed
+by a click while the agent tool reports the mouse (`SUSPEND` also with
+`Alt`+`X`).
 
 `/` focuses the `filter:` field of the header: its keywords are
 matched case-insensitively against the task id and title, AND-combined
@@ -273,9 +276,10 @@ task is printed as plain text and the command exits.
 
 ### Task Chat
 
-In the web board, `x` (or the button `⌨` in the header of the task
+In the web board, `x` (or the button `❯` in the header of the task
 dialog) shows the *task chat* of a task below its plan in its task
-dialog, resp. hides it again: the chat with the agent tool (of
+dialog, resp. hides it again (as does the button `✕` in the button bar
+of the chat): the chat with the agent tool (of
 `$ASE_TOOL` of the *ASE* service, else `claude`) about the task,
 shared with `ase task chat --detachable` and with every other browser
 showing it (see `ase-task-chat`(1)), and hence available under the same
@@ -291,9 +295,16 @@ hidden, while the agent tool keeps running. The chat shows light colors, with Cl
 its light color theme, mapped onto dark ones while the board shows
 its dark color theme.
 
-The button `◧` places the chat beside the task plan in a wide task dialog,
-resp. the button `⬓` below it again, remembered in the browser, as does
-`X` while the task dialog has the keys, unless the window is too narrow.
+The button bar above the chat suspends the chat like `Alt`+`X`
+(`SUSPEND`) and sends keystrokes to the agent tool, without taking the
+keys from the chat: `EXIT` sends `/exit`, `EDIT`
+sends `/ase-task-edit --quiet --interactive`, `GRILL` sends `/ase-task-grill`,
+and `REBOOT` sends `/ase-task-reboot`, each followed by `Enter`.
+
+The button `◧` in the button bar places the chat beside the task plan
+in a wide task dialog, resp. the button `⬓` below it again, remembered
+in the browser, as does `X` while the task dialog has the keys, unless
+the window is too narrow.
 Dragging the bar between the task plan and the chat resizes both,
 remembered in the browser, too.
 

@@ -159,14 +159,17 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         of each agent tool, for Codex created upfront through its app
         server, and the run of a detachable chat in a pseudo-terminal
         session of the service), where `task-chat` uses the named sessions
-        `task:<id>`
+        `task:<id>`, and `tool/src/ase-task-chat-buttons.ts`: the buttons of
+        the bar above the terminal of a task chat, sending keystrokes, shared
+        by the web board client and the terminal board
 
     -   `tool/src/ase-pty-*.ts`: the detachable pseudo-terminal sessions
         of the service: `pty-process` for the sessions of arbitrary programs
         with arbitrary environments (on the optional dependency
         `node-pty`), `pty-server` for their HTTP and WebSocket binding
         in the service, and `pty-client` for the client of the service,
-        attaching the terminal to a session
+        attaching the terminal to a session, optionally with a button bar
+        on its top row (the program getting one row less)
 
     -   `tool/src/ase-alias-core.ts`: the skill command aliases of
         `ase alias` (loading, merging, and modifying the alias files of

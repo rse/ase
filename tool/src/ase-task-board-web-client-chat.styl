@@ -9,22 +9,49 @@
 #dlg.wide:not(.full)
     width: 98vw
 
-/*  the chat about the task of the task dialog: below resp. beside the task plan, with the
-    terminal emulator filling it and its note on top of the emulator, framed in the
-    signal color while it has the focus (and hence all keys), like the focused inputs  */
+/*  the chat about the task of the task dialog: below resp. beside the task plan, with the bar
+    of its buttons on top (level with the tabs of the task plan beside it), and below it the
+    box of the terminal emulator  */
 #chat
+    flex: 1
+    min-height: 0
+    min-width: 0
+    display: flex
+    flex-direction: column
+
+    /*  the bar of the buttons, a row of tabs left-aligned with the terminal emulator, and the
+        buttons placing and closing the chat flush right (as boxed as in the header)  */
+    .dtabs.cbar
+        padding-left: 8px
+        padding-right: 8px
+        .tab
+            font-weight: bold
+        .cgap
+            flex: 1
+        .dbtn + .dbtn
+            margin-left: -2px
+
+/*  the box of the terminal emulator, filled by it, with its note on top of the emulator,
+    framed in the signal color while it has the focus (and hence all keys), like the
+    focused inputs  */
+#chat .cbox
     position: relative
     flex: 1
     min-height: 0
     overflow: hidden
-    min-width: 0
     background: var(--c-paper)
-    &:focus-within
-        outline: 2px solid var(--c-signal)
-        outline-offset: -2px
 
-    /*  the terminal emulator, sized explicitly within the margins on all sides (as it
-        sizes its root element to the full width and height otherwise, and else covers the frame)  */
+    /*  the frame, as an overlay on top of all children, so no positioned child covers it  */
+    &:focus-within::after
+        content: ""
+        position: absolute
+        inset: 0
+        z-index: 1
+        border: 2px solid var(--c-signal)
+        pointer-events: none
+
+    /*  the terminal emulator, sized explicitly within the margins on all sides (as it sizes
+        its root element to the full width and height otherwise, and else covers the frame)  */
     .cterm
         position: absolute
         top: 8px
@@ -48,32 +75,42 @@
 /*  the bar between the task plan and the chat, resizing both  */
 .dsplit
     position: relative
-    flex: 0 0 6px
+    flex: 0 0 10px
     border-top: 1px solid var(--c-border)
+    border-bottom: 1px solid var(--c-border)
     background: var(--c-ground)
     cursor: ns-resize
     touch-action: none
 
-    /*  the grab handle in the middle of the bar  */
+    /*  the grab handle in the middle of the bar: two parallel lines, like the grip of the lanes  */
     &::before
         content: ""
         position: absolute
         left: 50%
         top: 50%
-        width: 32px
-        height: 2px
+        width: 56px
+        height: 4px
+        box-sizing: border-box
         transform: translate(-50%, -50%)
-        border-radius: 1px
-        background: var(--c-border-strong)
+        border-top: 1px solid var(--c-border-strong)
+        border-bottom: 1px solid var(--c-border-strong)
     &:hover::before
-        background: var(--c-signal)
+        border-color: var(--c-signal)
 
 /*  the bar between the task plan and the chat beside it  */
 .dbody.beside > .dsplit
     border-top: none
+    border-bottom: none
     border-left: 1px solid var(--c-border)
+    border-right: 1px solid var(--c-border)
     cursor: ew-resize
     &::before
-        width: 2px
-        height: 32px
+        width: 4px
+        height: 56px
+        border-top: none
+        border-bottom: none
+        border-left: 1px solid var(--c-border-strong)
+        border-right: 1px solid var(--c-border-strong)
+    &:hover::before
+        border-color: var(--c-signal)
 

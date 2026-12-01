@@ -8,6 +8,8 @@ import { ref, watch } from "vue"
 import type { GhosttyTheme, ResttyFontInput, ResttyShaderStage, Restty, PtyTransport } from "restty"
 
 import { api, openTask, task, surface, toggle } from "./ase-task-board-web-client-model"
+import { chatButtonSend }                       from "./ase-task-chat-buttons"
+import type { ChatButton }                      from "./ase-task-chat-buttons"
 
 /*  the task whose task dialog shows the chat about it (as opening another task must not start
     its chat), cleared on closing the task dialog (as opening it again must not start the chat
@@ -251,10 +253,12 @@ const supersample = (): void => {
 /*  attach the terminal emulator in the element <root> to the chat about the task <id>, started by
     the ASE service unless it runs already (as an ended one starts again when shown again),
     reporting its starting, its end, and its failures by <note>, following the color theme of the
-    board, and return the detaching of it (on hiding the chat), where a chat hidden meanwhile
-    (<hidden>) is not attached at all  */
+    board, and return the detaching of it (on hiding the chat) and the pressing of a button of
+    the button bar above it, where a chat hidden meanwhile (<hidden>) is not attached at all  */
+export type ChatAttached = { detach: () => void, press: (button: ChatButton) => void }
 export const chatAttach = async (id: string, root: HTMLElement,
-    note: (text: string | null) => void, hidden: () => boolean): Promise<() => void> => {
+    note: (text: string | null) => void, hidden: () => boolean): Promise<ChatAttached> => {
+    const unattached: ChatAttached = { detach: () => {}, press: () => {} }
     const [ state, emulator ] = await Promise.all([
         api<{ url: string }>(`/task-chat/${encodeURIComponent(id)}`, {
             method:  "POST",
@@ -264,10 +268,10 @@ export const chatAttach = async (id: string, root: HTMLElement,
         import("restty").catch((err: unknown) => err instanceof Error ? err : new Error(String(err)))
     ])
     if (hidden())
-        return () => {}
+        return unattached
     if (state.error !== undefined || emulator instanceof Error) {
         note(`starting the chat failed: ${state.error ?? (emulator as Error).message}`)
-        return () => {}
+        return unattached
     }
 
     /*  report the end and the failure of the agent tool, which only the WebSocket tells
@@ -394,10 +398,19 @@ export const chatAttach = async (id: string, root: HTMLElement,
     const scheme  = window.matchMedia("(prefers-color-scheme: dark)")
     watcher.observe(document.documentElement, { attributes: true, attributeFilter: [ "data-theme" ] })
     scheme.addEventListener("change", recolor)
-    return () => {
-        watcher.disconnect()
-        scheme.removeEventListener("change", recolor)
-        restty.destroy()
+    return {
+        detach: () => {
+            watcher.disconnect()
+            scheme.removeEventListener("change", recolor)
+            restty.destroy()
+        },
+
+        /*  send the keystrokes of a button as input of the terminal (bypassing the
+            filtering of the answers of the emulator above), and give the keys back to it  */
+        press: (button) => {
+            chatButtonSend(button, (data) => { transport.sendInput(data) }).catch(() => {})
+            restty.focus()
+        }
     }
 }
 

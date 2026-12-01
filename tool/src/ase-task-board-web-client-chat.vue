@@ -4,40 +4,64 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 -->
 
-<!--  the chat about a task: the terminal emulator attached to the chat kept running by the ASE
-      service, which takes all keys while it has the focus, with a note on its start, end, or failure
-      (a box over the emulator, as it is empty until the agent tool draws)  -->
+<!--  the chat about a task: the bar of the buttons sending keystrokes (in the style of the tabs of
+      the task), with the buttons placing and closing the chat flush right, above the terminal
+      emulator attached to the chat kept running by the ASE service, which takes all keys while it
+      has the focus, with a note on its start, end, or failure (a box over the emulator, as it is
+      empty until the agent tool draws), where the buttons never take the focus from the emulator  -->
 <template>
-    <div id="chat" @focusin="chatFocused = true" @focusout="chatFocused = false">
-        <div ref="rootEl" class="cterm"></div>
-        <div v-if="note !== null" class="cnote">{{ note }}</div>
+    <div id="chat">
+        <div class="dtabs cbar">
+            <button v-for="button in chatButtons" :key="button.label" class="tab"
+                :title="button.keys === null ? 'suspend chat (x, Alt+X)' : `send ${JSON.stringify(button.keys)}`"
+                @mousedown.prevent @click="press(button)">{{ button.label }}</button>
+            <span class="cgap"></span>
+            <button class="dbtn" :title="surface.beside ? 'place chat below (X)' : 'place chat beside (X)'"
+                @mousedown.prevent @click="chatPlace()">{{ surface.beside ? "⬓" : "◧" }}</button>
+            <button class="dbtn" title="close chat (x, Alt+X)" @click="toggleChat(id)">✕</button>
+        </div>
+        <div class="cbox" @focusin="chatFocused = true" @focusout="chatFocused = false">
+            <div ref="rootEl" class="cterm"></div>
+            <div v-if="note !== null" class="cnote">{{ note }}</div>
+        </div>
     </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from "vue"
-import { chatAttach, chatFocused } from "./ase-task-board-web-client-chat"
+import { chatAttach, chatFocused, toggleChat } from "./ase-task-board-web-client-chat"
+import type { ChatAttached } from "./ase-task-board-web-client-chat"
+import { surface } from "./ase-task-board-web-client-model"
+import { chatPlace } from "./ase-task-board-web-client-control"
+import { chatButtons } from "./ase-task-chat-buttons"
+import type { ChatButton } from "./ase-task-chat-buttons"
 
 const props = defineProps<{ id: string }>()
 
-/*  the element of the terminal emulator, the note, the detaching of the emulator, and
-    whether the chat is hidden (resp. hidden before the emulator was attached)  */
-const rootEl = ref<HTMLElement | null>(null)
-const note   = ref<string | null>("starting agent tool…")
-let   detach = null as (() => void) | null
-let   hidden = false
+/*  the element of the terminal emulator, the note, the attached emulator (none until attached),
+    and whether the chat is hidden (resp. hidden before the emulator was attached)  */
+const rootEl   = ref<HTMLElement | null>(null)
+const note     = ref<string | null>("starting agent tool…")
+let   attached = { detach: () => {}, press: () => {} } as ChatAttached
+let   hidden   = false
+const press    = (button: ChatButton) => {
+    if (button.keys === null)
+        toggleChat(props.id)
+    else
+        attached.press(button)
+}
 
 onMounted(async () => {
-    detach = await chatAttach(props.id, rootEl.value!, (text) => { note.value = text }, () => hidden)
+    attached = await chatAttach(props.id, rootEl.value!, (text) => { note.value = text }, () => hidden)
         .catch((err: unknown) => {
             note.value = `starting the chat failed: ${err instanceof Error ? err.message : String(err)}`
-            return null
+            return attached
         })
 })
 onBeforeUnmount(() => {
     hidden = true
     chatFocused.value = false
-    detach?.()
+    attached.detach()
 })
 </script>
 

@@ -23,6 +23,7 @@ import type { TaskRequests }                  from "./ase-task-request.js"
 import type { StatsRange }                    from "./ase-task-board-stats.js"
 import type { GraphLayout, Place }            from "./ase-task-board-graph.js"
 import { runChat }                            from "./ase-chat-core.js"
+import { chatButtons }                        from "./ase-task-chat-buttons.js"
 import { ptyInstalled }                       from "./ase-pty-process.js"
 import { PtyClient }                          from "./ase-pty-client.js"
 import { parseTool }                          from "./ase-setup-common.js"
@@ -510,7 +511,8 @@ export const useEditorActions = (ctx: {
     }
 
     /*  chat about a task with the agent tool of "$ASE_TOOL" (see "ase task chat"), detachable if
-        possible (with "node-pty" and an authenticating ASE service), handing the terminal over, and
+        possible (with "node-pty" and an authenticating ASE service, then with the button bar of
+        the web board on the top row of the terminal), handing the terminal over, and
         close the dialog of the task (resp. quit the task viewer) if the chat deleted or renamed it,
         as the vanish check of the task viewer pauses meanwhile  */
     const chat = async (id: string): Promise<void> => {
@@ -527,7 +529,7 @@ export const useEditorActions = (ctx: {
         }
         await handOver(async () => {
             code = await runChat(log,
-                { tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable, fallback })
+                { tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable, fallback, buttons: chatButtons })
         })
         if (await track({ text: "loading task", id }, Task.source(log, id)) === null) {
             if (viewer)

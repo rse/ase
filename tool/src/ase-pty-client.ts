@@ -13,6 +13,8 @@ import type Log                                 from "./ase-lib-log.js"
 import { serviceEnsure, serviceAuth, SERVICE_HOST, loadServiceContext, probe } from "./ase-service.js"
 import { PTY_KEY_RE }                           from "./ase-pty-server.js"
 import type { PtyStart }                        from "./ase-pty-server.js"
+import { chatButtonSend }                       from "./ase-task-chat-buttons.js"
+import type { ChatButton }                      from "./ase-task-chat-buttons.js"
 
 /*  the time the ASE service may take to answer, and the size of a terminal
     which does not tell its own (the usual default of terminals)  */
@@ -30,6 +32,186 @@ const DETACH = /^(?:\x1bx|\x1b\[120(?::\d*)*;(?:3|67|131|195)(?::1)?(?:;[\d:]*)?
 /*  the terminal modes a program may have set (mouse reporting, bracketed paste, focus events,
     kitty keyboard protocol, colors, hidden cursor, and the alternate screen), reset on leaving  */
 const RESET = "\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?1004l\x1b[<u\x1b[0m\x1b[?25h\x1b[?1049l"
+
+/*  the escape sequences of the output resp. input the button bar handles: a complete resp.
+    still incomplete control sequence (CSI), the cursor position report (CPR), and the mouse
+    report in SGR encoding  */
+/*  eslint-disable no-control-regex  */
+const CSI_RE     = /\x1b\[([0-?]*)([ -/]*)([@-~])/y
+const CSI_PART   = /\x1b(?:\[[0-?]*[ -/]*)?$/y
+const CPR_RE     = /\x1b\[(\d+);(\d+)R/g
+const MOUSE_RE   = /\x1b\[<(\d+);(\d+);(\d+)([Mm])/g
+/*  eslint-enable no-control-regex  */
+
+/*  the button bar on the top row of a client terminal (see "attach"): the program gets a
+    terminal of one row less, whose rows are shifted down by one in its output (its absolute
+    cursor positions and scroll margins, where the scroll margins of the terminal always keep
+    the top row out) and up by one in the input (the cursor position and mouse reports), and the
+    bar is drawn again whenever the program erased it (resp. the terminal was resized), where a
+    button is pressed by a click (if the program reports the mouse), and a button suspending the
+    chat also by the detach key  */
+class PtyBar {
+    private cols    = COLS_INIT
+    private rows    = ROWS_INIT
+    private tail    = ""
+    private origin  = false
+    private margins = ""
+    private reports = 0
+    private spans   = [] as { from: number, to: number, button: ChatButton }[]
+    constructor (private buttons: ChatButton[], private press: (button: ChatButton) => void) {}
+
+    /*  take the size of the terminal, resolving the size of the program, and the
+        output (re)establishing the bar (initially resp. after a resize)  */
+    resize (cols: number, rows: number): { cols: number, rows: number, output: string } {
+        this.cols    = cols
+        this.rows    = Math.max(2, rows)
+        this.margins = `2;${this.rows}`
+        return { cols, rows: this.rows - 1, output: `\x1b7\x1b[${this.margins}r\x1b8${this.draw()}` }
+    }
+
+    /*  the output restoring the terminal on leaving  */
+    leave (): string {
+        return "\x1b7\x1b[r\x1b8"
+    }
+
+    /*  the output drawing the bar: the buttons in reverse video (where a button suspending the chat
+        is followed by the detach key), truncated to the width of the terminal (in Latin-1, like
+        the output)  */
+    private draw (): string {
+        let text = ""
+        let col  = 1
+        this.spans = []
+        const add = (str: string, sgr: string, button?: ChatButton) => {
+            const fit = str.slice(0, Math.max(0, this.cols - col + 1))
+            if (button !== undefined && fit !== "")
+                this.spans.push({ from: col, to: col + fit.length - 1, button })
+            text += `\x1b[0;${sgr}m${fit}`
+            col  += fit.length
+        }
+        for (const button of this.buttons) {
+            add(` ${button.label} `, "1;7", button)
+            if (button.keys === null)
+                add(" Alt+X", "2", button)
+            add("   ", "0")
+        }
+        return "\x1b7\x1b[?6l\x1b[1;1H" + Buffer.from(text, "utf8").toString("latin1") + "\x1b[0m\x1b[K\x1b8"
+    }
+
+    /*  translate a control sequence of the output of the program  */
+    private csi (seq: string, params: string, inter: string, final: string): string {
+        const shift = (rows: number) => {
+            const [ row, ...rest ] = params.split(";")
+            return `\x1b[${[ String((parseInt(row, 10) || 1) + rows), ...rest ].join(";")}${final}`
+        }
+        const home = (): string => this.origin ? "" : "\x1b[2;1H"
+        if (inter === "!" && final === "p") {
+            /*  soft reset (DECSTR), resetting the scroll margins and the origin mode  */
+            this.origin  = false
+            this.margins = `2;${this.rows}`
+            return `${seq}\x1b7\x1b[${this.margins}r\x1b8`
+        }
+        if (inter !== "")
+            return seq
+        if (params.startsWith("?") && (final === "h" || final === "l")) {
+            let out = seq
+            for (const mode of params.slice(1).split(";")) {
+                /*  origin mode (DECOM), which also moves the cursor home  */
+                if (mode === "6") {
+                    this.origin = final === "h"
+                    out += home()
+                }
+
+                /*  switch of the screen, which draws the bar onto the other screen, too  */
+                else if (mode === "47" || mode === "1047" || mode === "1049")
+                    out += `\x1b7\x1b[${this.margins}r\x1b8${this.draw()}`
+            }
+            return out
+        }
+        if (/^[\d;]*$/.test(params)) {
+            /*  cursor position (CUP, HVP) and line position absolute (VPA), unless relative
+                to the scroll margins in origin mode  */
+            if ((final === "H" || final === "f" || final === "d") && !this.origin)
+                return shift(1)
+
+            /*  scroll margins (DECSTBM), which also move the cursor home  */
+            if (final === "r") {
+                const [ top, bottom ] = params.split(";").map((n) => parseInt(n, 10) || 0)
+                const last = this.rows - 1
+                this.margins = `${Math.min(top || 1, last) + 1};${Math.min(bottom || last, last) + 1}`
+                return `\x1b[${this.margins}r${home()}`
+            }
+
+            /*  erasing of the screen above the cursor resp. entirely  */
+            if (final === "J" && (params === "1" || params === "2" || params === "3"))
+                return seq + this.draw()
+
+            /*  query of the cursor position, whose report gets translated  */
+            if (final === "n" && params === "6")
+                this.reports++
+        }
+        return seq
+    }
+
+    /*  translate the output of the program (in Latin-1, as control sequences are ASCII), keeping
+        an incomplete control sequence at its end back until the next output  */
+    output (chunk: string): string {
+        const data = this.tail + chunk
+        let out = ""
+        let pos = 0
+        this.tail = ""
+        while (pos < data.length) {
+            const esc = data.indexOf("\x1b", pos)
+            if (esc < 0) {
+                out += data.slice(pos)
+                break
+            }
+            out += data.slice(pos, esc)
+            CSI_RE.lastIndex   = esc
+            CSI_PART.lastIndex = esc
+            const m = CSI_RE.exec(data)
+            if (m !== null) {
+                out += this.csi(m[0], m[1], m[2], m[3])
+                pos  = CSI_RE.lastIndex
+            }
+            else if (CSI_PART.test(data)) {
+                this.tail = data.slice(esc)
+                break
+            }
+            else if (data[esc + 1] === "c") {
+                /*  full reset (RIS), resetting the scroll margins, and erasing the screen  */
+                this.origin  = false
+                this.margins = `2;${this.rows}`
+                out += `\x1bc\x1b[${this.margins}r${this.draw()}\x1b[2;1H`
+                pos  = esc + 2
+            }
+            else {
+                out += "\x1b"
+                pos  = esc + 1
+            }
+        }
+        return out
+    }
+
+    /*  translate the input of the terminal  */
+    input (data: string): string {
+        if (this.reports > 0)
+            data = data.replace(CPR_RE, (_, row: string, col: string) => {
+                this.reports = Math.max(0, this.reports - 1)
+                return `\x1b[${Math.max(1, parseInt(row, 10) - 1)};${col}R`
+            })
+        return data.replace(MOUSE_RE, (_, code: string, col: string, row: string, final: string) => {
+            if (row !== "1")
+                return `\x1b[<${code};${col};${parseInt(row, 10) - 1}${final}`
+
+            /*  a press of the left button onto the bar presses the button under it  */
+            const x = parseInt(col, 10)
+            const span = this.spans.find((span) => x >= span.from && x <= span.to)
+            if (code === "0" && final === "M" && span !== undefined)
+                this.press(span.button)
+            return ""
+        })
+    }
+}
 
 /*  the response of the service: its HTTP status and JSON body  */
 type PtyResponse = { status: number, data: { error?: string, running?: boolean, attached?: boolean } }
@@ -121,8 +303,9 @@ export class PtyClient {
 
     /*  attach the terminal of this process to a session, passing the bytes through in both
         directions (and the size of the terminal to it), until the user detaches (resolving null)
-        or the program ends (resolving its exit code)  */
-    attach (key: string): Promise<number | null> {
+        or the program ends (resolving its exit code), with a bar of the <buttons> on the top row
+        of the terminal (if any, see "PtyBar")  */
+    attach (key: string, buttons: ChatButton[] = []): Promise<number | null> {
         return new Promise((resolve, reject) => {
             const ws      = new WebSocket(`ws://${this.path(key)}/attach`, { headers: this.headers, handshakeTimeout: REQUEST_MS })
             const decoder = new StringDecoder("utf8")
@@ -131,8 +314,21 @@ export class PtyClient {
                 if (ws.readyState === WebSocket.OPEN)
                     ws.send(JSON.stringify(msg))
             }
+            const bar = buttons.length > 0 ? new PtyBar(buttons, (button) => {
+                if (button.keys === null)
+                    finish(null)
+                else
+                    chatButtonSend(button, (data) => { send({ type: "input", data }) }).catch(() => {})
+            }) : null
             const resize = () => {
-                send({ type: "resize", ...PtyClient.size() })
+                const size = PtyClient.size()
+                if (bar === null) {
+                    send({ type: "resize", ...size })
+                    return
+                }
+                const { output, ...shrunk } = bar.resize(size.cols, size.rows)
+                process.stdout.write(output)
+                send({ type: "resize", ...shrunk })
             }
 
             /*  restore the terminal and settle  */
@@ -145,7 +341,7 @@ export class PtyClient {
                 if (process.stdin.isTTY)
                     process.stdin.setRawMode(false)
                 process.stdin.pause()
-                process.stdout.write(RESET + "\r\n")
+                process.stdout.write((bar?.leave() ?? "") + RESET + "\r\n")
                 ws.close()
                 if (result instanceof Error)
                     reject(result)
@@ -153,13 +349,16 @@ export class PtyClient {
                     resolve(result)
             }
 
-            /*  pass the input on, except the detach key  */
+            /*  pass the input on, except the detach key and the input of the bar  */
             const input = (chunk: Buffer) => {
                 const data = decoder.write(chunk)
                 if (DETACH.test(data))
                     finish(null)
-                else
-                    send({ type: "input", data })
+                else {
+                    const passed = bar !== null ? bar.input(data) : data
+                    if (passed !== "")
+                        send({ type: "input", data: passed })
+                }
             }
 
             /*  pass the bytes through, and settle on the end, a refusal, or a failure  */
@@ -177,7 +376,7 @@ export class PtyClient {
                 if (settled)
                     return
                 if (binary) {
-                    process.stdout.write(raw)
+                    process.stdout.write(bar === null ? raw : Buffer.from(bar.output(raw.toString("latin1")), "latin1"))
                     return
                 }
                 let msg = null as { type?: unknown, code?: unknown, message?: unknown } | null
