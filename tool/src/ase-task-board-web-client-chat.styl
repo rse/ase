@@ -47,15 +47,33 @@
 
 /*  the bar between the task plan and the chat, resizing both  */
 .dsplit
+    position: relative
     flex: 0 0 6px
     border-top: 1px solid var(--c-border)
     background: var(--c-ground)
     cursor: ns-resize
     touch-action: none
 
+    /*  the grab handle in the middle of the bar  */
+    &::before
+        content: ""
+        position: absolute
+        left: 50%
+        top: 50%
+        width: 32px
+        height: 2px
+        transform: translate(-50%, -50%)
+        border-radius: 1px
+        background: var(--c-border-strong)
+    &:hover::before
+        background: var(--c-signal)
+
 /*  the bar between the task plan and the chat beside it  */
 .dbody.beside > .dsplit
     border-top: none
     border-left: 1px solid var(--c-border)
     cursor: ew-resize
+    &::before
+        width: 2px
+        height: 32px
 

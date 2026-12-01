@@ -581,6 +581,11 @@
         color: var(--c-text-soft)
         font-size: 0.6875rem
 
+        /*  always the height of two lines of key caps (plus padding and border), with centered hints  */
+        min-height: unquote("calc(2lh + 4px + 12px + 1px)")
+        text-align: center
+        align-content: center
+
 /*  the chat, edit, and close buttons of the header of the task dialog  */
 .dbtn
     border: 0
