@@ -13,12 +13,14 @@ import type { PtyStream }                     from "./ase-pty-client.js"
 import { PtyTerm }                            from "./ase-pty-term.js"
 import type { PtyRun }                        from "./ase-pty-term.js"
 import type { BoardClient }                   from "./ase-task-board-client.js"
+import { CHAT_LAYOUT, CHAT_SHARE_MIN, CHAT_SHARE_MAX } from "./ase-task-board-core.js"
+import type { ChatLayout }                    from "./ase-task-board-core.js"
 import { chatButtons, chatButtonSend }        from "./ase-task-chat-buttons.js"
 import type { ChatButton }                    from "./ase-task-chat-buttons.js"
 import { h }                                  from "./ase-task-board-tui-view.js"
 import { cx }                                 from "./ase-task-board-tui-style.js"
 import { useStdinData }                       from "./ase-task-board-tui-hooks.js"
-import { DIALOG_BODY, DIALOG_CHROME, DIALOG_WIDTH } from "./ase-task-board-tui-popup.js"
+import { DIALOG_BODY, DIALOG_WIDTH, dialogChrome } from "./ase-task-board-tui-popup.js"
 
 /*  the panes of the terminal board, each a terminal emulated for a program in a pseudo-terminal
     session of the ASE service (like the task chat of the web board): the chat pane of the task of
@@ -27,7 +29,7 @@ import { DIALOG_BODY, DIALOG_CHROME, DIALOG_WIDTH } from "./ase-task-board-tui-p
     where the read dialog, the chat pane, or the editor pane has the focus  */
 export type PaneKind  = "chat" | "editor"
 export type PaneFocus = "dialog" | PaneKind
-export type PanePlace = "below" | "beside"
+export type PanePlace = ChatLayout["place"]
 export type TermSize  = { cols: number, rows: number }
 export type TermArea  = { x: number, y: number, w: number, h: number }
 
@@ -43,11 +45,10 @@ export type TermPane = {
     size:   TermSize
 }
 
-/*  the shares of the plan in the body of the read dialog with a chat pane below resp. beside
-    it (like the default split of the web board), and the delay of coalescing the redraws  */
-const SHARE_BELOW  = 0.55
-const SHARE_BESIDE = 0.5
-const REDRAW_MS    = 20
+/*  the delay of coalescing the redraws, and the step of resizing the chat pane (in shares of
+    the body of the read dialog)  */
+const REDRAW_MS  = 20
+const SHARE_STEP = 0.05
 
 /*  the keys of the panes: switching the focus (Alt+Y, as an input chunk of its own, like the
     detach key "DETACH", resp. the "¥" which Option+Y types on macOS), and scrolling the scrollback
@@ -56,7 +57,26 @@ const REDRAW_MS    = 20
 const FOCUS    = /^(?:\x1by|\x1b\[121(?::\d*)*;(?:3|67|131|195)(?::[13])?(?:;[\d:]*)?u|¥)$/
 const SCROLL   = /^\x1b\[([56]);2~$/
 const MOUSE_RE = /\x1b\[<(\d+);(\d+);(\d+)([Mm])/g
+const KITTY_RE = /^\x1b\[(\d+)(?::(\d*))?(?::\d*)?;(\d+)(?::1)?(?:;[\d:]*)?u$/
 /*  eslint-enable no-control-regex  */
+
+/*  the resizing keys of the chat pane, as an input chunk of its own: Alt+"+" (resp. Alt+"=",
+    as "+" is shifted on some keyboard layouts) growing it, and Alt+"-" shrinking it, in the
+    legacy encoding, in the kitty keyboard protocol (Alt with at most Shift, Caps Lock, and Num
+    Lock), and as the "±" resp. "–" which Option+"+" resp. Option+"-" type on macOS  */
+export const chatResizeKey = (data: string): 1 | -1 | 0 => {
+    const grow = (c: number) => c === 0x2b || c === 0x3d ? 1 : c === 0x2d ? -1 : 0
+    if (data === "±")
+        return 1
+    if (data === "–")
+        return -1
+    if (data.length === 2 && data[0] === "\x1b")
+        return grow(data.charCodeAt(1))
+    const m = KITTY_RE.exec(data)
+    if (m === null || ((Number(m[3]) - 1) & ~(1 | 64 | 128)) !== 2)
+        return 0
+    return grow(m[2] !== undefined && m[2] !== "" ? Number(m[2]) : Number(m[1]))
+}
 
 /*  the width of the read dialog: the whole screen in the task viewer, the whole board width
     with a chat pane beside the plan, and else at most its maximum width  */
@@ -64,21 +84,22 @@ export const dialogWidth = (columns: number, viewer: boolean, beside: boolean): 
     viewer ? columns : beside ? columns - 2 : Math.min(columns - 2, DIALOG_WIDTH)
 
 /*  the areas of the body of the read dialog (see "renderDialog") of a width on a screen: the
-    part of the plan (resp. of the editor pane), and the chat pane (if any) below resp. beside it,
-    with its button bar and, below a separator, its terminal  */
-export const paneLayout = (columns: number, rows: number, width: number, chat: boolean, place: PanePlace) => {
-    const body = { x: Math.floor((columns - width) / 2) + 1, y: DIALOG_BODY, w: width - 2, h: rows - DIALOG_CHROME }
+    part of the plan (resp. of the editor pane), and the chat pane (if any) below resp. beside it
+    (by the share of the plan of its layout), with its button bar and, below a separator, its
+    terminal, where the read dialog has a number of footer lines (see "dialogFoot")  */
+export const paneLayout = (columns: number, rows: number, width: number, chat: boolean, layout: ChatLayout, foot: number) => {
+    const body = { x: Math.floor((columns - width) / 2) + 1, y: DIALOG_BODY, w: width - 2, h: rows - dialogChrome(foot) }
     if (!chat)
         return { plan: body, chat: null }
     let plan: TermArea
     let pane: TermArea
-    if (place === "below") {
-        const planH = Math.max(1, Math.min(body.h - 4, Math.round((body.h - 1) * SHARE_BELOW)))
+    if (layout.place === "below") {
+        const planH = Math.max(1, Math.min(body.h - 4, Math.round((body.h - 1) * layout.below)))
         plan = { ...body, h: planH }
         pane = { ...body, y: body.y + planH + 1, h: Math.max(3, body.h - planH - 1) }
     }
     else {
-        const planW = Math.max(4, Math.round((body.w - 1) * SHARE_BESIDE))
+        const planW = Math.max(4, Math.min(body.w - 11, Math.round((body.w - 1) * layout.beside)))
         plan = { ...body, w: planW }
         pane = { ...body, x: body.x + planW + 1, w: Math.max(1, body.w - planW - 1) }
     }
@@ -109,10 +130,10 @@ const linesOf = (body: TermArea, rows: number, divider: number | null, rules: { 
 
 /*  the lines of the read dialog with its panes (see "paneLayout"), resp. of the window of the
     editor pane of a new task (see "windowLayout")  */
-export const paneLines = (columns: number, rows: number, width: number, chat: boolean, place: PanePlace): Lines => {
-    const { plan, chat: pane } = paneLayout(columns, rows, width, chat, place)
-    const body    = { x: plan.x, y: plan.y, w: width - 2, h: rows - DIALOG_CHROME }
-    const divider = pane !== null && place === "beside" ? plan.x + plan.w : null
+export const paneLines = (columns: number, rows: number, width: number, chat: boolean, layout: ChatLayout, foot: number): Lines => {
+    const { plan, chat: pane } = paneLayout(columns, rows, width, chat, layout, foot)
+    const body    = { x: plan.x, y: plan.y, w: width - 2, h: rows - dialogChrome(foot) }
+    const divider = pane !== null && layout.place === "beside" ? plan.x + plan.w : null
     const rules   = [ { row: body.y - 1 }, { row: body.y + body.h } ] as { row: number, from?: number }[]
     if (pane !== null && divider === null)
         rules.push({ row: plan.y + plan.h }, { row: pane.bar.y + 1 })
@@ -258,15 +279,43 @@ const useModeMirror = (focused: TermPane | null): void => {
     }, [])
 }
 
-/*  the panes of the terminal board: the chat pane and the editor pane, the focus, the placement
-    of the chat pane, and their actions, where the areas of their terminals on the screen (for
-    passing the mouse reports on) are set while rendering, and where their sessions are started
-    and ended through the board API of the service, like the ones of the web board  */
-export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: string | null) => void) => {
-    const [ state, setState ] = React.useState({ chat: null as TermPane | null, editor: null as TermPane | null, focus: "dialog" as PaneFocus })
-    const [ place, setPlace ] = React.useState<PanePlace>("below")
-    const [ ,      setTick  ] = React.useState(0)
+/*  the panes of the terminal board: the chat pane and the editor pane, the focus, the layout of
+    the chat pane (taken from the persisted <stored> one, and changes persisted via <persist>),
+    and their actions, where the areas of their terminals on the screen (for passing the mouse
+    reports on) are set while rendering, and where their sessions are started and ended through
+    the board API of the service, like the ones of the web board  */
+export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: string | null) => void,
+    stored: ChatLayout, persist: (patch: Partial<ChatLayout>) => void) => {
+    const [ state,  setState  ] = React.useState({ chat: null as TermPane | null, editor: null as TermPane | null, focus: "dialog" as PaneFocus })
+    const [ layout, setLayout ] = React.useState<ChatLayout>(stored)
+    const [ ,       setTick   ] = React.useState(0)
     const current = React.useRef(state)
+    const shown   = React.useRef(layout)
+
+    /*  take over the persisted layout (also as changed by other terminal boards of the project)  */
+    React.useEffect(() => {
+        shown.current = stored
+        setLayout(stored)
+    }, [ stored ])
+
+    /*  change the layout at once, and persist the change  */
+    const relayout = (patch: Partial<ChatLayout>) => {
+        shown.current = { ...shown.current, ...patch }
+        setLayout(shown.current)
+        persist(patch)
+    }
+
+    /*  grow (resp. shrink) the chat pane in its placement by a step (against the plan), resp.
+        reset it to its default size  */
+    const grow = (delta: 1 | -1) => {
+        const place = shown.current.place
+        const share = Math.round((shown.current[place] - delta * SHARE_STEP) * 100) / 100
+        relayout({ [place]: Math.min(CHAT_SHARE_MAX, Math.max(CHAT_SHARE_MIN, share)) })
+    }
+    const regrow = () => {
+        const place = shown.current.place
+        relayout({ [place]: CHAT_LAYOUT[place] })
+    }
     const areas   = React.useRef<{ chat: TermArea | null, editor: TermArea | null }>({ chat: null, editor: null })
     const timer   = React.useRef<ReturnType<typeof setTimeout> | null>(null)
     const opening = React.useRef(false)
@@ -411,15 +460,16 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
     const press = (action: BarAction): void => {
         const chat = current.current.chat
         if (action === "place")
-            setPlace((p) => p === "below" ? "beside" : "below")
+            relayout({ place: shown.current.place === "below" ? "beside" : "below" })
         else if (chat === null || action === "close" || action.keys === null)
             closeChat()
         else
             chatButtonSend(action, (data) => { chat.stream.input(data) }).catch(() => {})
     }
 
-    /*  pass the input on to the focused pane: switch the focus (Alt+Y), suspend the chat
-        (Alt+X in the chat pane), scroll the scrollback (Shift+PgUp/PgDn, resp. the wheel where the
+    /*  pass the input on to the focused pane: switch the focus (Alt+Y), suspend the chat (Alt+X
+        in the chat pane), resize the chat pane (Alt+"+"/"-" in the chat pane, as the read dialog
+        takes "+"/"-" itself), scroll the scrollback (Shift+PgUp/PgDn, resp. the wheel where the
         program does not report the mouse), and pass the mouse reports within the terminal of the
         pane on (translated into it, where the program reports the mouse), and all other input
         (back at the bottom of the scrollback)  */
@@ -435,6 +485,11 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
             return
         if (pane.kind === "chat" && DETACH.test(data)) {
             closeChat()
+            return
+        }
+        const delta = pane.kind === "chat" ? chatResizeKey(data) : 0
+        if (delta !== 0) {
+            grow(delta)
             return
         }
         const page = SCROLL.exec(data)
@@ -479,8 +534,8 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
     }, [])
 
     return {
-        chat: state.chat, editor: state.editor, focus: state.focus, focused, place, areas,
-        openChat, closeChat, openEditor, resize, setFocus, scroll, press, togglePlace: () => { press("place") }
+        chat: state.chat, editor: state.editor, focus: state.focus, focused, place: layout.place, layout, areas,
+        openChat, closeChat, openEditor, resize, setFocus, scroll, press, grow, regrow, togglePlace: () => { press("place") }
     }
 }
 

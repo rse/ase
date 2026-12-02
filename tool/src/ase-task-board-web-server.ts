@@ -19,6 +19,7 @@ import { Task }                  from "./ase-task.js"
 import { userId }                from "./ase-service-otel-common.js"
 import { Config }                from "./ase-config-core.js"
 import { configSchema, webColorDefaults, webColorNames } from "./ase-config-schema.js"
+import { paletteColors }         from "./ase-task-board-tui-style.js"
 import { buildBoard, boardToWire, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents } from "./ase-task-board-core.js"
 import { diffHunks, diffMarkdown, diffMarksToHTML } from "./ase-task-board-diff.js"
 import { layoutGraph, drawGraphSVG } from "./ase-task-board-graph.js"
@@ -593,6 +594,15 @@ const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): voi
             h.response({ users: Task.users(log), self: userId() }))
     })
 
+    /*  the colors of the terminal boards ("board.tui.color.*", null for the default color
+        of the terminal), like the colors of the web boards (see "/task-board/colors.css")  */
+    server.route({
+        method:  "GET",
+        path:    "/task-board/api/tui-colors",
+        handler: guarded((_request, h) =>
+            h.response(paletteColors(log)))
+    })
+
     /*  the dependency graph as SVG, reduced onto the tasks matching the
         filter query plus their direct predecessors and successors
         (and without the standalone tasks for "standalone=false", and
@@ -1122,23 +1132,43 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
     service, through the shell, to support values with arguments or quoting) in a pseudo-terminal
     session of the service on a text of a task (resp. of a new task) in a temporary file of the
     service, answering the key of the session, and the end of the editing, ending the session (if
-    it runs) and answering the edited text (if any), where the temporary file is removed  */
+    it runs) and answering the edited text (if any), where the temporary file is removed; as the
+    board attaches to the editor at once and never re-attaches, an editor without a client (e.g.
+    of a killed board) ends after a short idle time, and the temporary file of an editing ended
+    without its end (e.g. by a killed board) is removed a while after its editor ended  */
+const EDITOR_IDLE_MIN = 1
+const EDITOR_KEEP_MS  = 60 * 1000
 const registerEditorRoutes = (server: Hapi.Server, log: Log, pty: PtyBinding): void => {
     const size  = (value: unknown): number | null =>
         typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= SIZE_MAX ? value : null
     const keyOf = (id: string | null) => id !== null ? `edit:task:${id}` : "edit:new"
-    const files = new Map<string, string>()
+    const files = new Map<string, { file: string, ended: number | null }>()
 
     /*  take the edited text of a session (if any), removing its temporary file  */
     const take = async (key: string): Promise<string | null> => {
-        const file = files.get(key)
-        if (file === undefined)
+        const entry = files.get(key)
+        if (entry === undefined)
             return null
         files.delete(key)
-        const text = await fs.promises.readFile(file, "utf8").catch(() => null)
-        await fs.promises.rm(path.dirname(file), { recursive: true, force: true })
+        const text = await fs.promises.readFile(entry.file, "utf8").catch(() => null)
+        await fs.promises.rm(path.dirname(entry.file), { recursive: true, force: true })
         return text
     }
+
+    /*  remove the temporary files of the editings ended without their end  */
+    setInterval(() => {
+        const now = Date.now()
+        for (const [ key, entry ] of files) {
+            if (pty.running(key))
+                entry.ended = null
+            else if (entry.ended === null)
+                entry.ended = now
+            else if (now - entry.ended >= EDITOR_KEEP_MS) {
+                log.write("info", `board: removing the temporary file of the abandoned editing "${key}"`)
+                take(key).catch(() => null)
+            }
+        }
+    }, EDITOR_KEEP_MS / 2).unref()
 
     /*  the start of the editor  */
     server.route({
@@ -1169,7 +1199,7 @@ const registerEditorRoutes = (server: Hapi.Server, log: Log, pty: PtyBinding): v
             await take(key)
             const dir  = await fs.promises.mkdtemp(path.join(os.tmpdir(), "ase-task-"))
             const file = path.join(dir, `${id ?? "new-task"}.md`)
-            files.set(key, file)
+            files.set(key, { file, ended: null })
             await fs.promises.writeFile(file, p.text, "utf8")
             const editor = (process.env.EDITOR ?? "").trim() || "vi"
             const shell  = process.platform === "win32" ?
@@ -1178,7 +1208,7 @@ const registerEditorRoutes = (server: Hapi.Server, log: Log, pty: PtyBinding): v
             const env    = ptyTermEnv({ ...process.env, ASE_TASK_FILE: file })
             let started: boolean
             try {
-                started = await pty.start(key, { ...shell, cwd: Task.projectRoot(), env, cols, rows, idle: 0 })
+                started = await pty.start(key, { ...shell, cwd: Task.projectRoot(), env, cols, rows, idle: EDITOR_IDLE_MIN })
             }
             catch (err: unknown) {
                 await take(key)

@@ -15,7 +15,7 @@
                 <span v-if="editing?.id !== ''" class="where"><span class="val">{{ task.group }}</span> ▷ <span class="val">{{ task.status }}</span></span>
                 <span class="dgap"></span>
                 <button v-if="editing === null" class="dbtn" title="edit (e)" @click="startEdit(false)">✎</button>
-                <button v-if="chatTask !== task.id" class="dbtn" title="show chat (x, Alt+X)" @click="toggleChat(task.id)">❯</button>
+                <button v-if="chatTask !== task.id" class="dbtn" title="show chat (x)" @click="toggleChat(task.id)">❯</button>
                 <button v-if="watched === null" class="dbtn" title="close (ESC)" @click="leaveEdit(true)">✕</button>
             </div>
 
@@ -82,12 +82,13 @@
                 <Chat v-if="chatTask === task.id" :id="task.id" :key="task.id" />
             </div>
 
-            <!--  the footer: the key hints  -->
+            <!--  the footer: the key hints (those of the task dialog itself toggled by "?")  -->
             <div v-if="editing?.keymap === 'vim'" class="dfoot"><kbd>:w</kbd><span class="action">saves</span><span class="sep">·</span><kbd>:q</kbd><span class="action">cancels</span><span class="sep">·</span><kbd>:q!</kbd><span class="action">discards</span></div>
             <div v-else-if="editing?.keymap === 'emacs'" class="dfoot"><kbd>C-x C-s</kbd><span class="action">saves</span><span class="sep">·</span><kbd>C-x C-c</kbd><span class="action">cancels</span></div>
             <div v-else-if="editing !== null" class="dfoot"><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd><span class="action">saves</span><span class="sep">·</span><kbd>ESC</kbd><span class="action">cancels</span></div>
             <div v-else-if="chatFocused" class="dfoot"><kbd>Alt</kbd>+<kbd>X</kbd><span class="action">suspends chat</span></div>
-            <div v-else class="dfoot"><template v-if="tab === 0 && taskDiff !== null"><kbd>#</kbd><span class="action">clears diff</span><span class="sep">·</span></template><kbd>←</kbd>/<kbd>→</kbd>/<kbd>⇤</kbd>/<kbd>⇥</kbd><span class="action">switches tab</span><span class="sep">·</span><kbd>↑</kbd>/<kbd>↓</kbd>/<kbd>⇈</kbd>/<kbd>⇊</kbd><span class="action">scrolls</span><span class="sep">·</span><kbd>e</kbd><span class="action">edits</span><span class="sep">·</span><kbd>E</kbd><span class="action">edits by prompt</span><span class="sep">·</span><kbd>R</kbd><span class="action">requests by prompt</span><br><kbd>x</kbd><span class="action">chats</span><span class="sep">·</span><kbd>X</kbd><span class="action">places chat</span><span class="sep">·</span><kbd>T</kbd><span class="action">transitions</span><span class="sep">·</span><kbd>A</kbd><span class="action">assigns</span><span class="sep">·</span><kbd>D</kbd><span class="action">deletes</span><span class="sep">·</span><kbd>L</kbd><span class="action">cycles theme</span><template v-if="watched === null"><span class="sep">·</span><kbd>⏎</kbd>/<kbd>ESC</kbd><span class="action">closes</span></template></div>
+            <div v-else-if="surface.keys" class="dfoot"><template v-if="tab === 0 && taskDiff !== null"><kbd>#</kbd><span class="action">clears diff</span><span class="sep">·</span></template><kbd>←</kbd>/<kbd>→</kbd>/<kbd>⇤</kbd>/<kbd>⇥</kbd><span class="action">switches tab</span><span class="sep">·</span><kbd>↑</kbd>/<kbd>↓</kbd>/<kbd>⇈</kbd>/<kbd>⇊</kbd><span class="action">scrolls</span><span class="sep">·</span><kbd>e</kbd><span class="action">edits</span><span class="sep">·</span><kbd>E</kbd><span class="action">edits by prompt</span><span class="sep">·</span><kbd>R</kbd><span class="action">requests by prompt</span><br><kbd>x</kbd><span class="action">chats</span><span class="sep">·</span><kbd>X</kbd><span class="action">places chat</span><span class="sep">·</span><kbd>T</kbd><span class="action">transitions</span><span class="sep">·</span><kbd>A</kbd><span class="action">assigns</span><span class="sep">·</span><kbd>D</kbd><span class="action">deletes</span><span class="sep">·</span><kbd>L</kbd><span class="action">cycles theme</span><span class="sep">·</span><kbd>?</kbd><span class="action">hides key hints</span><template v-if="watched === null"><span class="sep">·</span><kbd>⏎</kbd>/<kbd>ESC</kbd><span class="action">closes</span></template></div>
+            <div v-else class="dfoot"><kbd>?</kbd><span class="action">shows key hints</span></div>
         </div>
     </div>
 </template>

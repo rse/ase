@@ -17,7 +17,7 @@ import { useBoardState }                      from "./ase-task-board-tui-state.j
 import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
 import { handleMouse, handleKey }             from "./ase-task-board-tui-control.js"
 import { h, renderLanes, renderGraph, renderAgents, renderFlow, renderStats } from "./ase-task-board-tui-view.js"
-import { palette, loadPalette, cx }           from "./ase-task-board-tui-style.js"
+import { palette, applyPalette, cx }          from "./ase-task-board-tui-style.js"
 import { sanitize, renderDialog, renderConfirm, renderTransfer, renderAssign, renderPrompt, renderBusy } from "./ase-task-board-tui-popup.js"
 import { useMouseReports }                    from "./ase-task-board-tui-hooks.js"
 import {
@@ -119,14 +119,14 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
         rows:  renderChatPane(panes.chat, geo.chat.bar.w, geo.chat.bar.h + geo.chat.term.h, panes.place)
     } : null
     const scrolls  = "⇧PgUp/⇧PgDn: scroll back"
-    const paneKeys = panes.focus === "chat" ? `⌥Y: switch focus · ⌥X: suspend chat · ${scrolls}` :
+    const paneKeys = panes.focus === "chat" ? `⌥Y: switch focus · ⌥X: suspend chat · ⌥+/⌥-: resize chat · ${scrolls}` :
         panes.focus === "editor" ? `${panes.chat !== null ? "⌥Y: switch focus · " : ""}quit the editor to save the task · ${scrolls}` : null
 
     /*  the frame of the focused pane, over the read dialog resp. the window of a new task  */
     const frame    = dialog !== null && panes.focus === "chat" && geo.chat !== null ?
-        renderFrame(geo.chat.term, paneLines(columns, rows, geo.width, true, panes.place)) :
+        renderFrame(geo.chat.term, paneLines(columns, rows, geo.width, true, panes.layout, geo.foot)) :
         dialog !== null && panes.focus === "editor" && inDialog ?
-            renderFrame(geo.plan, paneLines(columns, rows, geo.width, panes.chat !== null, panes.place)) :
+            renderFrame(geo.plan, paneLines(columns, rows, geo.width, panes.chat !== null, panes.layout, geo.foot)) :
             panes.focus === "editor" && panes.editor !== null && !inDialog ?
                 renderFrame(windowLayout(columns, rows).body, windowLines(columns, rows)) : []
 
@@ -156,7 +156,9 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
             diffed:  dialogDiff,
             editor,
             pane,
-            keys:    paneKeys
+            keys:    paneKeys,
+            hints:   surface.keys,
+            foot:    geo.foot
         }) : null,
         panes.editor !== null && !inDialog ? renderEditorWindow(panes.editor, columns, rows) : null,
         ...frame,
@@ -267,7 +269,7 @@ export const runTUI = async (log: Log, watched?: string): Promise<void> => {
     const initial = await client.model()
     if (watched !== undefined && !initial.board.cards.has(watched))
         throw new Error(`board: no task "${watched}"`)
-    loadPalette(log)
+    applyPalette(await client.tuiColors())
 
     /*  defer stderr log output while Ink draws, as it bypasses patchConsole  */
     log.defer(true)

@@ -451,7 +451,7 @@ const dialogKeys: Record<string, (id: string) => void> = {
 
 /*  in the task dialog, RETURN and ESC close it (except in the task viewer, as a browser tab
     cannot be closed by its page), "e" edits its plan, "E" edits it by a prompt, "R" requests it by a prompt,
-    "x" (and Alt+X, see "onChatKey") shows or hides the chat about it, "X" places it beside resp.
+    "x" shows or hides the chat about it (as does Alt+X within the chat, see "onChatKey"), "X" places it beside resp.
     below the task plan, "D" deletes, "T" transitions, and "A" assigns its task,
     "#" clears the diff of its plan, "L" cycles the color theme,
     the left/right arrows (also Tab/Shift+Tab) switch its tab, and the up/down arrows and PgUp/PgDn scroll its content  */
@@ -484,6 +484,10 @@ const onDialogKey = (ev: KeyboardEvent) => {
     else if (ev.key === "L" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
         ev.preventDefault()
         cycleTheme()
+    }
+    else if (ev.key === "?" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+        ev.preventDefault()
+        toggle("keys", "")
     }
     else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Tab") {
         ev.preventDefault()
@@ -912,16 +916,11 @@ const onPromptKey = (ev: KeyboardEvent) => {
 const inChat = (target: EventTarget | null): boolean =>
     target instanceof Element && target.closest("#chat") !== null
 
-/*  show resp. hide the chat of the task dialog with Alt+X also while the chat has the keys (in
-    the capture phase, before the terminal emulator sees the key, and by its code, as Alt+X types
-    a character on macOS), but not within an input outside the chat (like the task plan editor,
-    whose Emacs keymap binds it)  */
+/*  hide (suspend) the chat of the task dialog with Alt+X only while the chat has the keys, like
+    the terminal board (in the capture phase, before the terminal emulator sees the key, and by its
+    code, as Alt+X types a character on macOS)  */
 const onChatKey = (ev: KeyboardEvent) => {
-    if (task.value === null || !ev.altKey || ev.ctrlKey || ev.metaKey || ev.code !== "KeyX")
-        return
-    const target = ev.target
-    if (!inChat(target) && target instanceof HTMLElement
-        && (target.isContentEditable || target.matches("input, textarea, select")))
+    if (task.value === null || !ev.altKey || ev.ctrlKey || ev.metaKey || ev.code !== "KeyX" || !inChat(ev.target))
         return
     ev.preventDefault()
     ev.stopImmediatePropagation()
@@ -979,7 +978,7 @@ export const controlStart = () => {
         Mousetrap.bind("s", () => { if (board.value !== null && view.value === "graph" && task.value === null) toggle("standalone", "") })
         Mousetrap.bind("v", () => { if (task.value === null) cycleView() })
         Mousetrap.bind("V", () => { if (task.value === null) cycleView(true) })
-        Mousetrap.bind("?", () => { if (board.value !== null) toggle("keys", "") })
+        Mousetrap.bind("?", () => { if (board.value !== null && task.value === null) toggle("keys", "") })
         Mousetrap.bind("U", () => { if (task.value === null) copyLoginURL() })
         Mousetrap.bind("/", (ev) => {
             if (task.value !== null || view.value === "agents" || view.value === "flow")
@@ -992,7 +991,7 @@ export const controlStart = () => {
     /*  the single-key bindings ignore the keys within the chat, too  */
     Mousetrap.stopCallback = (ev, element, combo) => inChat(element) || stopCallback.call(Mousetrap, ev, element, combo)
 
-    /*  (in the task dialog, "onDialogKey" handles it, as only keydown passes from its document)  */
+    /*  (in the task dialog, "onDialogKey" handles it and "?", as only keydown passes from its document)  */
     Mousetrap.bind("L", () => { if (task.value === null) cycleTheme() })
     window.addEventListener("keydown", onBusyKey, true)
     window.addEventListener("keydown", onChatKey, true)

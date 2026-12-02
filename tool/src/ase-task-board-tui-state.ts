@@ -11,7 +11,7 @@ import type Log                               from "./ase-lib-log.js"
 import {
     BoardState, byCreation, toneOf, busyAgents, agentsDigest, assignable, viewOrder
 }                                             from "./ase-task-board-core.js"
-import type { Board, Surface, SurfaceFlag, SurfaceList, SurfaceView, StoreState, AgentsState } from "./ase-task-board-core.js"
+import type { Board, Surface, SurfaceFlag, SurfaceList, SurfaceView, StoreState, AgentsState, ChatLayout } from "./ase-task-board-core.js"
 import type { BoardClient, BoardModel }       from "./ase-task-board-client.js"
 import type * as TaskFormat                   from "./ase-task-format.js"
 import { filterBoard, dropStandalone }        from "./ase-task-board-filter.js"
@@ -22,7 +22,7 @@ import type { GraphLayout }                   from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, flowState }      from "./ase-task-board-flow.js"
 import type { Flow }                          from "./ase-task-board-flow.js"
 import { fitGroups }                          from "./ase-task-board-tui-view.js"
-import { dialogTabs, planLines, planDiffLines, attachmentLines } from "./ase-task-board-tui-popup.js"
+import { dialogTabs, planLines, planDiffLines, attachmentLines, dialogFoot } from "./ase-task-board-tui-popup.js"
 import { pulseFrames }                        from "./ase-task-board-tui-style.js"
 import { assignOptions, relocate, transferEntries, mouseReporting } from "./ase-task-board-tui-model.js"
 import type { Sel, Carry, DialogState, PromptState, AssignState } from "./ase-task-board-tui-model.js"
@@ -71,7 +71,16 @@ const useSurface = (log: Log) => {
         })
     }
 
-    return { surface, toggle, setHeights, toggleFlag }
+    /*  change the layout of the chat pane of the TUI surface  */
+    const setChat = (patch: Partial<ChatLayout>): void => {
+        BoardState.setChat("tui", patch).then((state) => {
+            setSurface(state.tui)
+        }).catch((err: unknown) => {
+            log.write("warning", `board: changing chat layout failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
+
+    return { surface, toggle, setHeights, toggleFlag, setChat }
 }
 
 /*  the state of the terminal board (resp. with a task id, of the task viewer): all state,
@@ -81,7 +90,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const { exit } = useApp()
     const { columns, rows } = useWindowSize()
     const [ all,     setBoard   ] = React.useState<Board>(initial.board)
-    const { surface, toggle, setHeights, toggleFlag } = useSurface(log)
+    const { surface, toggle, setHeights, toggleFlag, setChat } = useSurface(log)
     const [ view,    setView    ] = React.useState<SurfaceView>(() => watched !== undefined ? "lanes" : surface.view)
     const [ filter,  setFilter  ] = React.useState("")
     const [ typing,  setTyping  ] = React.useState(false)
@@ -372,10 +381,11 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         beside the plan), and the areas of its body, of its panes, and of the window of the editor
         pane of a new task, where an editor pane runs in the read dialog of its task, else in
         its own window  */
-    const panes    = useTermPanes(log, client, setNotice)
+    const panes    = useTermPanes(log, client, setNotice, surface.chat, setChat)
     const dialogAt = (chat: boolean) => {
         const width = dialogWidth(columns, watched !== undefined, chat && panes.place === "beside")
-        return { width, ...paneLayout(columns, rows, width, chat, panes.place) }
+        const foot  = dialogFoot(width, surface.keys, chat, watched !== undefined)
+        return { width, foot, ...paneLayout(columns, rows, width, chat, panes.layout, foot) }
     }
     const geo      = dialogAt(panes.chat !== null)
     const winArea  = windowLayout(columns, rows).body

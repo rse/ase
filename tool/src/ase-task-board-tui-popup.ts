@@ -316,9 +316,45 @@ export const tabLayout = (tabs: string[], first: number, tab: number, innerW: nu
     return { lead, width, used, items, less: f > 0, more: last < tabs.length }
 }
 
-/*  the number of non-content rows of the read dialog (borders, two
-    header lines, the tab bar, four separators, and the footer)  */
-export const DIALOG_CHROME = 10
+/*  the number of non-content rows of the read dialog (borders, two header lines, the tab bar,
+    four separators, and the footer of a number of lines)  */
+export const dialogChrome = (foot: number): number => 9 + foot
+
+/*  the key hints of the read dialog itself  */
+export const dialogHints = (o: { diffed: boolean, chat: boolean, viewer: boolean }): string[] => [
+    ...(o.diffed ? [ "#: clear diff" ] : []),
+    "←/→/⇤/⇥: switch tab", "↑/↓/⇈/⇊: scroll", "e: edit", "E: edit by prompt", "R: request by prompt", "x: chat",
+    ...(o.chat ? [ "X: place chat", "+/-/0: resize plan", "⌥Y: switch focus" ] : []),
+    "T: transition", "A: assign", "D: delete", "M: toggle mouse", "?: hide key hints",
+    o.viewer ? "q: quit" : "⏎/ESC: close"
+]
+
+/*  fill key hints into the fewest lines (at least two, at most four) of an inner width of the
+    read dialog, breaking between the hints  */
+export const fillHints = (items: string[], innerW: number): string[] => {
+    const width = Math.max(1, innerW - 2)
+    for (let n = 2; ; n++) {
+        const lines = Array.from({ length: n }, () => "")
+        let   k     = 0
+        let   fits  = true
+        for (const item of items) {
+            while (k < n - 1 && lines[k] !== "" && (lines[k] + " · " + item).length > width)
+                k++
+            const next = lines[k] + (lines[k] !== "" ? " · " : "") + item
+            if (next.length > width && lines[k] !== "")
+                fits = false
+            lines[k] = next
+        }
+        if (fits || n >= 4)
+            return lines
+    }
+}
+
+/*  the number of footer lines of the read dialog of a width: the key hints of the read dialog
+    itself (always counting the optional ones, so that the layout stays the same), resp. one
+    line without them  */
+export const dialogFoot = (width: number, hints: boolean, chat: boolean, viewer: boolean): number =>
+    hints ? fillHints(dialogHints({ diffed: true, chat, viewer }), width - 2).length : 1
 
 /*  the screen row of the first content row of the read dialog (below its top border, two
     header lines, the tab bar, and three separators)  */
@@ -332,12 +368,14 @@ export const DIALOG_WIDTH  = 110
 
 /*  the parameters of the read dialog, with the rendered rows of an editor pane replacing the
     plan (if any), the rendered rows of a chat pane below the plan (with the rows of the plan)
-    resp. beside it (with the columns of the plan), and the key hints of a focused pane  */
+    resp. beside it (with the columns of the plan), the key hints of a focused pane, whether
+    the key hints are shown at all, and the number of footer lines (see "dialogFoot")  */
 type DialogArgs = {
     card: Card | undefined, group: string | undefined, id: string, pred: string[], succ: string[],
     tint: (id: string) => string | undefined, tabs: string[], tab: number, first: number, scroll: number,
     lines: DialogLine[], width: number, columns: number, rows: number, notice: string | null, viewer: boolean, diffed: boolean,
-    editor: React.ReactElement[] | null, pane: { below: boolean, size: number, rows: React.ReactElement[] } | null, keys: string | null
+    editor: React.ReactElement[] | null, pane: { below: boolean, size: number, rows: React.ReactElement[] } | null, keys: string | null,
+    hints: boolean, foot: number
 }
 
 /*  the segments of the dependencies row of the read dialog within its inner width:
@@ -798,7 +836,7 @@ const renderDialogRow = (key: number, line: DialogLine | undefined, bar: string,
     a chat pane beside it), where an editor pane replaces the plan  */
 export const renderDialog = ({
     card, group, id, pred, succ, tint, tabs, tab, first, scroll, lines, width, columns, rows, notice, viewer, diffed,
-    editor, pane, keys: paneKeys
+    editor, pane, keys: paneKeys, hints, foot: footN
 }: DialogArgs) => {
     /*  without a background fill, every inner cell has to be written
         explicitly (with spaces) to hide the dimmed board underneath  */
@@ -807,7 +845,7 @@ export const renderDialog = ({
     /*  the rows and columns of the plan, with the column of the sign before and the columns
         of the scroll bar behind its text  */
     const left   = Math.floor((columns - width) / 2)
-    const bodyH  = rows - DIALOG_CHROME
+    const bodyH  = rows - dialogChrome(footN)
     const viewH  = pane?.below === true ? pane.size : bodyH
     const bodyW  = (pane?.below === false ? pane.size : innerW) - 3
     const maxS   = Math.max(0, lines.length - viewH)
@@ -838,7 +876,7 @@ export const renderDialog = ({
     const leftW  = Math.max(0, titleW - right.length - 2 - groupW)
     const head   = title.length > leftW ? title.slice(0, Math.max(0, leftW - 1)) + "…" : title
     const fill   = " ".repeat(Math.max(0, leftW - head.length))
-    const pos    = editor !== null ? "" : `lines ${s + 1}–${Math.min(lines.length, s + viewH)} of ${lines.length} `
+    const pos    = editor !== null ? "" : `[ lines ${s + 1}–${Math.min(lines.length, s + viewH)} of ${lines.length} ]`
 
     /*  the dependencies: predecessors on the left, successors on the right  */
     const segs   = refSegs(pred, succ, tint, innerW)
@@ -854,19 +892,33 @@ export const renderDialog = ({
         { text: " ".repeat(Math.max(0, lay.width - lay.used)) + (lay.more ? "▷" : " "), color: palette.dim, bold: false, inverse: false }
     ]
 
-    /*  the horizontal separator, extended over the side borders to join them with T-glyphs  */
-    const separator = (key: string) => h(Box, { key, marginLeft: -1, width, flexShrink: 0 },
-        h(Text, cx("dim"), "├" + "─".repeat(innerW) + "┤"))
+    /*  the horizontal separator, extended over the side borders to join them with T-glyphs,
+        optionally with a label ending one column before an inner column  */
+    const separator = (key: string, label = "", end = innerW) => {
+        const rule = "─".repeat(innerW)
+        const at   = end - label.length - 1
+        const line = label !== "" && at >= 1 ? rule.slice(0, at) + label + rule.slice(at + label.length) : rule
+        return h(Box, { key, marginLeft: -1, width, flexShrink: 0 }, h(Text, cx("dim"), "├" + line + "┤"))
+    }
 
-    /*  the key hints (resp. those of a focused pane), or instead the status notice of an edit,
-        truncated to the free width  */
-    const free   = Math.max(0, innerW - pos.length - 1)
-    const keys   = (notice !== null ? " " + sanitize(notice) : paneKeys !== null ? " " + paneKeys :
-        (diffed ? " #: clear diff ·" : "") +
-        " ←/→/⇤/⇥: switch tab · ↑/↓/⇈/⇊: scroll · e: edit · E: edit by prompt · R: request by prompt · x: chat · " +
-        (pane !== null ? "X: place chat · ⌥Y: switch focus · " : "") +
-        "T: transition · A: assign · D: delete · M: toggle mouse · " +
-        (viewer ? "q: quit" : "⏎/ESC: close")).slice(0, free)
+    /*  the position in the plan, in the bottom border of the plan (the separator above the
+        chat pane below it, resp. the one above the footer, below the plan beside it)  */
+    const posEnd = pane?.below === false ? pane.size : innerW
+
+    /*  the key hints (resp. those of a focused pane), filled into the footer lines (breaking
+        between the hints), else instead the status notice of an edit, and with the key hints
+        hidden, only the status notice resp. the hint for showing them (where a focused pane
+        takes "?" itself), each line centered  */
+    const filled = fillHints(paneKeys !== null ? paneKeys.split(" · ") :
+        dialogHints({ diffed, chat: pane !== null, viewer }), innerW)
+    const texts  = !hints ? [ notice !== null ? sanitize(notice) : paneKeys !== null ? "⌥Y, then ?: show key hints" : "?: show key hints" ] :
+        notice !== null ? [ sanitize(notice) ] : filled
+    const foot   = Array.from({ length: footN }, (_, k) => ({ text: texts[k] ?? "", signal: notice !== null && k === 0 }))
+    const footer = foot.map((line, k) => {
+        const text = line.text.slice(0, Math.max(0, innerW - 2))
+        return h(Text, { key: `foot-${k}`, ...cx("hint", line.signal && "signal") },
+            text.padStart(Math.floor((innerW + text.length) / 2)).padEnd(innerW))
+    })
 
     /*  the rows of the plan (resp. of the editor pane), and the rows of the chat pane below
         (after a separator) resp. beside them (after a vertical separator), with a separator
@@ -876,7 +928,7 @@ export const renderDialog = ({
         lines.length <= viewH ? " " : (i >= thumbY && i < thumbY + thumbH ? "█" : "░"), bodyW))
     const paneW  = innerW - (pane?.below === false ? pane.size + 1 : 0)
     const body   = pane === null ? plan : pane.below ?
-        [ ...plan, separator("sep-pane"), pane.rows[0], separator("sep-bar"), ...pane.rows.slice(1) ] :
+        [ ...plan, separator("sep-pane", pos), pane.rows[0], separator("sep-bar"), ...pane.rows.slice(1) ] :
         Array.from({ length: bodyH }, (_, i) => i === 1 ?
             h(Box, { key: `split-${i}`, width: innerW + 1, flexShrink: 0 },
                 plan[i], h(Text, cx("dim"), "├"),
@@ -902,9 +954,7 @@ export const renderDialog = ({
             h(Text, { key: k, color: seg.color, bold: seg.bold, inverse: seg.inverse }, seg.text))),
         separator("sep-tabs"),
         ...body,
-        separator("sep-foot"),
-        h(Box, {},
-            h(Text, cx("hint", notice !== null && "signal"), keys),
-            h(Text, cx("hint"), pos.padStart(Math.max(0, innerW - keys.length)))))
+        separator("sep-foot", pane?.below === true ? "" : pos, posEnd),
+        ...footer)
 }
 

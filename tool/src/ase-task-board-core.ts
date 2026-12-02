@@ -126,9 +126,10 @@ export const boardFromWire = (wire: BoardWire): Board => {
 }
 
 /*  the per-surface view state: the shown view (the lanes, the dependency graph, the statistics, the agents,
-    or the agent graph), minimized lanes, collapsed phases, resized lanes (with their height weights), and
-    whether the task titles, the key hints, and the standalone tasks of the graph are shown  */
-export type Surface     = { view: SurfaceView, minimized: string[], collapsed: string[], heights: Record<string, number>, titles: boolean, keys: boolean, standalone: boolean }
+    or the agent graph), minimized lanes, collapsed phases, resized lanes (with their height weights),
+    whether the task titles, the key hints, and the standalone tasks of the graph are shown, and the
+    layout of the chat pane  */
+export type Surface     = { view: SurfaceView, minimized: string[], collapsed: string[], heights: Record<string, number>, titles: boolean, keys: boolean, standalone: boolean, chat: ChatLayout }
 export type SurfaceView = "lanes" | "graph" | "stats" | "agents" | "flow"
 
 /*  the displayed names of the views (the persisted view ids being kept short)  */
@@ -237,6 +238,20 @@ export const splitHeight = (total: number, weights: number[], min = 0): number[]
 export const laneWeight = (surface: Surface, lane: LaneSpec): number =>
     surface.heights[lane.status] ?? lane.weight
 
+/*  the layout of the chat pane of the terminal board: its placement below resp. beside the
+    plan, and the shares of the plan in both placements (like the default split of the web
+    board), with their limits  */
+export const CHAT_SHARE_MIN = 0.1
+export const CHAT_SHARE_MAX = 0.9
+const chatShare  = v.pipe(v.number(), v.minValue(CHAT_SHARE_MIN), v.maxValue(CHAT_SHARE_MAX))
+const chatSchema = v.object({
+    place:  v.optional(v.picklist([ "below", "beside" ]), "below"),
+    below:  v.optional(chatShare, 0.55),
+    beside: v.optional(chatShare, 0.5)
+})
+export type ChatLayout = v.InferOutput<typeof chatSchema>
+export const CHAT_LAYOUT: ChatLayout = { place: "below", below: 0.55, beside: 0.5 }
+
 /*  the valibot schema of the persisted board state  */
 const surfaceSchema = v.object({
     view:       v.optional(v.picklist([ "lanes", "graph", "stats", "agents", "flow" ]), "lanes"),
@@ -248,10 +263,15 @@ const surfaceSchema = v.object({
     titles:     v.optional(v.pipe(v.union([ v.boolean(), v.string() ]),
         v.transform((t) => typeof t === "boolean" ? t : t === "all")), false),
     keys:       v.optional(v.boolean(), true),
-    standalone: v.optional(v.boolean(), true)
+    standalone: v.optional(v.boolean(), true),
+
+    /*  the chat pane: its placement and the shares of the plan below resp. beside it  */
+    chat:       v.optional(chatSchema, CHAT_LAYOUT)
 })
 const stateSchema = v.object({
-    tui: v.optional(surfaceSchema, { view: "lanes", minimized: [], collapsed: [], heights: {}, titles: false, keys: true, standalone: true })
+    tui: v.optional(surfaceSchema, {
+        view: "lanes", minimized: [], collapsed: [], heights: {}, titles: false, keys: true, standalone: true, chat: CHAT_LAYOUT
+    })
 })
 
 /*  reusable functionality: the persisted board state of the user per project in
@@ -383,6 +403,13 @@ export class BoardState {
         return BoardState.update((state) => {
             state[surface].heights = Object.fromEntries(Object.entries({ ...state[surface].heights, ...entries })
                 .filter((entry): entry is [ string, number ] => entry[1] !== null))
+        })
+    }
+
+    /*  change the layout of the chat pane (its placement resp. the share of the plan)  */
+    static setChat (surface: keyof State, patch: Partial<ChatLayout>): Promise<State> {
+        return BoardState.update((state) => {
+            state[surface].chat = { ...state[surface].chat, ...patch }
         })
     }
 }

@@ -13,6 +13,7 @@ import { boardFromWire, TaskConflict }      from "./ase-task-board-core.js"
 import type { Board, BoardWire, StoreState, AgentsState } from "./ase-task-board-core.js"
 import type { Stats, StatsRange }           from "./ase-task-board-stats.js"
 import type { TaskLifecycle }               from "./ase-task-format.js"
+import type { PaletteColors }               from "./ase-task-board-tui-style.js"
 import { appendLines }                      from "./ase-agent-relay-core.js"
 import type { AgentPresence, AgentLine }    from "./ase-agent-relay-core.js"
 
@@ -125,6 +126,11 @@ export class BoardClient {
     /*  the users of "project.users" and the current user  */
     async users (): Promise<{ users: string[], self: string }> {
         return this.data("GET", "/api/users")
+    }
+
+    /*  the colors of the terminal boards (null for the default color of the terminal)  */
+    async tuiColors (): Promise<PaletteColors> {
+        return this.data("GET", "/api/tui-colors")
     }
 
     /*  the statistics of the tasks matching a filter query within a time range  */

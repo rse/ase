@@ -543,14 +543,23 @@ const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
 /*  handle a key press within the read dialog (where "X", which arrives as "x" with the shift
     modifier under the kitty keyboard protocol, places the chat pane below resp. beside the plan)  */
 const handleDialogKey = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>, input: string, key: Key): void => {
-    const { setDialog, dialogW, dialogBodyH, tabLabels, dialogSel, dialogScroll, dialogDiff, clearDiff, startEdit, watched, panes } = ctx
+    const { setDialog, dialogW, dialogBodyH, tabLabels, dialogSel, dialogScroll, dialogDiff, clearDiff, startEdit, watched, panes, toggleFlag } = ctx
     const page = Math.max(1, dialogBodyH - 2)
+
+    /*  (under the kitty keyboard protocol, "+" may arrive as "=" with the shift modifier)  */
+    const plus = !key.meta && (input === "+" || (input === "=" && key.shift))
     if (watched !== undefined ? input === "q" : key.escape || key.return)
         setDialog(null)
     else if (input === "e")
         startEdit(dialog.id)
     else if ((input === "X" || (input === "x" && key.shift)) && panes.chat !== null)
         panes.togglePlace()
+    else if ((plus || (!key.meta && input === "-")) && panes.chat !== null)
+        panes.grow(plus ? -1 : 1)
+    else if (input === "0" && panes.chat !== null)
+        panes.regrow()
+    else if (input === "?")
+        toggleFlag("keys")
     else if (input === "#" && dialogDiff)
         clearDiff()
     else if (key.leftArrow || key.rightArrow || key.tab) {
@@ -785,7 +794,7 @@ const handleTaskKey = (ctx: BoardCtx, input: string, key: Key, target: string): 
         startPrompt(target)
     else if (shifted("r"))
         startRequest(target)
-    else if (input === "x" && !key.shift)
+    else if (input === "x" && !key.shift && !key.meta)
         startChat(target)
     else
         return false

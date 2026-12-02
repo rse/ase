@@ -278,8 +278,8 @@ tool ended starts again when shown again.
 A shown chat has the focus, framed in the signal color, and then takes
 all keys: a click onto the task plan gives them back to the task
 dialog, a click into the chat to the chat again, and `Alt`+`X` (resp.
-`Option`+`X`) suspends the chat also while it has the keys: it is
-hidden, while the agent tool keeps running. The chat shows light colors, with Claude in
+`Option`+`X`) suspends the chat while it has the keys (and only then,
+as `x` does it otherwise): it is hidden, while the agent tool keeps running. The chat shows light colors, with Claude in
 its light color theme, mapped onto dark ones while the board shows
 its dark color theme.
 
@@ -294,7 +294,13 @@ in a wide task dialog, resp. the button `⬓` below it again, remembered
 in the browser, as does `X` while the task dialog has the keys, unless
 the window is too narrow.
 Dragging the bar between the task plan and the chat resizes both,
-remembered in the browser, too.
+remembered in the browser, too. In the terminal board, `+` resp. `-`
+grows resp. shrinks the task plan against the chat (its height above,
+its width beside the chat), and `0` resets both, while the task dialog
+has the keys, and `Alt`+`+` resp. `Alt`+`-` (resp. `Option`+`+` resp.
+`Option`+`-`, also with `=` for `+`) grows resp. shrinks the chat while
+it has the keys, where the placement and both sizes are remembered for
+the project (shared by all terminal boards of the user).
 
 In the terminal board, the chat runs in the *chat pane*, and the
 `$EDITOR` of `e` and `N` in the *editor pane*: a terminal emulated
@@ -304,14 +310,17 @@ the same as a detachable chat (the optional dependency `node-pty` and a
 `project.service.auth` other than `none`), else `x`, `e`, and `N` are
 refused with a notice naming the reason. Like the web board, the
 terminal board starts the chat and the editor through the *ASE*
-service, so the chat runs in the same light theme in both. Closing the task dialog
-suspends the chat, while a running editor keeps it open until it ends.
+service, so the chat runs in the same light theme in both. Closing the
+task dialog suspends the chat, while a running editor keeps it open
+until it ends. An editor left without its terminal board (e.g. of a
+killed one) is ended by the service after a minute.
 
 A pane takes all keys while it has the focus (its terminal then framed
 by thick lines in the signal color), except `Alt`+`Y` (resp.
 `Option`+`Y`), which moves the focus between the task dialog (resp. the
 editor pane replacing its plan) and the chat pane, as does a click,
-`Alt`+`X` in the chat pane, and `Shift`+`PgUp`/`PgDn` (resp. the mouse
+`Alt`+`X` in the chat pane, `Alt`+`+`/`-` in the chat pane, and
+`Shift`+`PgUp`/`PgDn` (resp. the mouse
 wheel, unless the program reports the mouse), which scrolls its
 scrollback. The panes show no inline images.
 
@@ -627,9 +636,15 @@ lower-case letter under the kitty keyboard protocol.
 - `PgUp`/`PgDn`: Scroll the content by one page.
 - `e`: Edit the task plan.
 - `#`: Clear the diff of the last change of the task plan.
-- `Alt`+`X`: Show or suspend the chat, also while it has the keys.
-  See **Task Chat**.
+- `Alt`+`X`: Suspend the chat while it has the keys. See **Task Chat**.
 - `X`: Place the chat beside resp. below the task plan. See **Task Chat**.
+- `+`/`-`/`0`: Grow, shrink, resp. reset the task plan against the chat
+  (terminal board only). See **Task Chat**.
+- `Alt`+`+`/`-`: Grow resp. shrink the chat while it has the keys
+  (terminal board only). See **Task Chat**.
+- `?`: Hide or show the key hints of the task dialog (persisted, shared
+  with the key hint lines of the board); the terminal board fills them
+  into as many lines as needed (at least two).
 - `Alt`+`Y`: Move the focus between the task dialog (resp. the editor
   pane) and the chat pane (terminal board only). See **Task Chat**.
 - `Shift`+`PgUp`/`PgDn`: Scroll the scrollback of the focused pane
@@ -702,7 +717,8 @@ The following configuration keys (on scope `user` or `project`, see
   The colors of the four color roles of the terminal board (default:
   `grey`, `default`, `blue`, and `red`), each either `default` (the
   foreground color of the terminal), a color name, `#rgb`, `#rrggbb`,
-  `ansi256(`*n*`)`, or `rgb(`*r*`,`*g*`,`*b*`)`.
+  `ansi256(`*n*`)`, or `rgb(`*r*`,`*g*`,`*b*`)`, served by the *ASE*
+  service like the colors of the web board.
 
 - `board.web.color.dim`, `board.web.color.normal`,
   `board.web.color.accent`, `board.web.color.signal`:
@@ -755,7 +771,8 @@ The following configuration keys (on scope `user` or `project`, see
   `collapsed` phases, the `heights` of the resized lanes (as their weights
   within their phase), and whether the task `titles` are wrapped onto
   multiple lines, the key hint lines are shown (`keys`), and the graph
-  shows the `standalone` tasks.
+  shows the `standalone` tasks, and the layout of the `chat` pane (its
+  `place` and the shares of the task plan `below` and `beside` it).
 
   The display state of the web board is instead kept per project in the
   local storage of each browser, shared by all its tabs showing the web board.
