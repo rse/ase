@@ -7,7 +7,7 @@
 import type React                             from "react"
 import { Box, Text }                          from "ink"
 
-import type { Task }                          from "./ase-task.js"
+import type { TaskParts, TaskAttachment }    from "./ase-task-board-client.js"
 import { cardLabel, groupLabel, attachmentTabs, isDiff, diffTones, dataLang, dataSpans, clampLines } from "./ase-task-board-core.js"
 import type { Card }                          from "./ase-task-board-core.js"
 import { diffHunks, changedWords }            from "./ase-task-board-diff.js"
@@ -89,11 +89,9 @@ const checkbox = (line: Line): Line => {
     return line
 }
 
-/*  the attachments of a task plan and the parts of a task plan, as fetched
-    exclusively through the task interface (null if no longer existing, an
-    error if loading failed, undefined while still loading)  */
-type Attachment = Awaited<ReturnType<typeof Task.attachments>>[number]
-export type PlanParts  = { keys: Map<string, string>, body: string, atts: Attachment[] } | null | Error | undefined
+/*  the parts of a task plan, as fetched from the service (null if no longer
+    existing, an error if loading failed, undefined while still loading)  */
+export type PlanParts  = TaskParts | null | Error | undefined
 
 /*  a line of the read dialog  */
 type DialogLine = { text: string, color?: string, bold?: boolean, mask?: number[], sign?: string, tint?: string }
@@ -176,7 +174,7 @@ export const planDiffLines = (before: PlanParts, after: PlanParts, id: string, w
     data or its (lazily loaded) file content, rendered as Markdown for a
     Markdown type, syntax-highlighted for a YAML or JSON type, colored per
     line for a diff, as a placeholder if binary, and else verbatim  */
-export const attachmentLines = (att: Attachment, content: Buffer | Error | undefined, width: number): DialogLine[] => {
+export const attachmentLines = (att: TaskAttachment, content: Buffer | Error | undefined, width: number): DialogLine[] => {
     const markdown = /^text\/markdown\b/i.test(att.type.trim())
     const out      = headerLines(([
         [ "Type", att.type ], [ "Desc", att.desc ], [ "Created", att.created ?? "" ], [ "Modified", att.modified ?? "" ]
@@ -821,24 +819,25 @@ export const renderDialog = ({
     const titleW = Math.max(0, innerW - 2 - 4)
 
     /*  the header: task group (if any, and not for an epic), task id (behind "≡",
-        and of an epic also behind "♛"), and title on the left (with the title cut as needed), lane
-        group and status on the right (dropped if even the task group and id would not fit otherwise)  */
+        and of an epic also behind "♛"), and title (cut as needed), followed (after two spaces) by
+        lane group and status (dropped if even the task group and id would not fit otherwise)  */
     const title  = card !== undefined ? cardLabel(card).replace(/^(\S+) ▶ /, "$1 ") : id
     const tgroup = card !== undefined ? groupLabel(card) : ""
     const epic   = tgroup !== "" && tgroup === id
     const prefix = tgroup !== "" && !epic ? `♛ ${tgroup} ▶ ` : ""
     const groupW = prefix.length + (epic ? 4 : 2)
     let   right  = card !== undefined ? `${group !== undefined ? `${group} ▷ ` : ""}${card.status}` : ""
-    if (id.length + 3 + groupW + right.length > titleW)
+    if (id.length + 4 + groupW + right.length > titleW)
         right = ""
     else if (right !== "")
-        right = " " + right
+        right = "  " + right
     const lane   = right !== "" && card !== undefined ? card.status : ""
 
     /*  the id is rendered inverse with one extra space on each side,
         preceded by the task group between "♛" and "▶" in bold  */
     const leftW  = Math.max(0, titleW - right.length - 2 - groupW)
-    const head   = title.length > leftW ? title.slice(0, Math.max(0, leftW - 1)) + "…" : title.padEnd(leftW)
+    const head   = title.length > leftW ? title.slice(0, Math.max(0, leftW - 1)) + "…" : title
+    const fill   = " ".repeat(Math.max(0, leftW - head.length))
     const pos    = editor !== null ? "" : `lines ${s + 1}–${Math.min(lines.length, s + viewH)} of ${lines.length} `
 
     /*  the dependencies: predecessors on the left, successors on the right  */
@@ -893,7 +892,7 @@ export const renderDialog = ({
             h(Text, { color: tint(id) }, head.slice(id.length)),
             h(Text, cx("dim"), right.slice(0, right.length - lane.length)),
             h(Text, cx("dim", "bold"), lane),
-            " ",
+            fill + " ",
             h(Text, cx("dim", !viewer && "inverse"), viewer ? "   " : " X "),
             " "),
         separator("sep-title"),

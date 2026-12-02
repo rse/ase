@@ -8,15 +8,13 @@ import React                                  from "react"
 import { Box, Text }                          from "ink"
 
 import type Log                               from "./ase-lib-log.js"
-import { ptyInstalled, ptyTermEnv }           from "./ase-pty-process.js"
 import { PtyClient, DETACH }                  from "./ase-pty-client.js"
 import type { PtyStream }                     from "./ase-pty-client.js"
 import { PtyTerm }                            from "./ase-pty-term.js"
 import type { PtyRun }                        from "./ase-pty-term.js"
-import { chatOpen }                           from "./ase-chat-core.js"
+import type { BoardClient }                   from "./ase-task-board-client.js"
 import { chatButtons, chatButtonSend }        from "./ase-task-chat-buttons.js"
 import type { ChatButton }                    from "./ase-task-chat-buttons.js"
-import { parseTool }                          from "./ase-setup-common.js"
 import { h }                                  from "./ase-task-board-tui-view.js"
 import { cx }                                 from "./ase-task-board-tui-style.js"
 import { useStdinData }                       from "./ase-task-board-tui-hooks.js"
@@ -59,13 +57,6 @@ const FOCUS    = /^(?:\x1by|\x1b\[121(?::\d*)*;(?:3|67|131|195)(?::[13])?(?:;[\d
 const SCROLL   = /^\x1b\[([56]);2~$/
 const MOUSE_RE = /\x1b\[<(\d+);(\d+);(\d+)([Mm])/g
 /*  eslint-enable no-control-regex  */
-
-/*  the reason why the panes cannot run (resp. null if they can): without the optional
-    dependency "node-pty", and without the authentication of the ASE service  */
-export const paneRefusal = (log: Log): string | null =>
-    !ptyInstalled() ? "requires the optional dependency \"node-pty\" of ASE, which is not installed" :
-        !PtyClient.permitted(log) ? "requires the authentication of the ASE service " +
-            "(\"project.service.auth\" other than \"none\")" : null
 
 /*  the width of the read dialog: the whole screen in the task viewer, the whole board width
     with a chat pane beside the plan, and else at most its maximum width  */
@@ -184,7 +175,8 @@ export const paneBar = (width: number, place: PanePlace) => {
 }
 
 /*  render the shown lines of the terminal of a pane into an area of a width and height, with
-    every cell written (with spaces), cut resp. padded to the area  */
+    every cell written (with spaces), cut resp. padded to the area, keyed by the pane kind
+    (as the rows of the editor pane and the chat pane below it are siblings)  */
 export const renderTermRows = (pane: TermPane, width: number, height: number) => {
     const lines = pane.term.lines()
     return Array.from({ length: height }, (_, y) => {
@@ -196,7 +188,7 @@ export const renderTermRows = (pane: TermPane, width: number, height: number) =>
             runs.push(run)
             used += run.width
         }
-        return h(Box, { key: `term-${y}`, width, flexShrink: 0 },
+        return h(Box, { key: `${pane.kind}-${y}`, width, flexShrink: 0 },
             ...runs.map((run, k) => h(Text, {
                 key: k, wrap: "truncate", color: run.fg, backgroundColor: run.bg, bold: run.bold, italic: run.italic,
                 underline: run.underline, inverse: run.inverse, dimColor: run.dim, strikethrough: run.strike
@@ -205,16 +197,17 @@ export const renderTermRows = (pane: TermPane, width: number, height: number) =>
     })
 }
 
-/*  render the chat pane into its area: its button bar (with the buttons inverse in accent color,
-    like the tabs of the read dialog), followed by its terminal (the read dialog draws the separator
-    between both, as it joins its borders)  */
+/*  render the chat pane into its area: its button bar (with the chat buttons inverse in accent color,
+    like the tabs of the read dialog, and the place and close buttons inverse in dim color, like its
+    close button), followed by its terminal (the read dialog draws the separator between both)  */
 export const renderChatPane = (pane: TermPane, width: number, height: number, place: PanePlace) => {
     const items = paneBar(width, place)
     const segs  = [] as React.ReactElement[]
     let   x     = 0
     for (const item of items) {
+        const style = typeof item.action === "string" ? cx("dim", "inverse") : cx("accent", "bold", "inverse")
         segs.push(h(Text, { key: `gap-${item.x}` }, " ".repeat(item.x - x)))
-        segs.push(h(Text, { key: `item-${item.x}`, ...cx("accent", "bold", "inverse") }, item.text))
+        segs.push(h(Text, { key: `item-${item.x}`, ...style }, item.text))
         x = item.x + item.text.length
     }
     segs.push(h(Text, { key: "gap-end" }, " ".repeat(Math.max(0, width - x))))
@@ -267,8 +260,9 @@ const useModeMirror = (focused: TermPane | null): void => {
 
 /*  the panes of the terminal board: the chat pane and the editor pane, the focus, the placement
     of the chat pane, and their actions, where the areas of their terminals on the screen (for
-    passing the mouse reports on) are set while rendering  */
-export const useTermPanes = (log: Log, setNotice: (notice: string | null) => void) => {
+    passing the mouse reports on) are set while rendering, and where their sessions are started
+    and ended through the board API of the service, like the ones of the web board  */
+export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: string | null) => void) => {
     const [ state, setState ] = React.useState({ chat: null as TermPane | null, editor: null as TermPane | null, focus: "dialog" as PaneFocus })
     const [ place, setPlace ] = React.useState<PanePlace>("below")
     const [ ,      setTick  ] = React.useState(0)
@@ -319,18 +313,16 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
     }
 
     /*  open the chat pane of a task at a terminal size, starting the detachable chat about the
-        task with the agent tool of "$ASE_TOOL" (in the session of "ase task chat"), unless it runs
-        already, and replacing the chat pane of another task  */
+        task through the service (in the session of "ase task chat", like the web board), unless
+        it runs already, and replacing the chat pane of another task  */
     const openChat = async (id: string, size: TermSize): Promise<void> => {
         if (opening.current)
             return
         opening.current = true
         try {
-            const envTool = process.env.ASE_TOOL ?? ""
-            const tool    = parseTool(envTool !== "" ? envTool : "claude")
-            const { client, key } = await chatOpen(log,
-                { tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable: true }, size, true)
-            const other = current.current.chat
+            const key    = await board.chatStart(id, size)
+            const client = await PtyClient.connect(log, "chat")
+            const other  = current.current.chat
             if (other !== null)
                 drop(other)
             const pane = attach("chat", id, client, key, size, (result) => {
@@ -353,35 +345,34 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
         setNotice(`chat about task "${pane.id}" suspended (it keeps running)`)
     }
 
-    /*  run $EDITOR on a file in the editor pane of a task (resp. without one, of a new task) at a
-        terminal size, through the shell (to support values with arguments or quoting), passing the
-        file via the environment to avoid quoting it, until it ends (resp. fails with a non-zero
-        exit code), where the session never ends while detached (as the file is waited for) and
-        is ended on a failure  */
-    const openEditor = async (id: string | null, file: string, size: TermSize): Promise<void> => {
-        const client = await PtyClient.connect(log, "edit")
-        const key    = id !== null ? `edit:task:${id}` : "edit:new"
-        const editor = (process.env.EDITOR ?? "").trim() || "vi"
-        const shell  = process.platform === "win32" ?
-            { file: process.env.ComSpec ?? "cmd.exe", args: [ "/d", "/s", "/c", `"${editor} "%ASE_TASK_FILE%""` ] } :
-            { file: "/bin/sh", args: [ "-c", `${editor} "$ASE_TASK_FILE"` ] }
-        const env    = ptyTermEnv({ ...process.env, ASE_TASK_FILE: file })
-        if (!await client.start(key, { ...shell, cwd: process.cwd(), env, ...size, idle: 0 }))
-            throw new Error(`edit: the editor of ${id !== null ? `task "${id}"` : "a new task"} runs already elsewhere`)
-        const code = await new Promise<number>((resolve, reject) => {
-            const pane = attach("editor", id, client, key, size, (result) => {
-                if (result instanceof Error)
-                    reject(result)
-                else
-                    resolve(result)
+    /*  run $EDITOR of the service on a text in the editor pane of a task (resp. without one, of a
+        new task) at a terminal size, until it ends (resp. fails with a non-zero exit code), and
+        return the edited text, where the editing is ended through the service in any case  */
+    const openEditor = async (id: string | null, text: string, size: TermSize): Promise<string> => {
+        const key = await board.editorStart(id, text, size)
+        let   code: number
+        try {
+            const client = await PtyClient.connect(log, "edit")
+            code = await new Promise<number>((resolve, reject) => {
+                const pane = attach("editor", id, client, key, size, (result) => {
+                    if (result instanceof Error)
+                        reject(result)
+                    else
+                        resolve(result)
+                })
+                update({ editor: pane, focus: "editor" })
             })
-            update({ editor: pane, focus: "editor" })
-        }).catch(async (err: unknown) => {
-            await client.kill(key).catch(() => false)
+        }
+        catch (err: unknown) {
+            await board.editorEnd(id).catch(() => null)
             throw err
-        })
+        }
+        const edited = await board.editorEnd(id)
         if (code !== 0)
             throw new Error(`edit: editor ended with exit code ${code}`)
+        if (edited === null)
+            throw new Error("edit: edited text lost")
+        return edited
     }
 
     /*  resize the terminal of a pane to the size of its area  */
@@ -475,13 +466,13 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
     const focused = state.focus === "chat" ? state.chat : state.focus === "editor" ? state.editor : null
     useModeMirror(focused)
 
-    /*  on leaving the terminal board, suspend the chat and end the editor  */
+    /*  on leaving the terminal board, suspend the chat and end the editing  */
     React.useEffect(() => () => {
         const { chat, editor } = current.current
         chat?.stream.close()
         if (editor !== null) {
             editor.stream.close()
-            editor.client.kill(editor.key).catch(() => false)
+            board.editorEnd(editor.id).catch(() => null)
         }
         if (timer.current !== null)
             clearTimeout(timer.current)

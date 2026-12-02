@@ -9,60 +9,14 @@ import { ofetch }                           from "ofetch"
 import open                                 from "open"
 
 import type Log                             from "./ase-lib-log.js"
-import { Task }                             from "./ase-task.js"
 import { serviceEnsure, SERVICE_HOST, serviceAuth } from "./ase-service.js"
 import { writeStdout }                      from "./ase-lib-stdio.js"
 
 /*  internal command options type  */
 interface BoardOpts {
-    web?:        boolean
-    open?:       boolean
-    text?:       boolean
-    agentRelay?: string
-    task?:       string
-}
-
-/*  render the lane overview (and the agents passed by the agent relay, if any)
-    as plain text, for use without a terminal  */
-const textOverview = async (log: Log, relay?: string): Promise<string> => {
-    const { buildBoard, cardLabel, editMarker, effortMarker, fetchAgents, busyAgents, agentLabel, agentStatus } = await import("./ase-task-board-core.js")
-    const [ board, agents ] = await Promise.all([ buildBoard(log), fetchAgents(log, relay) ])
-    const busy  = busyAgents(agents)
-    const out   = [
-        `⧉ ASE: Task Board · project: ${Task.projectId(log)} · mode: ${board.mode} · tasks: ${board.cards.size}`,
-        ""
-    ]
-    for (const group of board.groups) {
-        out.push(`━ ${group.title}`)
-        for (const lane of group.lanes) {
-            const cards = board.lanes.get(lane.status) ?? []
-            out.push(`  ${lane.status}${lane.active ? " (active)" : ""} · ${cards.length}`)
-            for (const c of cards) {
-                /*  mark the task (like the terminal board) with the state of its edit requests,
-                    and with its effort size  */
-                const edit  = editMarker(c)
-                const size  = effortMarker(c)
-                const marks = (edit !== "" ? ` ${edit}` : "") + (size !== "" ? ` ${size}` : "")
-                out.push(`    ${cardLabel(c).replace(c.id, c.id + marks)}` +
-                    (busy.has(c.id) ? ` ⚙ ${busy.get(c.id)!.map((agent) => agent.name).join(", ")}` : ""))
-            }
-        }
-    }
-    if (agents !== null) {
-        out.push(`━ agents · ${agents.connected ? agents.agents.length : "agent relay unreachable"}`)
-        for (const agent of agents.agents) {
-            const op = agent.recent.at(-1)
-            out.push(`  ${agent.state === "busy" ? "●" : "○"} ${agentLabel(agent)} · ${agentStatus(agent)}`)
-            if (op !== undefined)
-                out.push(`    ${op.task !== "" ? `${op.task}: ` : ""}${op.msg}`)
-        }
-    }
-    for (const w of board.warnings)
-        out.push(`⚠ ${w}`)
-
-    /*  make the lines safe for the terminal (strip control characters,
-        e.g. in the texts passed by the agent relay)  */
-    return out.map((line) => line.replace(/\p{Cc}/gu, "")).join("\n") + "\n"
+    web?:  boolean
+    open?: boolean
+    task?: string
 }
 
 /*  CLI sub-command "ase task board"  */
@@ -123,23 +77,17 @@ export default class TaskBoardCommand {
                 "print its URL (for another browser), and open it in the default browser")
             .option("--no-open", "with --web: only print the URL of the web board, " +
                 "without opening it in the default browser")
-            .option("-t, --text", "print the lane overview as plain text and exit")
-            .option("--agent-relay <url>", "agent relay to receive the live presence of the agents from, " +
-                "as \"ase[s]://<addr>:<port>[/<token>]\" (default: the configured \"project.relay.url\", else none; " +
-                "the web board always follows the configured one)")
             .option("-T, --task <id>", "show only the task dialog of the given task as a task viewer, " +
-                "following all its changes live (with --text or without a terminal: print its plan and exit)")
+                "following all its changes live")
             .action(async (opts: BoardOpts) => {
-                /*  refuse the task viewer on an unknown task  */
-                const plan = opts.task !== undefined ? await Task.load(this.log, opts.task) : ""
-                if (opts.task !== undefined && plan === "")
-                    throw new Error(`board: no task "${opts.task}"`)
-
-                /*  serve and open the web board  */
+                /*  serve and open the web board (resp. the task viewer of a task, refused on an unknown task)  */
                 if (opts.web === true) {
-                    if (opts.agentRelay !== undefined)
-                        this.log.write("warning", "board: \"--agent-relay\" is ignored by the web board, " +
-                            "which follows the configured \"project.relay.url\"")
+                    if (opts.task !== undefined) {
+                        const { BoardClient } = await import("./ase-task-board-client.js")
+                        const client = await BoardClient.connect(this.log)
+                        if (await client.source(opts.task) === null)
+                            throw new Error(`board: no task "${opts.task}"`)
+                    }
 
                     /*  print and open URLs with separate one-time login nonces, as the
                         default browser consumes its nonce before the printed URL is used  */
@@ -150,18 +98,16 @@ export default class TaskBoardCommand {
                     return
                 }
 
-                /*  print the plain text overview (resp. the plan of the task
-                    of the task viewer) if requested or without a terminal  */
-                if (opts.text === true || !process.stdout.isTTY || !process.stdin.isTTY) {
-                    await writeStdout(opts.task !== undefined ? plan : await textOverview(this.log, opts.agentRelay))
-                    return
-                }
+                /*  refuse the terminal board without an interactive terminal  */
+                if (!process.stdout.isTTY || !process.stdin.isTTY)
+                    throw new Error("board: the terminal board requires an interactive terminal " +
+                        "(use \"--web\" for the web board)")
 
                 /*  run the interactive terminal board, with the production build of React
                     (its development build records a never cleared performance measure per render)  */
                 process.env.NODE_ENV ??= "production"
                 const { runTUI } = await import("./ase-task-board-tui.js")
-                await runTUI(this.log, opts.agentRelay, opts.task)
+                await runTUI(this.log, opts.task)
             })
     }
 }

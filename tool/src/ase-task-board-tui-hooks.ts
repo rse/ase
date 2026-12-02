@@ -4,9 +4,6 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import fs                                     from "node:fs"
-import os                                     from "node:os"
-import path                                   from "node:path"
 import { StringDecoder }                      from "node:string_decoder"
 
 import React                                  from "react"
@@ -14,12 +11,11 @@ import { useStdin, measureElement }           from "ink"
 import type { DOMElement }                    from "ink"
 
 import type Log                               from "./ase-lib-log.js"
-import { Task }                               from "./ase-task.js"
-import { newTaskText, createTask, saveTask, TaskConflict, requestNames, requestPrompt, dataLoad } from "./ase-task-board-core.js"
+import { TaskConflict, requestNames, requestPrompt, dataLoad } from "./ase-task-board-core.js"
 import type { Board, SurfaceView, AgentsState } from "./ase-task-board-core.js"
+import type { BoardClient }                   from "./ase-task-board-client.js"
 import * as TaskFormat                        from "./ase-task-format.js"
-import { editRefused, editPrompt, requestEdit, requestsOf } from "./ase-task-request.js"
-import type { TaskRequests }                  from "./ase-task-request.js"
+import { editRefused, requestsOf }            from "./ase-task-request.js"
 import type { StatsRange }                    from "./ase-task-board-stats.js"
 import type { GraphLayout, Place }            from "./ase-task-board-graph.js"
 import { agentLogWidth, agentOpLines, agentOpHeight, AGENT_INFO_H } from "./ase-task-board-tui-view.js"
@@ -303,12 +299,13 @@ export const useBeats = (agents: AgentsState | null, view: SurfaceView) => {
     attachments) of its task and the file content of the attachment of its selected tab  */
 export const useDialogContent = (ctx: {
     log:       Log
+    client:    BoardClient
     all:       Board
     dialogId:  string | undefined
     dialogTab: number
     track:     ReturnType<typeof useBusy>["track"]
 }) => {
-    const { log, all, dialogId, dialogTab, track } = ctx
+    const { log, client, all, dialogId, dialogTab, track } = ctx
     const [ plan,  setPlan  ] = React.useState<{ id: string, parts: PlanParts, before?: PlanParts } | null>(null)
     const [ files, setFiles ] = React.useState<Map<string, Buffer | Error>>(new Map())
 
@@ -323,12 +320,11 @@ export const useDialogContent = (ctx: {
             return
         }
         let live = true
-        const load = Promise.all([ Task.parts(log, dialogId), Task.attachments(log, dialogId), dataLoad() ])
+        const load = Promise.all([ client.parts(dialogId), dataLoad() ])
         const run  = plan?.id === dialogId ? load : track({ text: "loading task", id: dialogId }, load)
-        run.then(([ parts, atts ]) => {
+        run.then(([ next ]) => {
             if (live)
                 setPlan((prev) => {
-                    const next = parts === null ? null : { ...parts, atts }
                     const same = prev?.id === dialogId && next !== null
                     return { id: dialogId, parts: next, before: !same ? undefined : planChanged(prev.parts, next) ? prev.parts : prev.before }
                 })
@@ -340,7 +336,7 @@ export const useDialogContent = (ctx: {
         return () => {
             live = false
         }
-    }, [ log, all, dialogId ])
+    }, [ log, client, all, dialogId ])
 
     /*  fetch the file content of the attachment of the selected tab, whenever the tab is selected or the plan changes
         (the latter in the background, i.e. without the busy popup)  */
@@ -355,10 +351,10 @@ export const useDialogContent = (ctx: {
             return
         const key = `${id}:${tab}`
         let live = true
-        const load = Task.attachmentContent(log, id, tab - 1)
+        const load = client.attachment(id, tab - 1)
         const run  = files.has(key) ? load : track({ text: "loading attachment of task", id }, load)
         run.then((content) =>
-            content?.content ?? new Error("no such attachment content")
+            content ?? new Error("no such attachment content")
         ).catch((err: unknown) =>
             err instanceof Error ? err : new Error(String(err))
         ).then((content) => {
@@ -368,7 +364,7 @@ export const useDialogContent = (ctx: {
         return () => {
             live = false
         }
-    }, [ log, plan, dialogId, dialogTab ])
+    }, [ client, plan, dialogId, dialogTab ])
     return { plan, setPlan, files }
 }
 
@@ -376,7 +372,7 @@ export const useDialogContent = (ctx: {
     or for a request by prompt of any name, cancelling it, and submitting it, with the
     drafts of the cancelled (or failed to be sent) prompts and requests, per task  */
 export const usePromptActions = (ctx: {
-    log:        Log
+    client:     BoardClient
     all:        Board
     cycle:      TaskFormat.TaskLifecycle | null
     agents:     AgentsState | null
@@ -386,7 +382,7 @@ export const usePromptActions = (ctx: {
     track:      ReturnType<typeof useBusy>["track"]
     promptLoad: React.RefObject<number>
 }) => {
-    const { log, all, cycle, agents, prompt, setPrompt, setNotice, track, promptLoad } = ctx
+    const { client, all, cycle, agents, prompt, setPrompt, setNotice, track, promptLoad } = ctx
 
     /*  the drafts of the prompts of cancelled (or failed to be sent) edit requests, per task  */
     const promptDrafts = React.useRef(new Map<string, { text: string, pos: number }>())
@@ -416,7 +412,7 @@ export const usePromptActions = (ctx: {
             return
         }
         const token = ++promptLoad.current
-        track({ text: "loading edit prompt of task", id }, editPrompt(log, id)).then((text) => {
+        track({ text: "loading edit prompt of task", id }, client.editPrompt(id)).then((text) => {
             if (token === promptLoad.current)
                 setPrompt({ id, text, pos: [ ...text ].length, focus: "prompt", request: null })
         }).catch((err: unknown) => {
@@ -467,9 +463,9 @@ export const usePromptActions = (ctx: {
         where the prompt may be empty only for the requests of agents not requiring their prompts,
         and is dropped for the requests of agents ignoring their prompts  */
     const submitRequest = (id: string, text: string, pos: number, name: string): void => {
-        let requests: TaskRequests
+        /*  check the request name upfront, as an invalid one keeps the popup open  */
         try {
-            requests = requestsOf(name)
+            requestsOf(name)
         }
         catch (err: unknown) {
             setNotice(`requesting task "${id}" by prompt failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -481,7 +477,7 @@ export const usePromptActions = (ctx: {
             return
         }
         setPrompt(null)
-        track({ text: `requesting "${name}" of task`, id }, requests.request(log, id, use === "ignored" ? "" : text)).then(() => {
+        track({ text: `requesting "${name}" of task`, id }, client.request(id, name, use === "ignored" ? "" : text)).then(() => {
             requestDrafts.current.delete(id)
             setNotice(`"${name}" of task "${id}" requested`)
         }).catch((err: unknown) => {
@@ -506,7 +502,7 @@ export const usePromptActions = (ctx: {
             return
         }
         setPrompt(null)
-        track({ text: "requesting edit of task", id }, requestEdit(log, id, text)).then(() => {
+        track({ text: "requesting edit of task", id }, client.request(id, "edit", text)).then(() => {
             promptDrafts.current.delete(id)
             setNotice(`edit of task "${id}" requested`)
         }).catch((err: unknown) => {
@@ -521,8 +517,7 @@ export const usePromptActions = (ctx: {
     creating a new one, in the editor pane (see "useTermPanes"), with the drafts of the
     failed to be saved texts, per task  */
 export const useEditorActions = (ctx: {
-    log:       Log
-    all:       Board
+    client:    BoardClient
     setSel:    React.Dispatch<React.SetStateAction<Sel>>
     setDialog: React.Dispatch<React.SetStateAction<DialogState | null>>
     setNotice: (notice: string | null) => void
@@ -530,30 +525,20 @@ export const useEditorActions = (ctx: {
     panes:     TermPanes
     sizeOf:    (kind: "editor" | "window") => TermSize
 }) => {
-    const { log, all, setSel, setDialog, setNotice, track, panes, sizeOf } = ctx
+    const { client, setSel, setDialog, setNotice, track, panes, sizeOf } = ctx
 
     /*  the drafts of the texts which failed to save, per task (under the empty id for a new task)  */
     const drafts = React.useRef(new Map<string, string>())
 
-    /*  run $EDITOR on a text in a temporary file, in the editor pane of a task (resp. without one,
+    /*  run $EDITOR of the service on a text, in the editor pane of a task (resp. without one,
         of a new task), and return the edited text  */
-    const runEditor = async (id: string | null, text: string): Promise<string> => {
-        const dir  = await fs.promises.mkdtemp(path.join(os.tmpdir(), "ase-task-"))
-        const file = path.join(dir, `${id ?? "new-task"}.md`)
-        try {
-            await fs.promises.writeFile(file, text, "utf8")
-            await panes.openEditor(id, file, sizeOf(id !== null ? "editor" : "window"))
-            return await fs.promises.readFile(file, "utf8")
-        }
-        finally {
-            await fs.promises.rm(dir, { recursive: true, force: true })
-        }
-    }
+    const runEditor = (id: string | null, text: string): Promise<string> =>
+        panes.openEditor(id, text, sizeOf(id !== null ? "editor" : "window"))
 
     /*  edit a task with $EDITOR; a draft which failed to save is kept and
         offered again on the next edit of the same task  */
     const edit = async (id: string): Promise<void> => {
-        const src = await track({ text: "loading task", id }, Task.source(log, id))
+        const src = await track({ text: "loading task", id }, client.source(id))
         if (src === null) {
             setNotice(`task "${id}" no longer exists`)
             return
@@ -567,7 +552,7 @@ export const useEditorActions = (ctx: {
         try {
             /*  conditionally save with the entity tag, to refuse overwriting changes
                 made meanwhile by others (e.g. an agent or the web board)  */
-            const { id: next, warning } = await track({ text: "saving task", id }, saveTask(log, id, text, src.tag))
+            const { id: next, warning } = await track({ text: "saving task", id }, client.save(id, text, src.tag))
             drafts.current.delete(id)
             if (next !== id) {
                 setSel((s) => s.id === id ? { ...s, id: next } : s)
@@ -601,8 +586,7 @@ export const useEditorActions = (ctx: {
         discards the draft (and any new task)  */
     const create = async (): Promise<void> => {
         const draft = drafts.current.get("")
-        const orig  = draft ?? await track<string>({ text: "preparing new task" },
-            Task.lifecycle(log).then((lifecycle) => newTaskText(log, all, lifecycle)))
+        const orig  = draft ?? await track({ text: "preparing new task" }, client.newText())
         const text  = await runEditor(null, orig)
         if ((draft === undefined && text === orig) || text.trim() === "") {
             drafts.current.delete("")
@@ -611,7 +595,7 @@ export const useEditorActions = (ctx: {
         }
         const id = TaskFormat.taskTextId(text)
         try {
-            const warning = await track({ text: "creating task", id }, createTask(log, id, text))
+            const warning = await track({ text: "creating task", id }, client.create(id, text))
             drafts.current.delete("")
             setSel((s) => ({ ...s, id }))
             setNotice(`task "${id}" created` + (warning !== "" ? ` (${warning})` : ""))

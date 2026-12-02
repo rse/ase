@@ -38,7 +38,8 @@ export type PtyStart = v.InferOutput<typeof startSchema>
     its path, answering whether the path is the one of a session at all, and, for other routes of
     the service (like the task chat of the web board), whether sessions may start at all (and
     else why not), whether a session runs, whether no further session may start, the start of a
-    session (see "PtyHost.start"), and the WebSocket path of attaching to a session  */
+    session (see "PtyHost.start"), the end of a session (answering whether it ran), and the
+    WebSocket path of attaching to a session  */
 export type PtyBinding = {
     active:   () => boolean
     stop:     () => Promise<void>
@@ -49,6 +50,7 @@ export type PtyBinding = {
     running:  (key: string) => boolean
     full:     () => boolean
     start:    (key: string, spec: PtySpec) => Promise<boolean>
+    kill:     (key: string) => boolean
     path:     (key: string) => string
 }
 
@@ -148,6 +150,7 @@ export const registerPtyRoutes = (server: Hapi.Server, log: Log, enabled: boolea
         running:  (key) => host.running(key),
         full:     () => host.full(),
         start,
+        kill:     (key) => host.kill(key),
         path:     (key) => `/pty/${encodeURIComponent(key)}/attach`,
         active:   () => host.active(),
         stop:     () => host.stop(),

@@ -81,6 +81,50 @@ export type Board = {
     warnings: string[]
 }
 
+/*  the board in its JSON form, as passed by the service to the terminal boards
+    (with the cards of the lanes by their task ids)  */
+export type BoardWire = {
+    mode:     string
+    groups:   GroupSpec[]
+    cards:    Card[]
+    lanes:    Record<string, string[]>
+    pred:     Record<string, string[]>
+    succ:     Record<string, string[]>
+    levels:   Record<string, number>
+    cyclic:   string[]
+    context:  string[]
+    warnings: string[]
+}
+
+/*  convert the board into its JSON form, and back  */
+export const boardToWire = (board: Board): BoardWire => ({
+    mode:     board.mode,
+    groups:   board.groups,
+    cards:    [ ...board.cards.values() ],
+    lanes:    Object.fromEntries([ ...board.lanes ].map(([ status, cards ]) => [ status, cards.map((c) => c.id) ])),
+    pred:     Object.fromEntries(board.pred),
+    succ:     Object.fromEntries(board.succ),
+    levels:   Object.fromEntries(board.levels),
+    cyclic:   [ ...board.cyclic ],
+    context:  [ ...board.context ],
+    warnings: board.warnings
+})
+export const boardFromWire = (wire: BoardWire): Board => {
+    const cards = new Map(wire.cards.map((c) => [ c.id, c ]))
+    return {
+        mode:     wire.mode,
+        groups:   wire.groups,
+        cards,
+        lanes:    new Map(Object.entries(wire.lanes).map(([ status, ids ]) => [ status, ids.flatMap((id) => cards.get(id) ?? []) ])),
+        pred:     new Map(Object.entries(wire.pred)),
+        succ:     new Map(Object.entries(wire.succ)),
+        levels:   new Map(Object.entries(wire.levels)),
+        cyclic:   new Set(wire.cyclic),
+        context:  new Set(wire.context),
+        warnings: wire.warnings
+    }
+}
+
 /*  the per-surface view state: the shown view (the lanes, the dependency graph, the statistics, the agents,
     or the agent graph), minimized lanes, collapsed phases, resized lanes (with their height weights), and
     whether the task titles, the key hints, and the standalone tasks of the graph are shown  */
@@ -837,11 +881,11 @@ export const watchTasks = (log: Log, onChange: () => Promise<void> | void,
     the agent relay is connected, and the running agents (by name)  */
 export type AgentsState = { connected: boolean, agents: AgentPresence[] }
 
-/*  resolve the agent relay of the project (from the given override, else from
-    "project.relay.url"), where a misconfigured one is warned about and ignored  */
-const boardRelay = (log: Log, relay: string | undefined): RelaySpec | null => {
+/*  resolve the agent relay of the project (from "project.relay.url"),
+    where a misconfigured one is warned about and ignored  */
+const boardRelay = (log: Log): RelaySpec | null => {
     try {
-        return relaySpec(log, relay)
+        return relaySpec(log)
     }
     catch (err: unknown) {
         log.write("warning", `board: ${err instanceof Error ? err.message : String(err)} -- agents not shown`)
@@ -877,25 +921,11 @@ export const assignable = (agent: AgentPresence): boolean =>
 const byName = (a: AgentPresence, b: AgentPresence): number =>
     a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 
-/*  fetch the agents of the project once (null without an agent relay)  */
-export const fetchAgents = async (log: Log, relay?: string): Promise<AgentsState | null> => {
-    const spec = boardRelay(log, relay)
-    if (spec === null)
-        return null
-    try {
-        return { connected: true, agents: (await new AgentRelayClient(log, spec).list()).sort(byName) }
-    }
-    catch (err: unknown) {
-        log.write("warning", `board: ${err instanceof Error ? err.message : String(err)}`)
-        return { connected: false, agents: [] }
-    }
-}
-
 /*  watch the agents of the project via the agent relay and invoke the callback initially
     and on each change of them or of the connection state, where no agent relay at all
     is reported once as null; returns a function to stop watching  */
-export const watchAgents = (log: Log, relay: string | undefined, onChange: (state: AgentsState | null) => void): (() => void) => {
-    const spec = boardRelay(log, relay)
+export const watchAgents = (log: Log, onChange: (state: AgentsState | null) => void): (() => void) => {
+    const spec = boardRelay(log)
     if (spec === null) {
         onChange(null)
         return () => {}
@@ -913,9 +943,8 @@ export const watchAgents = (log: Log, relay: string | undefined, onChange: (stat
 
 /*  a duration (in ms) in its coarsest unit, the label of an agent (its name, with its
     differing kind), its user (its user id with its user name, resp. "n/a" for an
-    older agent), its uptime (the duration since its start, measured up to its latest
-    heartbeat), and its plain-text status (its uptime, its tasks, else "none" with its
-    state, its total and last usage of the agent tool, and its host and process id)  */
+    older agent), and its uptime (the duration since its start, measured up to its latest
+    heartbeat)  */
 export const agentDuration = (ms: number): string => {
     const s = Math.max(0, Math.floor(ms / 1000))
     return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`
@@ -927,11 +956,6 @@ export const agentUser = (agent: AgentPresence): string =>
         `${agent.uid !== undefined && agent.uid >= 0 ? agent.uid : "n/a"} (${agent.user !== "" ? agent.user : "unknown"})`
 export const agentUptime = (agent: AgentPresence): string =>
     agentDuration(agent.beat - agent.started)
-export const agentStatus = (agent: AgentPresence): string =>
-    `uptime: ${agentUptime(agent)} · ` +
-    `task: ${agent.tasks.length > 0 ? agent.tasks.join(", ") : `none (${agent.state})`} · ` +
-    `usage: ${agentUsage(agent.usage?.total)} (last: ${agentUsage(agent.usage?.last)}) · ` +
-    `host: ${agent.host} · pid: ${agent.pid}`
 
 /*  a compact usage of the agent tool: its wall time, its output tokens (with
     a metric suffix), and its costs (in USD), where an unavailable field is "n/a"

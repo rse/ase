@@ -8,17 +8,15 @@ import React                                  from "react"
 import { useApp, useWindowSize }              from "ink"
 
 import type Log                               from "./ase-lib-log.js"
-import { Task }                               from "./ase-task.js"
-import { userId }                             from "./ase-service-otel-common.js"
 import {
-    buildBoard, watchTasks, BoardState, byCreation, toneOf,
-    watchAgents, busyAgents, agentsDigest, assignable, viewOrder
+    BoardState, byCreation, toneOf, busyAgents, agentsDigest, assignable, viewOrder
 }                                             from "./ase-task-board-core.js"
 import type { Board, Surface, SurfaceFlag, SurfaceList, SurfaceView, StoreState, AgentsState } from "./ase-task-board-core.js"
+import type { BoardClient, BoardModel }       from "./ase-task-board-client.js"
 import type * as TaskFormat                   from "./ase-task-format.js"
 import { filterBoard, dropStandalone }        from "./ase-task-board-filter.js"
-import { statsOf, statsRanges, effortScale }  from "./ase-task-board-stats.js"
-import type { StatsRange }                    from "./ase-task-board-stats.js"
+import { statsRanges }                        from "./ase-task-board-stats.js"
+import type { Stats, StatsRange }             from "./ase-task-board-stats.js"
 import { layoutGraph }                        from "./ase-task-board-graph.js"
 import type { GraphLayout }                   from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, flowState }      from "./ase-task-board-flow.js"
@@ -32,7 +30,7 @@ import {
     useBusy, useHitBoxes, boxAt, placesOf, useAgentsView, useBeats, usePromptActions, useEditorActions,
     useDialogContent
 }                                             from "./ase-task-board-tui-hooks.js"
-import { useTermPanes, paneLayout, windowLayout, dialogWidth, paneRefusal } from "./ase-task-board-tui-term.js"
+import { useTermPanes, paneLayout, windowLayout, dialogWidth } from "./ase-task-board-tui-term.js"
 import type { TermArea, TermSize }            from "./ase-task-board-tui-term.js"
 
 /*  the surface state of the terminal boards (shared with the other terminal boards
@@ -76,12 +74,13 @@ const useSurface = (log: Log) => {
     return { surface, toggle, setHeights, toggleFlag }
 }
 
-/*  the state of the terminal board (resp. with a task id, of the
-    task viewer): all state, the derived values, and the actions  */
-export const useBoardState = (log: Log, initial: Board, relay?: string, watched?: string) => {
+/*  the state of the terminal board (resp. with a task id, of the task viewer): all state,
+    the derived values, and the actions, where the task store and the agent relay are
+    accessed exclusively through the board API of the ASE service  */
+export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel, watched?: string) => {
     const { exit } = useApp()
     const { columns, rows } = useWindowSize()
-    const [ all,     setBoard   ] = React.useState<Board>(initial)
+    const [ all,     setBoard   ] = React.useState<Board>(initial.board)
     const { surface, toggle, setHeights, toggleFlag } = useSurface(log)
     const [ view,    setView    ] = React.useState<SurfaceView>(() => watched !== undefined ? "lanes" : surface.view)
     const [ filter,  setFilter  ] = React.useState("")
@@ -105,14 +104,15 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
     const followed = React.useRef("")
     const [ notice,  setNotice  ] = React.useState<string | null>(null)
     const [ carry,   setCarry   ] = React.useState<Carry | null>(null)
-    const [ cycle,   setCycle   ] = React.useState<TaskFormat.TaskLifecycle | null>(null)
+    const [ cycle,   setCycle   ] = React.useState<TaskFormat.TaskLifecycle | null>(initial.lifecycle)
     const [ confirm, setConfirm ] = React.useState<{ id: string, yes: boolean } | null>(null)
     const [ transfer, setTransfer ] = React.useState<{ id: string, at: string } | null>(null)
     const [ prompt,  setPrompt  ] = React.useState<PromptState | null>(null)
     const [ assign,  setAssign  ] = React.useState<AssignState | null>(null)
+    const [ online,  setOnline  ] = React.useState(false)
     const [ store,   setStore   ] = React.useState<StoreState | null>(null)
     const [ relayed, setRelayed ] = React.useState<AgentsState | null | undefined>(undefined)
-    const [ usage,   setUsage   ] = React.useState<Awaited<ReturnType<typeof Task.listUsage>> | null>(null)
+    const [ stats,   setStats   ] = React.useState<Stats | null>(null)
     const [ range,   setRange   ] = React.useState<StatsRange>("total")
     const [ grow,    setGrow    ] = React.useState(false)
     const editing = React.useRef(false)
@@ -135,21 +135,6 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
 
     /*  the last left click (cell and time), for detecting double clicks  */
     const lastClick = React.useRef<{ x: number, y: number, at: number } | null>(null)
-
-    /*  fetch the task lifecycle model (for checking the moves of tasks)
-        whenever the board and hence possibly its lifecycle mode changes  */
-    React.useEffect(() => {
-        let live = true
-        Task.lifecycle(log).then((lifecycle) => {
-            if (live)
-                setCycle(lifecycle)
-        }).catch((err: unknown) => {
-            log.write("warning", `board: loading lifecycle failed: ${err instanceof Error ? err.message : String(err)}`)
-        })
-        return () => {
-            live = false
-        }
-    }, [ log, all ])
 
     /*  persist the shown view for the next start of the terminal board  */
     React.useEffect(() => {
@@ -224,37 +209,65 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
     /*  remember the box of every graph node for the spatial navigation and the scrolling  */
     const places = React.useMemo(() => placesOf(layout?.graph), [ layout ])
 
-    /*  follow changes of the task storage and of the lifecycle mode,
-        and the kind and connection state of the task store
-        (in the background, i.e. without the busy popup)  */
-    React.useEffect(() => {
-        const refresh = async () => {
-            setBoard(await buildBoard(log))
-        }
-        const stop = watchTasks(log, refresh, setStore)
-        return () => {
-            stop().catch((err: unknown) => {
-                log.write("warning", `board: stopping task watcher failed: ${err instanceof Error ? err.message : String(err)}`)
-            })
-        }
-    }, [ log ])
-
-    /*  follow the agents passed by the agent relay (if any, else null, and undefined until
-        known), where the agents view and the agent graph fall back to the lanes view without
-        an agent relay, and where, outside of them, a frame of the agent relay is taken over only
-        if it visibly changes the agents there (and not on a mere heartbeat or on new
-        processing log lines), in order to not needlessly re-render the board, while the
-        latest frame is taken over as soon as the agents view or the agent graph is entered  */
+    /*  follow the events of the service: the changes of the task storage and of the lifecycle
+        mode (re-fetching the board model in the background, i.e. without the busy popup, one at a
+        time, coalescing the changes meanwhile), the kind and connection state of the task store,
+        and the agents passed by the agent relay (if any, else null, and undefined until known),
+        where the agents view and the agent graph fall back to the lanes view without an agent
+        relay, and where, outside of them, a frame of the agents is taken over only if it
+        visibly changes the agents there (and not on a mere heartbeat or on new processing log
+        lines), in order to not needlessly re-render the board, while the latest frame is taken
+        over as soon as the agents view or the agent graph is entered; a lost connection to the
+        service marks the task store and the agent relay as disconnected  */
     const viewRef   = React.useRef(view)
     viewRef.current = view
     const latest    = React.useRef<AgentsState | null | undefined>(undefined)
     React.useEffect(() => {
-        return watchAgents(log, relay, (next) => {
+        let running = false
+        let pending = false
+        const refresh = async (): Promise<void> => {
+            if (running) {
+                pending = true
+                return
+            }
+            running = true
+            try {
+                const model = await client.model()
+                setBoard(model.board)
+                setCycle(model.lifecycle)
+            }
+            catch (err: unknown) {
+                log.write("warning", `board: refresh failed: ${err instanceof Error ? err.message : String(err)}`)
+            }
+            finally {
+                running = false
+                if (pending) {
+                    pending = false
+                    refresh().catch(() => {})
+                }
+            }
+        }
+        const agentsOf = (next: AgentsState | null) => {
             latest.current = next
             setRelayed((prev) => viewRef.current === "agents" || viewRef.current === "flow"
                 || agentsDigest(prev) !== agentsDigest(next) ? next : prev)
+        }
+        return client.subscribe({
+            change: () => {
+                refresh().catch(() => {})
+            },
+            store:  setStore,
+            agents: agentsOf,
+            online: (up) => {
+                setOnline(up)
+                if (!up) {
+                    setStore((s) => s !== null ? { ...s, connected: false } : s)
+                    if (latest.current !== undefined && latest.current !== null)
+                        agentsOf({ ...latest.current, connected: false })
+                }
+            }
         })
-    }, [ log, relay ])
+    }, [ log, client ])
     React.useEffect(() => {
         if ((view === "agents" || view === "flow") && latest.current !== undefined)
             setRelayed(latest.current)
@@ -297,30 +310,30 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
     }, [ flow, flowSel ])
     const flowPlaces = React.useMemo(() => placesOf(flowLayout?.graph), [ flowLayout ])
 
-    /*  fetch the AI usage of all tasks whenever the statistics view is shown or the board
-        changes, but only while the statistics view is shown (as each fetching loads all
-        plans), and once known in the background, i.e. without the busy popup  */
+    /*  fetch the statistics of the tasks matching the filter query within the time range
+        whenever the statistics view is shown, the board changes, the filter query changes
+        (debounced), or the time range changes, but only while the statistics view is shown
+        (as each fetching loads all plans), and once known in the background, i.e. without the busy popup  */
+    const statsKnown = stats !== null
     React.useEffect(() => {
         if (view !== "stats")
             return
         let live = true
-        const load = Task.listUsage(log)
-        const run  = usage === null ? track({ text: "loading usage of tasks" }, load) : load
-        run.then((next) => {
-            if (live)
-                setUsage(next)
-        }).catch((err: unknown) => {
-            log.write("warning", `board: loading usage failed: ${err instanceof Error ? err.message : String(err)}`)
-        })
+        const timer = setTimeout(() => {
+            const load = client.stats(filter, range)
+            const run  = !statsKnown ? track({ text: "loading statistics of tasks" }, load) : load
+            run.then((next) => {
+                if (live)
+                    setStats(next)
+            }).catch((err: unknown) => {
+                log.write("warning", `board: loading statistics failed: ${err instanceof Error ? err.message : String(err)}`)
+            })
+        }, statsKnown ? 200 : 0)
         return () => {
             live = false
+            clearTimeout(timer)
         }
-    }, [ log, all, view ])
-
-    /*  the statistics of the shown tasks within the time range (while the statistics view is shown),
-        with their effort on the configured scale (re-read on each change of the board)  */
-    const stats = React.useMemo(() =>
-        view === "stats" ? statsOf(board, all, usage ?? new Map(), range, effortScale(log)) : null, [ log, board, all, usage, view, range ])
+    }, [ log, client, all, view, filter, range ])
 
     /*  step the time range of the statistics to the previous or next one (without wrapping around)  */
     const stepRange = (delta: number): void => {
@@ -333,7 +346,7 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         and the file content of the attachment of its selected tab  */
     const dialogId  = dialog?.id
     const dialogTab = dialog?.tab ?? 0
-    const { plan, setPlan, files } = useDialogContent({ log, all, dialogId, dialogTab, track })
+    const { plan, setPlan, files } = useDialogContent({ log, client, all, dialogId, dialogTab, track })
 
     /*  lay out the dependency graph whenever it is shown, the board changes,
         the showing of task titles is toggled, or the window width changes
@@ -359,7 +372,7 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         beside the plan), and the areas of its body, of its panes, and of the window of the editor
         pane of a new task, where an editor pane runs in the read dialog of its task, else in
         its own window  */
-    const panes    = useTermPanes(log, setNotice)
+    const panes    = useTermPanes(log, client, setNotice)
     const dialogAt = (chat: boolean) => {
         const width = dialogWidth(columns, watched !== undefined, chat && panes.place === "beside")
         return { width, ...paneLayout(columns, rows, width, chat, panes.place) }
@@ -398,14 +411,14 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         { x: focusArea.x + focusCur.col, y: focusArea.y + focusCur.row } : undefined
 
     /*  the actions of the $EDITOR (with the drafts of the texts which failed to be saved, per task)  */
-    const { edit, create } = useEditorActions({ log, all, setSel, setDialog, setNotice, track, panes, sizeOf })
+    const { edit, create } = useEditorActions({ client, setSel, setDialog, setNotice, track, panes, sizeOf })
 
     /*  delete a task (after its confirmation), closing its read dialog
         (in the task viewer only once it vanished, as closing it quits the process)  */
     const remove = (id: string): void => {
         if (dialog?.id === id && watched === undefined)
             setDialog(null)
-        track({ text: "deleting task", id }, Task.delete(log, id)).then((existed) => {
+        track({ text: "deleting task", id }, client.remove(id)).then((existed) => {
             setNotice(existed ? `task "${id}" deleted` : `task "${id}" no longer exists`)
         }).catch((err: unknown) => {
             setNotice(`deleting task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -419,7 +432,7 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
             setNotice(`transferring task "${id}" cancelled`)
             return
         }
-        track({ text: "moving task", id, suffix: `to ${to}` }, Task.setStatus(log, id, to)).then((result) => {
+        track({ text: "moving task", id, suffix: `to ${to}` }, client.move(id, to)).then((result) => {
             setNotice(`task "${id}" moved from ${result.from} to ${result.to}`)
         }).catch((err: unknown) => {
             setNotice(`moving task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -432,30 +445,23 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         const card = all.cards.get(id)
         if (card === undefined)
             return
-        let users: string[]
-        try {
-            users = Task.users(log)
-        }
-        catch (err: unknown) {
+        track({ text: "loading users" }, client.users()).then(({ users, self }) => {
+            const present = (latest.current ?? agents)?.agents.filter(assignable).map((a) => a.name) ?? []
+            const choices = assignOptions(users.length > 0 ? users : [ self ], present)
+            setAssign({ id, name: card.assignee, typed: "", choices, self, strict: users.length > 0 })
+        }).catch((err: unknown) => {
             setNotice(`assigning task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
-            return
-        }
-        const self    = userId()
-        const present = (latest.current ?? agents)?.agents.filter(assignable).map((a) => a.name) ?? []
-        const choices = assignOptions(users.length > 0 ? users : [ self ], present)
-        setAssign({ id, name: card.assignee, typed: "", choices, self, strict: users.length > 0 })
+        })
     }
 
     /*  assign a task (from its popup) to an assignee ("me" for the current user, and
         empty or "none" to unassign it), where an unknown assignee is assigned with a warning  */
     const assignTo = (id: string, name: string): void => {
         setAssign(null)
-        const to = name.trim() === "me" ? userId() : name.trim()
-        const op = Task.checkAssignee(log, to).then(async (warning) =>
-            ({ warning, from: await Task.assign(log, id, to === "" || to === "none" ? null : to) }))
-        track({ text: "assigning task", id, suffix: `to ${to === "" ? "none" : to}` }, op).then(({ warning, from }) => {
-            setNotice(`task "${id}" assigned from "${from || "(nobody)"}" to "${to === "" || to === "none" ? "(nobody)" : to}"` +
-                (warning !== "" ? ` -- warning: ${warning}` : ""))
+        const to = name.trim()
+        track({ text: "assigning task", id, suffix: `to ${to === "" ? "none" : to}` }, client.assign(id, to)).then((result) => {
+            setNotice(`task "${id}" assigned from "${result.from || "(nobody)"}" to "${result.to === "" ? "(nobody)" : result.to}"` +
+                (result.warning !== "" ? ` -- warning: ${result.warning}` : ""))
         }).catch((err: unknown) => {
             setNotice(`assigning task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
         })
@@ -464,7 +470,7 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
     /*  drop a carried task onto a lane state, keeping it selected  */
     const drop = (id: string, to: string): void => {
         setCarry(null)
-        track({ text: "moving task", id, suffix: `to ${to}` }, Task.setStatus(log, id, to)).then((result) => {
+        track({ text: "moving task", id, suffix: `to ${to}` }, client.move(id, to)).then((result) => {
             setSel({ g: sel.g, l: sel.l, id })
             setNotice(`task "${id}" moved from ${result.from} to ${result.to}`)
         }).catch((err: unknown) => {
@@ -473,17 +479,11 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
     }
 
     /*  edit an existing task in its read dialog (opened on its plan tab, and closed again
-        after the edit, unless it was already open), or create a new one (without id),
-        refused without the panes  */
+        after the edit, unless it was already open), or create a new one (without id)  */
     const startEdit = (id: string | null) => {
         if (editing.current)
             return
-        const action  = id !== null ? `editing task "${id}"` : "creating task"
-        const refusal = paneRefusal(log)
-        if (refusal !== null) {
-            setNotice(`${action} refused: ${refusal}`)
-            return
-        }
+        const action = id !== null ? `editing task "${id}"` : "creating task"
         const opened = id !== null && dialog?.id !== id
         if (id !== null)
             setDialog((d) => d?.id === id ? { ...d, tab: 0 } : { id, tab: 0, first: 0, scrolls: {} })
@@ -499,16 +499,10 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         })
     }
 
-    /*  open the chat pane of a task in its read dialog (resp. suspend the chat of an open one),
-        refused without the panes  */
+    /*  open the chat pane of a task in its read dialog (resp. suspend the chat of an open one)  */
     const startChat = (id: string) => {
         if (panes.chat?.id === id) {
             panes.closeChat()
-            return
-        }
-        const refusal = paneRefusal(log)
-        if (refusal !== null) {
-            setNotice(`chatting about task "${id}" refused: ${refusal}`)
             return
         }
         if (dialog?.id !== id)
@@ -529,7 +523,7 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
 
     /*  the actions of the prompt popup (with the drafts of its prompts and requests, per task)  */
     const { startPrompt, startRequest, cancelPrompt, submitPrompt } =
-        usePromptActions({ log, all, cycle, agents, prompt, setPrompt, setNotice, track, promptLoad })
+        usePromptActions({ client, all, cycle, agents, prompt, setPrompt, setNotice, track, promptLoad })
 
     /*  keep the selection valid on every board, surface, or view change
         (the graph view shows all nodes, so it ignores minimized lanes and collapsed phases)  */
@@ -691,8 +685,8 @@ export const useBoardState = (log: Log, initial: Board, relay?: string, watched?
         cardBoxes, laneBoxes, groupBoxes, headBoxes, agentBoxes, rangeBoxes, cardRef, laneRef, groupRef, headRef, agentRef, rangeRef, boxAt, graphView,
         places, graphTitles, boardH, dialogW, dialogBodyH, tabLabels, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
         panes, geo, areas, inDialog, cursor,
-        transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, store, busy, busyTick,
-        agents, working, cycleView, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, usage, range, setRange, stepRange,
+        transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, online, store, busy, busyTick,
+        agents, working, cycleView, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,
         toggle, toggleFlag, setHeights, startEdit, startChat, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
         startAssign, assignTo, drop

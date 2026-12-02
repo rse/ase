@@ -6,8 +6,6 @@
 \[`-h`|`--help`\]
 \[`-w`|`--web`\]
 \[`--no-open`\]
-\[`-t`|`--text`\]
-\[`--agent-relay` *url*\]
 \[`-T`|`--task` *id*\]
 
 ## DESCRIPTION
@@ -16,12 +14,16 @@
 persisted task plans of the task store of the project (see
 `ase-task`(1)) as *cards* in the *lanes* of the effective task
 lifecycle model (see `ase task lifecycle`), following all changes of
-the task plans live. It comes in three variants:
+the task plans live. It comes in two variants:
 
-- the interactive *terminal board* (the default, on a terminal),
-- the *web board* in the browser (with `--web`), and
-- the plain *text overview* (with `--text`, or without an interactive
-  terminal on standard input or output).
+- the interactive *terminal board* (the default, requiring an
+  interactive terminal on standard input and output), and
+- the *web board* in the browser (with `--web`).
+
+Both are clients of the *ASE* service of the project (see
+`ase-service`(1), started if not yet running), which alone accesses the
+task store (see `project.task.store.url`) and the agent relay (see
+`project.relay.url`) for them, so both boards always show the same.
 
 The lanes are grouped by the phases of the lifecycle model plus a
 final `Done` phase of the finished states, where within a phase the
@@ -78,9 +80,10 @@ unfinished and of all tasks, the current view, and the `filter:` field
 dependency cycles), and its footer shows the information line, up to
 three key hint lines (hidden and shown via `?`, where the information
 line reminds of `?` while they are hidden), and the status line
-with the kind and connection state of the task store (`●` connected,
-`○` disconnected), the number of agents and the connection state of
-the agent relay (if any), and the *ASE* version, or a notice instead.
+with the connection state of the *ASE* service (`●` connected, `○`
+disconnected, reconnected automatically), the kind and connection
+state of the task store, the number of agents and the connection state
+of the agent relay (if any), and the *ASE* version, or a notice instead.
 
 In the task lanes view, lanes can be minimized (`m`), lane rows collapsed
 (`C`), and phases collapsed (`c`), and the selected lane can be
@@ -124,8 +127,9 @@ non-empty `project.users`, a name neither suggested nor the current
 user is marked `unknown`, and its assignment is warned about (see
 `ase-task-assign`(1)).
 
-`e` edits the selected task plan with `$EDITOR` (default: `vi`, run
-through the shell, with the file passed as `$ASE_TASK_FILE`) in the
+`e` edits the selected task plan with the `$EDITOR` of the *ASE*
+service (default: `vi`, run through the shell on a temporary file of
+the service, passed as `$ASE_TASK_FILE`) in the
 *editor pane* (see **Task Chat**), which replaces the plan in the task
 dialog of the task (opened on its plan tab) until the editor ends, where
 a task dialog opened just for editing is closed again afterwards, and
@@ -236,22 +240,9 @@ save is kept as a draft in the browser and offered on the next edit.
 
 A running service with other *ASE* code is never restarted, as this
 would break the MCP connections of the agent sessions using it: an
-older service without the web board fails `--web` (restart it with
-`ase service stop` once no agent session uses it), while a differing
-build is only warned about.
-
-### Text Overview
-
-With `--text`, and also without an interactive terminal, the lane
-overview is printed as plain text and the command exits: a header line
-with the project, the lifecycle model, and the number of tasks, then
-per phase (`━` *phase*) and lane (*state*, marked `(active)` for an
-active lane, and its number of cards) the cards with their id (plus
-the `✎` and `⚖` markers), title, and the agents busy with them (behind
-`⚙`), followed, with an agent relay, by the agents (`●` busy, `○`
-waiting) with their status and their last processing log line, and
-finally all warnings of the board (behind `⚠`, e.g. on dependency
-cycles).
+older service without the needed board functionality fails the board
+(restart it with `ase service stop` once no agent session uses it),
+while a differing build is only warned about.
 
 ### Task Viewer
 
@@ -269,9 +260,6 @@ elsewhere).
 The web board has no closing keys, as a page cannot close its browser
 tab. Once the shown task no longer exists, it shows only a notice, and
 shows the task again as soon as it exists again.
-
-With `--text`, and also without an interactive terminal, the plan of the
-task is printed as plain text and the command exits.
 
 ### Task Chat
 
@@ -314,7 +302,9 @@ within the task dialog (resp. the window of a new task), for a program
 in a pseudo-terminal session of the *ASE* service, which hence requires
 the same as a detachable chat (the optional dependency `node-pty` and a
 `project.service.auth` other than `none`), else `x`, `e`, and `N` are
-refused with a notice naming the reason. Closing the task dialog
+refused with a notice naming the reason. Like the web board, the
+terminal board starts the chat and the editor through the *ASE*
+service, so the chat runs in the same light theme in both. Closing the task dialog
 suspends the chat, while a running editor keeps it open until it ends.
 
 A pane takes all keys while it has the focus (its terminal then framed
@@ -425,7 +415,7 @@ Tasks` shows `n/a` for its averages, while the lead times are kept.
 
 ### Agent Logs View
 
-With an agent relay (see `--agent-relay`), the boards additionally
+With an agent relay (see `project.relay.url`), the boards additionally
 follow the running agents (see `ase-agent`(1)) live in the view
 *agent logs*: a master/detail view, with the framed master list `Agents` on
 the left, showing each agent as a card with its name (inverse, behind
@@ -507,29 +497,11 @@ relay, the agent graph view is skipped.
 - \[`-w`|`--web`\]:
   Serve the web board through the *ASE* service of the project, print
   its URL (for another browser), open it in the default browser, and
-  exit (see **Web Board**). Takes precedence over `--text`.
+  exit (see **Web Board**).
 
 - \[`--no-open`\]:
   With `--web`, only print the URL of the web board, without opening
   it in the default browser.
-
-- \[`-t`|`--text`\]:
-  Print the lane overview as plain text and exit (see **Text
-  Overview**), instead of starting the interactive terminal board.
-
-- \[`--agent-relay` *url*\]:
-  The agent relay to receive the live presence of the agents from, as
-  `ase://`*addr*`:`*port*\[`/`*token*\] resp.
-  `ases://`*addr*`:`*port*\[`/`*token*\]\[`?insecure`\] for HTTPS
-  (optionally without certificate verification), with the bearer token
-  embedded, else from `$ASE_AGENT_RELAY_TOKEN`, else from
-  `project.relay.token`, else of the locally started agent relay
-  (default: the configured `project.relay.url`, else none, i.e.,
-  without agent logs and agent graph views).
-
-  Honored by the terminal board and the text overview only, as the web
-  board always follows the configured `project.relay.url` (and hence
-  warns about the option).
 
 - \[`-T`|`--task` *id*\]:
   Show only the task dialog of the task *id* instead of the board, as a
@@ -750,20 +722,29 @@ The following configuration keys (on scope `user` or `project`, see
   browser (default: `auto`).
 
 - `project.relay.url`:
-  The default agent relay of the boards (see `--agent-relay`).
+  The agent relay the *ASE* service receives the live presence of the
+  agents from for the boards, as `ase://`*addr*`:`*port*\[`/`*token*\]
+  resp. `ases://`*addr*`:`*port*\[`/`*token*\]\[`?insecure`\] for HTTPS
+  (optionally without certificate verification), with the bearer token
+  embedded, else from `$ASE_AGENT_RELAY_TOKEN`, else from
+  `project.relay.token`, else of the locally started agent relay
+  (default: none, i.e., without agent logs and agent graph views).
 
 ## ENVIRONMENT
 
 - `ASE_TOOL`:
-  The agent tool of the terminal board for `x` (default: `claude`).
+  The agent tool of the terminal board for `x` (default: the one of
+  the environment of the *ASE* service, else `claude`).
 
 - `EDITOR`:
   The text editor of the terminal board for `e` and `N` (default:
-  `vi`), run through the shell in the editor pane, so a value with
-  arguments is supported.
+  `vi`), taken from the environment of the *ASE* service, and run
+  through the shell in the editor pane, so a value with arguments is
+  supported.
 
 - `ASE_AGENT_RELAY_TOKEN`:
-  The bearer token of an agent relay URL without an embedded token.
+  The bearer token of an agent relay URL without an embedded token
+  (taken from the environment of the *ASE* service).
 
 ## FILES
 
@@ -783,10 +764,10 @@ The following configuration keys (on scope `user` or `project`, see
 
 ## EXIT STATUS
 
-The command exits with status `0` once the terminal board is quit, the
-text overview is printed, resp. the web board is opened, and with
-status `1` on any error (e.g. an *ASE* service without web board on
-`--web`, or an unknown task on `--task`).
+The command exits with status `0` once the terminal board is quit,
+resp. the web board is opened, and with status `1` on any error (e.g.
+an *ASE* service without the needed board functionality, no interactive
+terminal for the terminal board, or an unknown task on `--task`).
 
 ## EXAMPLES
 
@@ -799,9 +780,6 @@ $ ase task board --web
 
 # view and watch a single task in the terminal
 $ ase task board --task T1
-
-# print the lane overview, including the agents of a remote agent relay
-$ ase task board --text --agent-relay ase://relay.example.com:42043
 ```
 
 ## SEE ALSO

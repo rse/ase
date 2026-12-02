@@ -6,6 +6,7 @@
 
 import path                      from "node:path"
 import fs                        from "node:fs"
+import os                        from "node:os"
 import crypto                    from "node:crypto"
 import { PassThrough }           from "node:stream"
 import { fileURLToPath }         from "node:url"
@@ -18,7 +19,7 @@ import { Task }                  from "./ase-task.js"
 import { userId }                from "./ase-service-otel-common.js"
 import { Config }                from "./ase-config-core.js"
 import { configSchema, webColorDefaults, webColorNames } from "./ase-config-schema.js"
-import { buildBoard, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents } from "./ase-task-board-core.js"
+import { buildBoard, boardToWire, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents } from "./ase-task-board-core.js"
 import { diffHunks, diffMarkdown, diffMarksToHTML } from "./ase-task-board-diff.js"
 import { layoutGraph, drawGraphSVG } from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, drawFlowSVG } from "./ase-task-board-flow.js"
@@ -30,7 +31,7 @@ import type { AgentPresence, AgentLine } from "./ase-agent-relay-core.js"
 import * as TaskFormat           from "./ase-task-format.js"
 import { parseTool }             from "./ase-setup-common.js"
 import type { Tool }             from "./ase-setup-common.js"
-import { SIZE_MAX }              from "./ase-pty-process.js"
+import { SIZE_MAX, ptyTermEnv }  from "./ase-pty-process.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
 import { chatKey, chatTaskStart } from "./ase-chat-core.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
@@ -564,7 +565,8 @@ const registerLoginRoutes = (server: Hapi.Server, auth: BoardAuth): void => {
 const filterQuery = (request: Hapi.Request): string =>
     typeof request.query.filter === "string" ? request.query.filter : ""
 
-/*  register the view routes of the web board: the board, the task and agent graphs, the statistics, the new task text, and the tasks with their attachments  */
+/*  register the view routes of the web board (and the terminal boards): the board, the board model, the users, the task and
+    agent graphs, the statistics, the new task text, and the tasks with their parts and attachments  */
 const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): void => {
     /*  the board model, reduced onto the tasks matching the filter query  */
     server.route({
@@ -572,6 +574,23 @@ const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): voi
         path:    "/task-board/api/board",
         handler: guarded(async (request, h) =>
             h.response(boardJSON(filterBoard(await currentBoard(log), filterQuery(request)), await Task.lifecycle(log), Task.users(log), Task.projectId(log))))
+    })
+
+    /*  the entire board model with the lifecycle model and the project id, for the
+        terminal boards (which filter, lay out, and render the board themselves)  */
+    server.route({
+        method:  "GET",
+        path:    "/task-board/api/model",
+        handler: guarded(async (_request, h) =>
+            h.response({ board: boardToWire(await currentBoard(log)), lifecycle: await Task.lifecycle(log), project: Task.projectId(log) }))
+    })
+
+    /*  the users of "project.users" and the current user, for the assigning of tasks  */
+    server.route({
+        method:  "GET",
+        path:    "/task-board/api/users",
+        handler: guarded((_request, h) =>
+            h.response({ users: Task.users(log), self: userId() }))
     })
 
     /*  the dependency graph as SVG, reduced onto the tasks matching the
@@ -650,6 +669,22 @@ const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): voi
                 pred:   ref(board.pred.get(id) ?? []),
                 succ:   ref(board.succ.get(id) ?? [])
             })
+        })
+    })
+
+    /*  one task plan as its parts (frontmatter keys, body, and attachments), for the
+        read dialog of the terminal boards (which render the plan themselves)  */
+    server.route({
+        method:  "GET",
+        path:    "/task-board/api/task/{id}/parts",
+        handler: guarded(async (request, h) => {
+            const id = String(request.params.id)
+            if (!TaskFormat.TASK_ID_RE.test(id))
+                return h.response({ error: `invalid task id "${id}"` }).code(400)
+            const [ parts, atts ] = await Promise.all([ Task.parts(log, id), Task.attachments(log, id) ])
+            if (parts === null)
+                return h.response({ error: `no task "${id}"` }).code(404)
+            return h.response({ keys: [ ...parts.keys ], body: parts.body, atts })
         })
     })
 
@@ -808,7 +843,7 @@ const registerUpdateRoutes = (server: Hapi.Server, log: Log): void => {
             }
             if (next.warning !== "")
                 log.write("warning", `board: ${next.warning}`)
-            return h.response({ ok: true, id: next.id })
+            return h.response({ ok: true, id: next.id, warning: next.warning })
         })
     })
 
@@ -834,7 +869,7 @@ const registerUpdateRoutes = (server: Hapi.Server, log: Log): void => {
             }
             if (warning !== "")
                 log.write("warning", `board: ${warning}`)
-            return h.response({ ok: true })
+            return h.response({ ok: true, warning })
         })
     })
 
@@ -965,7 +1000,7 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                     agentsPushed   = 0
                     pushedPresence = ""
                     pushedLogs     = new Map()
-                    stopAgents     = watchAgents(log, undefined, scheduleAgents)
+                    stopAgents     = watchAgents(log, scheduleAgents)
                 }
                 catch (err: unknown) {
                     release()
@@ -1083,6 +1118,97 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
     })
 }
 
+/*  register the routes of the editor panes of the terminal board: the start of "$EDITOR" (of the
+    service, through the shell, to support values with arguments or quoting) in a pseudo-terminal
+    session of the service on a text of a task (resp. of a new task) in a temporary file of the
+    service, answering the key of the session, and the end of the editing, ending the session (if
+    it runs) and answering the edited text (if any), where the temporary file is removed  */
+const registerEditorRoutes = (server: Hapi.Server, log: Log, pty: PtyBinding): void => {
+    const size  = (value: unknown): number | null =>
+        typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= SIZE_MAX ? value : null
+    const keyOf = (id: string | null) => id !== null ? `edit:task:${id}` : "edit:new"
+    const files = new Map<string, string>()
+
+    /*  take the edited text of a session (if any), removing its temporary file  */
+    const take = async (key: string): Promise<string | null> => {
+        const file = files.get(key)
+        if (file === undefined)
+            return null
+        files.delete(key)
+        const text = await fs.promises.readFile(file, "utf8").catch(() => null)
+        await fs.promises.rm(path.dirname(file), { recursive: true, force: true })
+        return text
+    }
+
+    /*  the start of the editor  */
+    server.route({
+        method:  "POST",
+        path:    "/task-board/api/editor",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: guarded(async (request, h) => {
+            const p    = request.payload as { id?: unknown, text?: unknown, cols?: unknown, rows?: unknown } | null
+            const id   = typeof p?.id === "string" ? p.id : null
+            const cols = size(p?.cols)
+            const rows = size(p?.rows)
+            if (id !== null && !TaskFormat.TASK_ID_RE.test(id))
+                return h.response({ error: `edit: invalid task id "${id}"` }).code(400)
+            if (typeof p?.text !== "string")
+                return h.response({ error: "edit: invalid text" }).code(400)
+            if (cols === null || rows === null)
+                return h.response({ error: `edit: invalid terminal size (expected 1 to ${SIZE_MAX})` }).code(400)
+            if (!pty.enabled)
+                return h.response({ error: pty.disabled }).code(403)
+            const key = keyOf(id)
+            if (pty.running(key))
+                return h.response({ error: `edit: the editor of ${id !== null ? `task "${id}"` : "a new task"} runs already elsewhere` }).code(409)
+            if (pty.full())
+                return h.response({ error: "edit: too many running sessions" }).code(429)
+
+            /*  write the text into a fresh temporary file (dropping the one of an earlier,
+                never ended editing), passed via the environment to avoid quoting it  */
+            await take(key)
+            const dir  = await fs.promises.mkdtemp(path.join(os.tmpdir(), "ase-task-"))
+            const file = path.join(dir, `${id ?? "new-task"}.md`)
+            files.set(key, file)
+            await fs.promises.writeFile(file, p.text, "utf8")
+            const editor = (process.env.EDITOR ?? "").trim() || "vi"
+            const shell  = process.platform === "win32" ?
+                { file: process.env.ComSpec ?? "cmd.exe", args: [ "/d", "/s", "/c", `"${editor} "%ASE_TASK_FILE%""` ] } :
+                { file: "/bin/sh", args: [ "-c", `${editor} "$ASE_TASK_FILE"` ] }
+            const env    = ptyTermEnv({ ...process.env, ASE_TASK_FILE: file })
+            let started: boolean
+            try {
+                started = await pty.start(key, { ...shell, cwd: Task.projectRoot(), env, cols, rows, idle: 0 })
+            }
+            catch (err: unknown) {
+                await take(key)
+                const message = err instanceof Error ? err.message : String(err)
+                log.write("warning", message)
+                return h.response({ error: message }).code(500)
+            }
+            if (!started) {
+                await take(key)
+                return h.response({ error: `edit: the editor of ${id !== null ? `task "${id}"` : "a new task"} runs already elsewhere` }).code(409)
+            }
+            return h.response({ key })
+        })
+    })
+
+    /*  the end of the editing  */
+    server.route({
+        method:  "DELETE",
+        path:    "/task-board/api/editor",
+        handler: guarded(async (request, h) => {
+            const id = typeof request.query.id === "string" && request.query.id !== "" ? request.query.id : null
+            if (id !== null && !TaskFormat.TASK_ID_RE.test(id))
+                return h.response({ error: `edit: invalid task id "${id}"` }).code(400)
+            const key = keyOf(id)
+            pty.kill(key)
+            return h.response({ text: await take(key) })
+        })
+    })
+}
+
 /*  register the board routes on the ASE service of the project  */
 export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty: PtyBinding): void => {
     registerPageRoutes(server, log)
@@ -1091,5 +1217,6 @@ export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAu
     registerUpdateRoutes(server, log)
     registerStreamRoutes(server, log)
     registerChatRoutes(server, log, auth, pty)
+    registerEditorRoutes(server, log, pty)
 }
 

@@ -8,9 +8,9 @@ import { render, Box, Text, useInput, useCursor } from "ink"
 import stringWidth                            from "string-width"
 
 import type Log                               from "./ase-lib-log.js"
-import { Task }                               from "./ase-task.js"
-import { buildBoard, toneOf, viewLabels }     from "./ase-task-board-core.js"
-import type { Board }                         from "./ase-task-board-core.js"
+import { toneOf, viewLabels }                 from "./ase-task-board-core.js"
+import { BoardClient }                        from "./ase-task-board-client.js"
+import type { BoardModel }                    from "./ase-task-board-client.js"
 import pkg                                    from "../package.json" with { type: "json" }
 import { mouseReporting, requestChoices, assignChoices, assignUnknown } from "./ase-task-board-tui-model.js"
 import { useBoardState }                      from "./ase-task-board-tui-state.js"
@@ -74,11 +74,12 @@ const renderHeader = (ctx: BoardCtx, project: string) => {
 
 /*  render the status line in the last line of the screen, below the key hints, enclosed
     on its left and right side by the downward lines of the rule above it,
-    showing the kind and connection state of the task store (a disconnected one in
-    signal color), the number of agents and the connection state of the agent relay (if
-    any), and the ASE version (dimmed) while there is nothing else to report  */
+    showing the connection state of the ASE service, the kind and connection state of the
+    task store, the number of agents and the connection state of the agent relay (if
+    any), each disconnected one in signal color, and the ASE version (dimmed) while
+    there is nothing else to report  */
 const renderStatus = (ctx: BoardCtx) => {
-    const { notice, carry, typing, dim, store, agents } = ctx
+    const { notice, carry, typing, dim, online, store, agents } = ctx
     const report = notice !== null ? sanitize(notice) :
         carry !== null ? `moving task "${carry.id}" from ${carry.from}: select a bold lane, SPACE drops, ESC cancels` :
             typing ? "filtering tasks by fuzzy matched keywords or effort:<size> (SPACE: and, COMMA: or): ⏎ keeps, ESC clears" : null
@@ -87,6 +88,7 @@ const renderStatus = (ctx: BoardCtx) => {
         h(Box, cx("grow", "bar"),
             h(Text, cx("hint", report !== null && "signal", dim && "dimmed"),
                 report ?? [ "⧉ ASE: ", h(Text, { key: "app", ...cx("bold") }, "Task Board"),
+                    " · service: ", h(Text, { key: "service", ...cx(!online && "signal") }, online ? "●" : "○"),
                     ...(store !== null ? [ " · store: ", h(Text, { key: "store", ...cx("bold") }, `${store.kind} `),
                         h(Text, { key: "state", ...cx(!store.connected && "signal") }, store.connected ? "●" : "○") ] : []),
                     ...(agents !== null ? [ " · agents: ", h(Text, { key: "agents", ...cx("bold") }, `${agents.agents.length} `),
@@ -190,8 +192,8 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
 }
 
 /*  the root component of the terminal board  */
-const App = ({ log, initial, project, relay, watched }: { log: Log, initial: Board, project: string, relay?: string, watched?: string }) => {
-    const ctx = useBoardState(log, initial, relay, watched)
+const App = ({ log, client, initial, watched }: { log: Log, client: BoardClient, initial: BoardModel, watched?: string }) => {
+    const ctx = useBoardState(log, client, initial, watched)
 
     /*  show the cursor of the program of the focused pane (and else none)  */
     const { setCursorPosition } = useCursor()
@@ -233,7 +235,7 @@ const App = ({ log, initial, project, relay, watched }: { log: Log, initial: Boa
             return
         handleKey(ctx, input, key)
     })
-    return renderScreen(ctx, project)
+    return renderScreen(ctx, initial.project)
 }
 
 /*  wrap stdout to erase the tail of each changed line ("CSI <n> G" plus "CSI K" plus
@@ -258,10 +260,13 @@ const lateErasing = (stream: NodeJS.WriteStream): NodeJS.WriteStream => {
     })
 }
 
-/*  run the terminal board (resp. with a task id, the task viewer) until the user quits  */
-export const runTUI = async (log: Log, relay?: string, watched?: string): Promise<void> => {
-    const initial = await buildBoard(log)
-    const project = Task.projectId(log)
+/*  run the terminal board (resp. with a task id, the task viewer) until the user quits,
+    as a client of the board API of the ASE service of the project (started on demand)  */
+export const runTUI = async (log: Log, watched?: string): Promise<void> => {
+    const client  = await BoardClient.connect(log)
+    const initial = await client.model()
+    if (watched !== undefined && !initial.board.cards.has(watched))
+        throw new Error(`board: no task "${watched}"`)
     loadPalette(log)
 
     /*  defer stderr log output while Ink draws, as it bypasses patchConsole  */
@@ -289,7 +294,7 @@ export const runTUI = async (log: Log, relay?: string, watched?: string): Promis
             is erased and redrawn entirely, which flickers in terminals not
             honoring synchronized output (DEC mode 2026), like tmux popups, and
             quit on Ctrl+C by the board itself (see "App")  */
-        const app = render(h(App, { log, initial, project, relay, watched }), {
+        const app = render(h(App, { log, client, initial, watched }), {
             alternateScreen: true, exitOnCtrlC: false, patchConsole: true, kittyKeyboard: { mode: "auto" },
             incrementalRendering: true, stdout: lateErasing(process.stdout)
         })

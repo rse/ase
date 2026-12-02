@@ -353,12 +353,10 @@ export const runChat = async (log: Log, opts: ChatOptions): Promise<number | nul
 }
 
 /*  start the detachable chat in the named session (see "runChat") in a pseudo-terminal session
-    of the ASE service at a terminal size, unless it runs already, where <emulated> starts it for
-    a terminal emulator of ASE (like the chat pane of the terminal board) instead of the terminal
-    of this process, and resolve the client of the service, the key of the session, and whether
-    it ran already  */
+    of the ASE service at a terminal size, unless it runs already, and resolve the client of the
+    service, the key of the session, and whether it ran already  */
 type ChatOpened = { client: PtyClient, key: string, running: boolean }
-export const chatOpen = async (log: Log, opts: ChatOptions, size: { cols: number, rows: number }, emulated = false): Promise<ChatOpened> => {
+const chatOpen = async (log: Log, opts: ChatOptions, size: { cols: number, rows: number }): Promise<ChatOpened> => {
     if (opts.session === "")
         throw new Error("chat: a detachable chat requires a named session")
     const { PtyClient } = await import("./ase-pty-client.js")
@@ -376,7 +374,7 @@ export const chatOpen = async (log: Log, opts: ChatOptions, size: { cols: number
             cfg.read()
             idle = parseIdle(String(cfg.get("agent.chat.idle")))
         }
-        running = !await client.start(key, { file: cli, args, cwd, env: emulated ? ptyTermEnv(env) : env, ...size, idle })
+        running = !await client.start(key, { file: cli, args, cwd, env, ...size, idle })
     }
     return { client, key, running }
 }
