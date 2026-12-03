@@ -2,7 +2,7 @@
 ChangeLog
 =========
 
-2.1.9 (2026-11-29)
+2.2.0 (2026-12-XX)
 ------------------
 
 -   FEATURE [code, docs]: Interactive Chat with the Agent Tool
