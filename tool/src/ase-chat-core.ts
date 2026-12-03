@@ -296,9 +296,9 @@ export const chatKey = (tool: Tool, session: string): string =>
 
 /*  the start of the detachable chat about the task <id> by the ASE service itself (for the web
     board, see "ase-task-board-web-server"), in the same session as "ase task chat --detachable",
-    in a terminal with all colors (as all clients, terminals and browsers, are emulating xterm),
-    in the fixed light color theme of Claude, as the web board shows the chat on a light
-    background, and identified as Ghostty, which its emulator is built on (so the inline images
+    in a terminal with the 256 colors of xterm (without "truecolor", so the web board can map
+    them onto its colors, see "chatTheme"), in the fixed light color theme of Claude, and
+    identified as Ghostty, which its emulator is built on (so the inline images
     of ASE use the Kitty Graphics Protocol, which the emulator renders)  */
 export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: number, rows: number): Promise<PtySpec> => {
     Task.validateId(id)
@@ -315,7 +315,7 @@ export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: numb
         file: cli,
         args: [ ...args, ...(tool === "claude" ? [ "--settings", JSON.stringify({ theme: "light" }) ] : []) ],
         cwd,
-        env:  { ...ptyTermEnv(env), TERM_PROGRAM: "ghostty" },
+        env:  { ...Object.fromEntries(Object.entries(ptyTermEnv(env)).filter(([ name ]) => name !== "COLORTERM")), TERM_PROGRAM: "ghostty" },
         cols,
         rows,
         idle: parseIdle(String(cfg.get("agent.chat.idle")))

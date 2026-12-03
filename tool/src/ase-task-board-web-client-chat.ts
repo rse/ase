@@ -5,7 +5,7 @@
 */
 
 import { ref, watch } from "vue"
-import type { GhosttyTheme, ResttyFontInput, ResttyShaderStage, Restty, PtyTransport } from "restty"
+import type { GhosttyTheme, ResttyFontInput, Restty, PtyTransport } from "restty"
 
 import {
     api, openTask, task, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen,
@@ -105,155 +105,75 @@ const xterm = (i: number): { r: number, g: number, b: number } => {
     return { r: level(Math.floor((i - 16) / 36)), g: level(Math.floor((i - 16) / 6) % 6), b: level((i - 16) % 6) }
 }
 
-/*  the light colors of the terminal, as the agent tool draws in its light color theme (as
-    started for the web board, see "chatTaskStart"): the color configuration of a Ghostty, in
-    its format, with its 16 ANSI colors and the xterm palette for the other ones  */
+/*  the 16 ANSI colors the agent tool draws with in its light color theme (as started for the
+    web board, see "chatTaskStart"), in the format of the color configuration of a Ghostty  */
 const CHAT_COLORS = `
-    background           = #ddeeff
-    foreground           = #000000
-    cursor-color         = #7db4ea
-    selection-background = #b2d7ff
-    selection-foreground = cell-foreground
-    palette              = 0=#000000
-    palette              = 1=#a37116
-    palette              = 2=#009640
-    palette              = 3=#999900
-    palette              = 4=#2c70bb
-    palette              = 5=#b200b2
-    palette              = 6=#009aa6
-    palette              = 7=#646464
-    palette              = 8=#646464
-    palette              = 9=#bf9100
-    palette              = 10=#00d940
-    palette              = 11=#d5d500
-    palette              = 12=#378ddf
-    palette              = 13=#e500e5
-    palette              = 14=#00e5e5
-    palette              = 15=#f0f0f0
+    palette = 0=#000000
+    palette = 1=#a37116
+    palette = 2=#009640
+    palette = 3=#999900
+    palette = 4=#2c70bb
+    palette = 5=#b200b2
+    palette = 6=#009aa6
+    palette = 7=#646464
+    palette = 8=#646464
+    palette = 9=#bf9100
+    palette = 10=#00d940
+    palette = 11=#d5d500
+    palette = 12=#378ddf
+    palette = 13=#e500e5
+    palette = 14=#00e5e5
+    palette = 15=#f0f0f0
 `
-const chatTheme = (emulator: typeof import("restty")): GhosttyTheme => {
-    const theme = emulator.parseGhosttyTheme(CHAT_COLORS)
-    for (let i = 16; i < 256; i++)
-        theme.colors.palette[i] ??= xterm(i)
-    return theme
-}
 
-/*  the dark colors of the terminal, mapped from its light ones (as the agent tool keeps drawing
-    in its light color theme) on each pixel in the OKLab color space: hue and chroma are kept,
-    while the lightness is inverted, from the one of the background (becoming DARK_GROUND) down
-    to black (becoming DARK_INK), with the middle tones lifted by DARK_GAMMA  */
-const DARK_GROUND = 0.22
-const DARK_INK    = 0.93
-const DARK_GAMMA  = 0.7
+/*  a color of the board, resolved by the browser from its CSS variable  */
 type RGB = { r: number, g: number, b: number }
-const oklab = (c: RGB): [ number, number, number ] => {
-    const lin = (v: number): number => v <= 10.31475 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4
-    const [ r, g, b ] = [ lin(c.r), lin(c.g), lin(c.b) ]
-    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
-    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
-    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-    return [
-        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
-    ]
-}
-const darken = (c: RGB, ground: number): RGB => {
-    const [ L, A, B ] = oklab(c)
-    const d = 1 - L / ground
-    const k = DARK_GROUND + (DARK_INK - DARK_GROUND) * Math.sign(d) * Math.abs(d) ** DARK_GAMMA
-    const l = (k + 0.3963377774 * A + 0.2158037573 * B) ** 3
-    const m = (k - 0.1055613458 * A - 0.0638541728 * B) ** 3
-    const s = (k - 0.0894841775 * A - 1.2914855480 * B) ** 3
-    const enc = (v: number): number =>
-        Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)))
-    return {
-        r: enc( 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
-        g: enc(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
-        b: enc(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
-    }
-}
-
-/*  the same mapping as a shader stage of the emulator (with the lightness of the background,
-    DARK_GROUND, DARK_INK, DARK_GAMMA, and whether WebGPU pixels are sRGB-encoded as its
-    parameters), in GLSL for WebGL, whose pixels are sRGB-encoded, resp. in WGSL for WebGPU,
-    whose pixels are linear in sRGB textures only (see "gpuEncoded"), generated from one body  */
-const DARK_STAGE = (wgsl: boolean): string => {
-    const decode = "c = mix(c / 12.92, pow((c + 0.055) / 1.055, V3(2.4)), step(V3(0.04045), c));"
-    const encode = "c = mix(c * 12.92, 1.055 * pow(c, V3(1.0 / 2.4)) - 0.055, step(V3(0.0031308), c));"
-    const body = `
-        VEC c = color.rgb;
-        ${wgsl ? `if (q.x > 0.5) { ${decode} }` : decode}
-        VEC lms = pow(max(V3(
-            dot(c, V3(0.4122214708, 0.5363325363, 0.0514459929)),
-            dot(c, V3(0.2119034982, 0.6806995451, 0.1073969566)),
-            dot(c, V3(0.0883024619, 0.2817188376, 0.6299787005))), V3(0.0)), V3(1.0 / 3.0));
-        VEC lab = V3(
-            dot(lms, V3(0.2104542553, 0.7936177850, -0.0040720468)),
-            dot(lms, V3(1.9779984951, -2.4285922050, 0.4505937099)),
-            dot(lms, V3(0.0259040371, 0.7827717662, -0.8086757660)));
-        SCALAR d = 1.0 - lab.x / p.x;
-        lab.x = p.y + (p.z - p.y) * sign(d) * pow(abs(d), p.w);
-        lms = V3(
-            dot(lab, V3(1.0, 0.3963377774, 0.2158037573)),
-            dot(lab, V3(1.0, -0.1055613458, -0.0638541728)),
-            dot(lab, V3(1.0, -0.0894841775, -1.2914855480)));
-        lms = lms * lms * lms;
-        c = clamp(V3(
-            dot(lms, V3(4.0767416621, -3.3077115913, 0.2309699292)),
-            dot(lms, V3(-1.2684380046, 2.6097574011, -0.3413193965)),
-            dot(lms, V3(-0.0041960863, -0.7034186147, 1.7076147010))), V3(0.0), V3(1.0));
-        ${wgsl ? `if (q.x > 0.5) { ${encode} }` : encode}
-        return V4(c, color.a);`
-        .replaceAll("V3(",     wgsl ? "vec3f(" : "vec3(")
-        .replaceAll("V4(",     wgsl ? "vec4f(" : "vec4(")
-        .replaceAll("VEC ",    wgsl ? "var "   : "vec3 ")
-        .replaceAll("SCALAR ", wgsl ? "let "   : "float ")
-    return wgsl ?
-        `fn resttyStage(color: vec4f, uv: vec2f, time: f32, p: vec4f, q: vec4f) -> vec4f {${body}\n}\n` :
-        `vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 p, vec4 q) {${body}\n}\n`
-}
-
-/*  whether the WebGPU renderer of the emulator has sRGB-encoded pixels, like its WebGL one: it
-    tries an sRGB format for its canvas first, which only some browsers accept (not Chrome), and
-    else falls back to the plain format, so the same attempt tells  */
-const gpuEncoded = async (): Promise<boolean> => {
-    if (!("gpu" in navigator))
-        return true
-    let device: GPUDevice | null = null
-    try {
-        const adapter = await navigator.gpu.requestAdapter()
-        if (adapter === null)
-            return true
-        device = await adapter.requestDevice()
-        const preferred = navigator.gpu.getPreferredCanvasFormat()
-        const format    = preferred === "bgra8unorm" ? "bgra8unorm-srgb" : preferred === "rgba8unorm" ? "rgba8unorm-srgb" : preferred
-        const context   = document.createElement("canvas").getContext("webgpu") as GPUCanvasContext | null
-        if (context === null || !format.endsWith("-srgb"))
-            return true
-        context.configure({ device, format, alphaMode: "opaque" })
-        return false
-    }
-    catch {
-        return true
-    }
-    finally {
-        device?.destroy()
-    }
-}
-let gpuEncodedOnce: Promise<boolean> | null = null
-
-/*  whether the board shows its dark color theme, by the lightness of its paper color, resolved by
-    the browser from its CSS variable  */
-const boardDark = (): boolean => {
+const boardColor = (name: string): RGB => {
     const probe = document.createElement("span")
-    probe.style.color = "var(--c-paper)"
+    probe.style.color = `var(${name})`
     document.body.appendChild(probe)
     const value = getComputedStyle(probe).color
     probe.remove()
     const n     = (value.match(/[\d.]+/g) ?? [ "0", "0", "0" ]).map(Number)
     const scale = value.startsWith("color(") ? 255 : 1
-    return (0.2126 * n[0] + 0.7152 * n[1] + 0.0722 * n[2]) * scale < 128
+    return { r: Math.round(n[0] * scale), g: Math.round(n[1] * scale), b: Math.round(n[2] * scale) }
+}
+
+/*  the colors of the terminal in the current color theme of the board: its paper, text, accent,
+    and accent fill as background, foreground, cursor, and selection, and the palette of the
+    agent tool (which draws in its light color theme with 256 colors, see "chatTaskStart")
+    mapped onto the board: each color takes the text of the board for the greys, its signal
+    color for the warm hues, and its accent color for the cool ones, blended into the paper by
+    its lightness (so the dark colors become the full colors of the board, and the light
+    backgrounds faint tints of its paper)  */
+const chatTheme = (emulator: typeof import("restty")): GhosttyTheme => {
+    const theme = emulator.parseGhosttyTheme(CHAT_COLORS)
+    const paper = boardColor("--c-paper")
+    const kinds = { grey: boardColor("--c-text"), warm: boardColor("--c-signal"), cool: boardColor("--c-accent") }
+    for (let i = 0; i < 256; i++) {
+        const c   = (i < 16 ? theme.colors.palette[i] : undefined) ?? xterm(i)
+        const max = Math.max(c.r, c.g, c.b)
+        const min = Math.min(c.r, c.g, c.b)
+        let kind: keyof typeof kinds = "grey"
+        if (max > 0 && (max - min) / max >= 0.15) {
+            const d   = max - min
+            const hue = max === c.r ? (60 * (c.g - c.b) / d + 360) % 360 : max === c.g ? 60 * (c.b - c.r) / d + 120 : 60 * (c.r - c.g) / d + 240
+            kind = hue < 75 || hue >= 285 ? "warm" : "cool"
+        }
+        const light = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255
+        const share = Math.min(1, (1 - light) / (kind === "grey" ? 1 : 0.5))
+        const to    = kinds[kind]
+        theme.colors.palette[i] = {
+            r: Math.round(to.r * share + paper.r * (1 - share)),
+            g: Math.round(to.g * share + paper.g * (1 - share)),
+            b: Math.round(to.b * share + paper.b * (1 - share))
+        }
+    }
+    theme.colors.background          = paper
+    theme.colors.foreground          = kinds.grey
+    theme.colors.cursor              = kinds.cool
+    theme.colors.selectionBackground = boardColor("--c-accent-fill")
+    return theme
 }
 
 /*  let the emulator render with at least two device pixels per CSS pixel (by a floor on the
@@ -394,24 +314,14 @@ export const chatAttach = async (id: string, root: HTMLElement,
     }
     supersample()
 
-    /*  the light colors of the terminal, mapped onto its dark ones for the dark color theme of
-        the board, with the margins of the chat around the emulator in its background  */
-    const theme  = chatTheme(emulator)
-    const bg     = theme.colors.background ?? { r: 255, g: 255, b: 255 }
-    const ground = oklab(bg)[0]
-    const stage: ResttyShaderStage = {
-        id:       "dark",
-        mode:     "after-main",
-        uniforms: [ ground, DARK_GROUND, DARK_INK, DARK_GAMMA, await (gpuEncodedOnce ??= gpuEncoded()) ? 1 : 0 ],
-        shader:   { glsl: DARK_STAGE(false), wgsl: DARK_STAGE(true) }
+    /*  the colors of the terminal in the color theme of the board, with the margins of the chat
+        around the emulator in its background  */
+    const theme    = chatTheme(emulator)
+    const surround = (bg: RGB | undefined) => {
+        if (root.parentElement !== null && bg !== undefined)
+            root.parentElement.style.background = `rgb(${bg.r}, ${bg.g}, ${bg.b})`
     }
-    const stages = (): ResttyShaderStage[] => {
-        const dark = boardDark()
-        const c    = dark ? darken(bg, ground) : bg
-        if (root.parentElement !== null)
-            root.parentElement.style.background = `rgb(${c.r}, ${c.g}, ${c.b})`
-        return dark ? [ stage ] : []
-    }
+    surround(theme.colors.background)
     const restty: Restty = new emulator.Restty({
         root,
 
@@ -445,10 +355,12 @@ export const chatAttach = async (id: string, root: HTMLElement,
     focuser = focus
 
     /*  follow the color theme of the board, which is cycled by the board, resp. changed by the
-        system for the theme "auto", by observing both, with the stages set on the emulator (before
-        its first frame), as the ones of its terminal configuration would stay below them  */
-    const recolor = () => { restty.setShaderStages(stages()) }
-    recolor()
+        system for the theme "auto", by observing both  */
+    const recolor = () => {
+        const theme = chatTheme(emulator)
+        surround(theme.colors.background)
+        restty.applyTheme(theme, "board")
+    }
     const watcher = new MutationObserver(recolor)
     const scheme  = window.matchMedia("(prefers-color-scheme: dark)")
     watcher.observe(document.documentElement, { attributes: true, attributeFilter: [ "data-theme" ] })
