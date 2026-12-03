@@ -37,8 +37,8 @@ const handleDialogMouse = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]
 
     /*  a click onto an item of the button bar of the chat pane presses it, a click into a pane
         focuses it (where the input of a focused pane passes on the mouse reports into it, and
-        else the wheel scrolls its scrollback), and while the editor pane runs, a click
-        elsewhere is refused, as the dialog has to stay open, and else focuses the dialog  */
+        else the wheel scrolls the scrollback of the chat pane), and while the editor pane runs,
+        a click elsewhere is refused, as the dialog has to stay open, and else focuses the dialog  */
     const inside = (area: TermArea | null) =>
         area !== null && mx >= area.x && mx < area.x + area.w && my >= area.y && my < area.y + area.h
     if (inside(areas.bar)) {
@@ -53,13 +53,13 @@ const handleDialogMouse = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]
             continue
         if (btn === 0)
             panes.setFocus(kind)
-        else if ((btn === 64 || btn === 65) && panes.focus !== kind)
-            panes.scroll(kind, btn === 64 ? -3 : 3)
+        else if ((btn === 64 || btn === 65) && kind === "chat" && panes.focus !== kind)
+            panes.scroll(btn === 64 ? -3 : 3)
         return
     }
     if (panes.editor !== null) {
         if (btn === 0)
-            setNotice("quit the editor first to save the task")
+            setNotice("write and quit the editor first to save the task")
         return
     }
 

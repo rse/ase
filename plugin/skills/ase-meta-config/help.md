@@ -37,7 +37,7 @@ The recognized keys are grouped under `project.*` (`project.id`, `project.name`,
 `agent.diagram.{format,theme,tone}`, and `agent.cache.{guard,threshold,soft,hard}`),
 `telemetry.*` (`telemetry.{enabled,implicit}`, `telemetry.service.{port,token,interval,idle}`,
 and `telemetry.prices.{ai,hr}`), and `board.*` (`board.{tui,web}.color.{dim,normal,accent,signal}`,
-`board.web.editor.keymap`, and `board.web.theme`); see `ase man config` for details.
+`board.{tui,web}.editor.keymap`, and `board.web.theme`); see `ase man config` for details.
 
 Some keys are writable on selected scopes only; in particular all
 `project.*` keys except `project.id`, `project.name`, and `project.boxing`,

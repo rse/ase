@@ -24,7 +24,7 @@ import { agentLogLines, agentLogKey, planChanged } from "./ase-task-board-tui-po
 import type { PlanParts }                     from "./ase-task-board-tui-popup.js"
 import { BUSY_DELAY }                         from "./ase-task-board-tui-model.js"
 import type { Sel, DialogState, PromptState, BusyLabel } from "./ase-task-board-tui-model.js"
-import type { TermPanes, TermSize }           from "./ase-task-board-tui-term.js"
+import type { TermPanes }                     from "./ase-task-board-tui-term.js"
 
 /*  the duration (in ms) the heart of an agent card stays filled after a received heartbeat  */
 const BEAT_SHOWN_MS = 1000
@@ -514,7 +514,7 @@ export const usePromptActions = (ctx: {
     return { startPrompt, startRequest, cancelPrompt, submitPrompt }
 }
 
-/*  the actions of the $EDITOR of the terminal board: editing an existing task and
+/*  the actions of the plan editor of the terminal board: editing an existing task and
     creating a new one, in the editor pane (see "useTermPanes"), with the drafts of the
     failed to be saved texts, per task  */
 export const useEditorActions = (ctx: {
@@ -525,9 +525,8 @@ export const useEditorActions = (ctx: {
     setNotice: (notice: string | null) => void
     track:     ReturnType<typeof useBusy>["track"]
     panes:     TermPanes
-    sizeOf:    (kind: "editor" | "window") => TermSize
 }) => {
-    const { log, client, setSel, setDialog, setNotice, track, panes, sizeOf } = ctx
+    const { log, client, setSel, setDialog, setNotice, track, panes } = ctx
 
     /*  the drafts of the texts which failed to save, per task (under the empty id for a new task),
         persisted in the board state of the user, so they survive the end of the terminal board
@@ -544,13 +543,8 @@ export const useEditorActions = (ctx: {
         }
     }
 
-    /*  run $EDITOR of the service on a text, in the editor pane of a task (resp. without one,
-        of a new task), and return the edited text  */
-    const runEditor = (id: string | null, text: string): Promise<string> =>
-        panes.openEditor(id, text, sizeOf(id !== null ? "editor" : "window"))
-
-    /*  edit a task with $EDITOR, on its current plan, resp. on its draft (if restored, else the
-        draft is discarded); a draft which failed to save is kept and offered again on the next
+    /*  edit a task with the plan editor, on its current plan, resp. on its draft (if restored, else
+        the draft is discarded); a draft which failed to save is kept and offered again on the next
         edit of the same task  */
     const edit = async (id: string, restore: boolean): Promise<void> => {
         const src = await track({ text: "loading task", id }, client.source(id))
@@ -562,7 +556,7 @@ export const useEditorActions = (ctx: {
         const draft = restore ? drafts.get(id) : undefined
         if (!restore)
             drafts.set(id, null)
-        const text = await runEditor(id, draft ?? src.text)
+        const text = await panes.openEditor(id, draft ?? src.text, src.keymap)
         if (text === src.text) {
             drafts.set(id, null)
             setNotice(`task "${id}" unchanged`)
@@ -598,17 +592,18 @@ export const useEditorActions = (ctx: {
         }
     }
 
-    /*  create a new task with $EDITOR on its pre-filled text (resp. on its draft, if restored,
-        else the draft is discarded), under the id of its "Id:" key; an unchanged pre-filled text
-        creates no task, and a text which failed to save is kept as a draft (under the empty id)
-        for the next new task, where even an unchanged draft is created again, while an emptied
-        text discards the draft (and any new task)  */
+    /*  create a new task with the plan editor on its pre-filled text (resp. on its draft, if
+        restored, else the draft is discarded), under the id of its "Id:" key; an unchanged
+        pre-filled text creates no task, and a text which failed to save is kept as a draft (under
+        the empty id) for the next new task, where even an unchanged draft is created again, while
+        an emptied text discards the draft (and any new task)  */
     const create = async (restore: boolean): Promise<void> => {
         const draft = restore ? drafts.get("") : undefined
         if (!restore)
             drafts.set("", null)
-        const orig  = draft ?? await track({ text: "preparing new task" }, client.newText())
-        const text  = await runEditor(null, orig)
+        const fresh = await track({ text: "preparing new task" }, client.newText())
+        const orig  = draft ?? fresh.text
+        const text  = await panes.openEditor(null, orig, fresh.keymap)
         if ((draft === undefined && text === orig) || text.trim() === "") {
             drafts.set("", null)
             setNotice(draft !== undefined ? "new task draft discarded" : "new task discarded")

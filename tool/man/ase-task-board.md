@@ -131,13 +131,15 @@ non-empty `project.users`, a name neither suggested nor the current
 user is marked `unknown`, and its assignment is warned about (see
 `ase-task-assign`(1)).
 
-`e` edits the selected task plan with the `$EDITOR` of the *ASE*
-service (default: `vi`, run through the shell on a temporary file of
-the service, passed as `$ASE_TASK_FILE`) in the
-*editor pane* (see **Task Chat**), which replaces the plan in the task
-dialog of the task (opened on its plan tab) until the editor ends, where
-a task dialog opened just for editing is closed again afterwards, and
-a draft which failed to save is offered for restoring on the next `e`
+`e` edits the selected task plan with the plan editor of the terminal
+board (with the key bindings of `board.tui.editor.keymap`, and with
+Markdown syntax highlighting) in the *editor pane* (see **Task
+Chat**), which replaces the plan in the task dialog of the task (opened
+on its plan tab) until the editor is quit, where the last written text
+is saved (only if the plan was not changed meanwhile, like in the web
+board). A task dialog opened just for editing is closed again
+afterwards, and a draft which failed to save is offered for restoring
+on the next `e`
 (also after a restart, as it is kept in the board state of the user),
 by a confirmation popup (see **Draft Confirmation**). `N`
 creates a new task by editing a pre-filled task plan (all frontmatter
@@ -319,28 +321,36 @@ bottom-right corner of the plan: as `[ lines` *x*`–`*y* `of` *n* `]`
 in the bottom border of the plan in the terminal board, resp. as
 `[` *x*`–`*y*`% ]` of the document height in the web board.
 
-In the terminal board, the chat runs in the *chat pane*, and the
-`$EDITOR` of `e` and `N` in the *editor pane*: a terminal emulated
-within the task dialog (resp. the window of a new task), for a program
-in a pseudo-terminal session of the *ASE* service, which hence requires
-the same as a detachable chat (the optional dependency `node-pty` and a
-`project.service.auth` other than `none`), else `x`, `e`, and `N` are
-refused with a notice naming the reason. Like the web board, the
-terminal board starts the chat and the editor through the *ASE*
-service, so the chat runs in the same light theme in both. Closing the
-task dialog suspends the chat, while a running editor keeps it open
-until it ends. An editor left without its terminal board (e.g. of a
-killed one) is ended by the service after a minute.
+In the terminal board, the chat runs in the *chat pane*: a terminal
+emulated within the task dialog, for the agent tool in a
+pseudo-terminal session of the *ASE* service, which hence requires the
+same as a detachable chat (the optional dependency `node-pty` and a
+`project.service.auth` other than `none`), else `x` is refused with a
+notice naming the reason. Like the web board, the terminal board starts
+the chat through the *ASE* service, so the chat runs in the same light
+theme in both. The plan editor of `e` and `N` runs in the *editor
+pane*, a text editor within the task dialog (resp. the window of a new
+task), like the Markdown editor of the web board. Closing the task
+dialog suspends the chat, while a running editor keeps it open until it
+is quit.
 
-A pane takes all keys while it has the focus (its terminal then framed
-by thick lines in the signal color), except these: `Alt`+`Y` (resp.
-`Option`+`Y`) moves the focus between the task dialog (resp. the editor
-pane replacing its plan) and the chat pane, as does a click into them;
-`Alt`+`X` and `Alt`+`+`/`-` in the chat pane suspend resp. resize the
-chat; and `Shift`+`PgUp`/`PgDn` (resp. the mouse wheel, unless the
-program reports the mouse) scrolls the scrollback of the pane. The
-buttons of the button bar never take the focus. The panes show no
-inline images.
+The editor pane edits the plan with the key bindings of
+`board.tui.editor.keymap`: by default the ones of VS Code
+(`Ctrl`+`S` writes, `Ctrl`+`Q` quits, after asking to write a
+modified text), else the ones of Vim (`:w`, `:q`, `:wq`, `:q!`) resp.
+Emacs (`C-x C-s`, `C-x C-c`), with the keys shown in its status line.
+Quitting saves the last written text, while quitting as failed (like
+`:cq` of Vim) saves nothing.
+
+A pane takes all keys while it has the focus (framed by thick lines in
+the signal color), except these: `Alt`+`Y` (resp. `Option`+`Y`) moves
+the focus between the task dialog (resp. the editor pane replacing its
+plan) and the chat pane, as does a click into them; `Alt`+`X` and
+`Alt`+`+`/`-` in the chat pane suspend resp. resize the chat; and
+`Shift`+`PgUp`/`PgDn` (resp. the mouse wheel, unless the program
+reports the mouse) scrolls the scrollback of the chat pane. The buttons
+of the button bar never take the focus. The panes show no inline
+images.
 
 ### Task Stats View
 
@@ -585,8 +595,8 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 - `Tab`/`Shift`+`Tab`: Step through the lanes of the expanded phases
   lane row by lane row, wrapping around the board.
 - `⏎`: Open the task dialog of the selected task.
-- `e`: Edit the selected task plan (terminal: with `$EDITOR`; web: in
-  the Markdown editor of its task dialog).
+- `e`: Edit the selected task plan in the plan editor of its task
+  dialog.
 - `N`: Create a new task.
 - `SPACE`: Pick up the selected task, resp. drop the picked-up task
   onto the selected lane (dropping it onto its own lane cancels).
@@ -773,6 +783,11 @@ The following configuration keys (on scope `user` or `project`, see
   `ansi256(`*n*`)`, or `rgb(`*r*`,`*g*`,`*b*`)`, served by the *ASE*
   service like the colors of the web board.
 
+- `board.tui.editor.keymap`:
+  The key bindings of the task plan editor of the terminal board:
+  `default` (the ones of VS Code), `vim`, or `emacs` (default:
+  `default`).
+
 - `board.web.color.dim`, `board.web.color.normal`,
   `board.web.color.accent`, `board.web.color.signal`:
   The base colors of the four color roles of the web board (default:
@@ -804,12 +819,6 @@ The following configuration keys (on scope `user` or `project`, see
 - `ASE_TOOL`:
   The agent tool of the terminal board for `x` (default: the one of
   the environment of the *ASE* service, else `claude`).
-
-- `EDITOR`:
-  The text editor of the terminal board for `e` and `N` (default:
-  `vi`), taken from the environment of the *ASE* service, and run
-  through the shell in the editor pane, so a value with arguments is
-  supported.
 
 - `ASE_AGENT_RELAY_TOKEN`:
   The bearer token of an agent relay URL without an embedded token

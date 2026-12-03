@@ -30,6 +30,11 @@ ChangeLog
     terminal panes (`@xterm/headless`) of the task dialog, like the web board, instead of taking over
     the terminal, focused via `Alt`+`Y`, and require `node-pty` and service authentication.
 
+-   IMPROVEMENT [code, docs]: Task Plan Editor of the Terminal Task Board
+    The keys `e` and `N` of the terminal board edit the task plan in the editor pane with the
+    embedded editor of `@rse/ink-editor` instead of `$EDITOR`, like the web board, with the key
+    bindings of the new key `board.tui.editor.keymap` (`default` for VS Code, `vim`, or `emacs`).
+
 -   IMPROVEMENT [code, docs]: Terminal Task Board as a Client of the ASE Service
     The terminal board (and its task viewer `--task`) accesses the task store and the agent relay
     exclusively through the board API of the ASE service, like the web board, and the options

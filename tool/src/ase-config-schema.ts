@@ -103,6 +103,7 @@ export const projectClassificationPresets: Record<string, Record<string, string>
         "board.tui.color.normal":         tuiColorDefaults.normal,
         "board.tui.color.accent":         tuiColorDefaults.accent,
         "board.tui.color.signal":         tuiColorDefaults.signal,
+        "board.tui.editor.keymap":        "default",
         "board.web.color.dim":            webColorDefaults.dim,
         "board.web.color.normal":         webColorDefaults.normal,
         "board.web.color.accent":         webColorDefaults.accent,
@@ -160,6 +161,7 @@ export const configWritableScopes: Record<string, ReadonlyArray<ScopeTerm["kind"
     "board.tui.color.normal":         [ "user", "project" ],
     "board.tui.color.accent":         [ "user", "project" ],
     "board.tui.color.signal":         [ "user", "project" ],
+    "board.tui.editor.keymap":        [ "user", "project" ],
     "board.web.color.dim":            [ "user", "project" ],
     "board.web.color.normal":         [ "user", "project" ],
     "board.web.color.accent":         [ "user", "project" ],
@@ -274,7 +276,8 @@ export const configDescriptions: Record<string, string> = {
                                       "\"ansi256(<n>)\", or \"rgb(<r>,<g>,<b>)\".",
     "board.tui.color.signal":         "The color of the signal role of the terminal board: \"default\", a color name, \"#rrggbb\", " +
                                       "\"ansi256(<n>)\", or \"rgb(<r>,<g>,<b>)\".",
-    "board.web.color.dim":            "The base color of the dim role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
+    "board.tui.editor.keymap":        "The key bindings of the task plan editor of the terminal board.",
+    "board.web.color.dim":           "The base color of the dim role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
     "board.web.color.normal":         "The base color of the normal role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
     "board.web.color.accent":         "The base color of the accent role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
     "board.web.color.signal":         "The base color of the signal role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
@@ -535,6 +538,9 @@ export const configSchema = v.nullish(v.strictObject({
                 normal: colorSchema,
                 accent: colorSchema,
                 signal: colorSchema
+            })),
+            editor: v.optional(v.strictObject({
+                keymap: v.optional(v.picklist([ "default", "vim", "emacs" ]))
             }))
         })),
         web: v.optional(v.strictObject({

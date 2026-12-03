@@ -21,7 +21,7 @@ import { palette, applyPalette, cx }          from "./ase-task-board-tui-style.j
 import { sanitize, renderDialog, renderConfirm, renderTransfer, renderAssign, renderPrompt, renderBusy } from "./ase-task-board-tui-popup.js"
 import { useMouseReports }                    from "./ase-task-board-tui-hooks.js"
 import {
-    renderTermRows, renderChatPane, renderEditorWindow, renderFrame, paneLines, windowLines, windowLayout
+    renderEditorPane, renderChatPane, renderEditorWindow, renderFrame, paneLines, windowLines, windowLayout
 }                                             from "./ase-task-board-tui-term.js"
 import { ptyTermProbe }                       from "./ase-pty-term.js"
 
@@ -114,7 +114,8 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
 
     /*  the panes of the read dialog: the editor pane replacing its plan, and the chat pane below
         resp. beside it, with the key hints of the focused pane  */
-    const editor   = panes.editor !== null && inDialog ? renderTermRows(panes.editor, geo.plan.w, geo.plan.h) : null
+    const edFocus  = panes.focus === "editor" && !panes.modal.current
+    const editor   = panes.editor !== null && inDialog ? renderEditorPane(panes.editor, geo.plan.w, geo.plan.h, edFocus) : null
     const pane     = panes.chat !== null && geo.chat !== null ? {
         below: panes.place === "below",
         size:  panes.place === "below" ? geo.plan.h : geo.plan.w,
@@ -122,7 +123,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
     } : null
     const scrolls  = "⇧PgUp/⇧PgDn: scroll back"
     const paneKeys = panes.focus === "chat" ? `⌥Y: switch focus · ⌥X: suspend chat · ⌥+/⌥-: resize chat · ${scrolls}` :
-        panes.focus === "editor" ? `${panes.chat !== null ? "⌥Y: switch focus · " : ""}quit the editor to save the task · ${scrolls}` : null
+        panes.focus === "editor" ? `${panes.chat !== null ? "⌥Y: switch focus · " : ""}write and quit the editor to save the task` : null
 
     /*  the frame of the focused pane, over the read dialog resp. the window of a new task  */
     const frame    = dialog !== null && panes.focus === "chat" && geo.chat !== null ?
@@ -162,7 +163,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
             hints:   surface.keys,
             foot:    geo.foot
         }) : null,
-        panes.editor !== null && !inDialog ? renderEditorWindow(panes.editor, columns, rows) : null,
+        panes.editor !== null && !inDialog ? renderEditorWindow(panes.editor, columns, rows, edFocus) : null,
         ...frame,
         confirm !== null ? renderConfirm(confirm, columns, rows) : null,
         transfer !== null && transferCard !== undefined ?
@@ -286,6 +287,11 @@ export const runTUI = async (log: Log, watched?: string): Promise<void> => {
     /*  probe the colors and the keyboard protocol of the terminal for the programs of the
         panes, before Ink reads the input  */
     await ptyTermProbe()
+
+    /*  mark stdin as the mouse input of "better-ink-ui" for the text area of the plan editor,
+        as its mouse events are passed on by the editor pane itself (see "useTermPanes"), while
+        Ink keeps reading stdin directly  */
+    Object.defineProperty(process.stdin, Symbol.for("better-ink-ui.stdin"), { value: true, configurable: true })
 
     /*  ensure the terminal never stays in mouse reporting mode,
         even on a premature process exit (e.g. an uncaught exception)  */

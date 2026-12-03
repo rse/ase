@@ -366,15 +366,15 @@ export const DIALOG_CLOSE  = 5
 /*  the maximum width of the read dialog  */
 export const DIALOG_WIDTH  = 110
 
-/*  the parameters of the read dialog, with the rendered rows of an editor pane replacing the
-    plan (if any), the rendered rows of a chat pane below the plan (with the rows of the plan)
+/*  the parameters of the read dialog, with the rendered editor pane replacing the plan (if
+    any), the rendered rows of a chat pane below the plan (with the rows of the plan)
     resp. beside it (with the columns of the plan), the key hints of a focused pane, whether
     the key hints are shown at all, and the number of footer lines (see "dialogFoot")  */
 type DialogArgs = {
     card: Card | undefined, group: string | undefined, id: string, pred: string[], succ: string[],
     tint: (id: string) => string | undefined, tabs: string[], tab: number, first: number, scroll: number,
     lines: DialogLine[], width: number, columns: number, rows: number, notice: string | null, viewer: boolean, diffed: boolean,
-    editor: React.ReactElement[] | null, pane: { below: boolean, size: number, rows: React.ReactElement[] } | null, keys: string | null,
+    editor: React.ReactElement | null, pane: { below: boolean, size: number, rows: React.ReactElement[] } | null, keys: string | null,
     hints: boolean, foot: number
 }
 
@@ -952,21 +952,29 @@ export const renderDialog = ({
             text.padStart(Math.floor((innerW + text.length) / 2)).padEnd(innerW))
     })
 
-    /*  the rows of the plan (resp. of the editor pane), and the rows of the chat pane below
+    /*  the rows of the plan (resp. the editor pane), and the rows of the chat pane below
         (after a separator) resp. beside them (after a vertical separator), with a separator
         between the button bar of the chat pane and its terminal, joined with the borders (where
-        beside the plan, the separator overlays the right border, like the dialog separators)  */
-    const plan   = Array.from({ length: viewH }, (_, i) => editor !== null ? editor[i] : renderDialogRow(i, lines[s + i],
+        beside the plan, the separator overlays the right border, like the dialog separators),
+        where beside the editor pane, the vertical separator and the chat pane are columns  */
+    const plan   = editor !== null ? [ editor ] : Array.from({ length: viewH }, (_, i) => renderDialogRow(i, lines[s + i],
         lines.length <= viewH ? " " : (i >= thumbY && i < thumbY + thumbH ? "█" : "░"), bodyW))
     const paneW  = innerW - (pane?.below === false ? pane.size + 1 : 0)
+    const rule   = h(Box, { key: "rule", width: paneW + 1, flexShrink: 0 }, h(Text, cx("dim"), "─".repeat(paneW) + "┤"))
     const body   = pane === null ? plan : pane.below ?
         [ ...plan, separator("sep-pane", pos), pane.rows[0], separator("sep-bar"), ...pane.rows.slice(1) ] :
-        Array.from({ length: bodyH }, (_, i) => i === 1 ?
-            h(Box, { key: `split-${i}`, width: innerW + 1, flexShrink: 0 },
-                plan[i], h(Text, cx("dim"), "├"),
-                h(Box, { width: paneW + 1, flexShrink: 0 }, h(Text, cx("dim"), "─".repeat(paneW) + "┤"))) :
-            h(Box, { key: `split-${i}` },
-                plan[i], h(Text, cx("dim"), "│"), pane.rows[i === 0 ? 0 : i - 1]))
+        editor !== null ?
+            [ h(Box, { key: "split", width: innerW + 1, height: bodyH, flexShrink: 0 },
+                editor,
+                h(Box, { flexDirection: "column", flexShrink: 0 },
+                    h(Text, cx("dim"), Array.from({ length: bodyH }, (_, i) => i === 1 ? "├" : "│").join("\n"))),
+                h(Box, { width: paneW + 1, flexDirection: "column", flexShrink: 0 },
+                    pane.rows[0], rule, ...pane.rows.slice(1))) ] :
+            Array.from({ length: bodyH }, (_, i) => i === 1 ?
+                h(Box, { key: `split-${i}`, width: innerW + 1, flexShrink: 0 },
+                    plan[i], h(Text, cx("dim"), "├"), rule) :
+                h(Box, { key: `split-${i}` },
+                    plan[i], h(Text, cx("dim"), "│"), pane.rows[i === 0 ? 0 : i - 1]))
 
     return h(Box, { key: "dialog", top: 0, left, width, height: rows, ...cx("popup", "border-dim") },
         h(Text, {},

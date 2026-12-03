@@ -6,7 +6,6 @@
 
 import path                      from "node:path"
 import fs                        from "node:fs"
-import os                        from "node:os"
 import crypto                    from "node:crypto"
 import { PassThrough }           from "node:stream"
 import { fileURLToPath }         from "node:url"
@@ -32,7 +31,7 @@ import type { AgentPresence, AgentLine } from "./ase-agent-relay-core.js"
 import * as TaskFormat           from "./ase-task-format.js"
 import { parseTool }             from "./ase-setup-common.js"
 import type { Tool }             from "./ase-setup-common.js"
-import { SIZE_MAX, ptyTermEnv }  from "./ase-pty-process.js"
+import { SIZE_MAX }              from "./ase-pty-process.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
 import { chatKey, chatTaskStart } from "./ase-chat-core.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
@@ -204,12 +203,12 @@ const colorSheet = async (bases: ColorBases): Promise<string> => {
             `    --color-${role}-${i + 1}: ${color};\n`).join("")).join("") + "}\n"
 }
 
-/*  the key bindings of the task plan editor, resolved from the
-    "board.web.editor.keymap" configuration (on each start of editing)  */
-const editorKeymap = (log: Log): "default" | "vim" | "emacs" => {
+/*  the key bindings of the task plan editor of the web resp. terminal board, resolved from the
+    "board.{web,tui}.editor.keymap" configuration (on each start of editing)  */
+const editorKeymap = (log: Log, board: "web" | "tui" = "web"): "default" | "vim" | "emacs" => {
     const cfg = new Config("config", configSchema, log)
     cfg.read()
-    const value = cfg.get("board.web.editor.keymap")
+    const value = cfg.get(`board.${board}.editor.keymap`)
     return value === "vim" || value === "emacs" ? value : "default"
 }
 
@@ -712,7 +711,8 @@ const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): voi
         })
     })
 
-    /*  one task plan as text for editing, with the entity tag it is based on and the editor key bindings  */
+    /*  one task plan as text for editing, with the entity tag it is based on and the editor
+        key bindings (of the web board resp. of the terminal board)  */
     server.route({
         method:  "GET",
         path:    "/task-board/api/task/{id}/source",
@@ -723,18 +723,20 @@ const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): voi
             const src = await Task.source(log, id)
             if (src === null)
                 return h.response({ error: `no task "${id}"` }).code(404)
-            return h.response({ text: src.text, base: src.tag, keymap: editorKeymap(log) })
+            return h.response({ text: src.text, base: src.tag, keymap: editorKeymap(log), keymapTUI: editorKeymap(log, "tui") })
         })
     })
 
-    /*  the pre-filled text of a new task, with the editor key bindings  */
+    /*  the pre-filled text of a new task, with the editor key bindings
+        (of the web board resp. of the terminal board)  */
     server.route({
         method:  "GET",
         path:    "/task-board/api/new",
         handler: guarded(async (_request, h) =>
             h.response({
-                text:   await newTaskText(log, await currentBoard(log), await Task.lifecycle(log)),
-                keymap: editorKeymap(log)
+                text:      await newTaskText(log, await currentBoard(log), await Task.lifecycle(log)),
+                keymap:    editorKeymap(log),
+                keymapTUI: editorKeymap(log, "tui")
             }))
     })
 
@@ -1128,117 +1130,6 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
     })
 }
 
-/*  register the routes of the editor panes of the terminal board: the start of "$EDITOR" (of the
-    service, through the shell, to support values with arguments or quoting) in a pseudo-terminal
-    session of the service on a text of a task (resp. of a new task) in a temporary file of the
-    service, answering the key of the session, and the end of the editing, ending the session (if
-    it runs) and answering the edited text (if any), where the temporary file is removed; as the
-    board attaches to the editor at once and never re-attaches, an editor without a client (e.g.
-    of a killed board) ends after a short idle time, and the temporary file of an editing ended
-    without its end (e.g. by a killed board) is removed a while after its editor ended  */
-const EDITOR_IDLE_MIN = 1
-const EDITOR_KEEP_MS  = 60 * 1000
-const registerEditorRoutes = (server: Hapi.Server, log: Log, pty: PtyBinding): void => {
-    const size  = (value: unknown): number | null =>
-        typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= SIZE_MAX ? value : null
-    const keyOf = (id: string | null) => id !== null ? `edit:task:${id}` : "edit:new"
-    const files = new Map<string, { file: string, ended: number | null }>()
-
-    /*  take the edited text of a session (if any), removing its temporary file  */
-    const take = async (key: string): Promise<string | null> => {
-        const entry = files.get(key)
-        if (entry === undefined)
-            return null
-        files.delete(key)
-        const text = await fs.promises.readFile(entry.file, "utf8").catch(() => null)
-        await fs.promises.rm(path.dirname(entry.file), { recursive: true, force: true })
-        return text
-    }
-
-    /*  remove the temporary files of the editings ended without their end  */
-    setInterval(() => {
-        const now = Date.now()
-        for (const [ key, entry ] of files) {
-            if (pty.running(key))
-                entry.ended = null
-            else if (entry.ended === null)
-                entry.ended = now
-            else if (now - entry.ended >= EDITOR_KEEP_MS) {
-                log.write("info", `board: removing the temporary file of the abandoned editing "${key}"`)
-                take(key).catch(() => null)
-            }
-        }
-    }, EDITOR_KEEP_MS / 2).unref()
-
-    /*  the start of the editor  */
-    server.route({
-        method:  "POST",
-        path:    "/task-board/api/editor",
-        options: { payload: { parse: true, allow: "application/json" } },
-        handler: guarded(async (request, h) => {
-            const p    = request.payload as { id?: unknown, text?: unknown, cols?: unknown, rows?: unknown } | null
-            const id   = typeof p?.id === "string" ? p.id : null
-            const cols = size(p?.cols)
-            const rows = size(p?.rows)
-            if (id !== null && !TaskFormat.TASK_ID_RE.test(id))
-                return h.response({ error: `edit: invalid task id "${id}"` }).code(400)
-            if (typeof p?.text !== "string")
-                return h.response({ error: "edit: invalid text" }).code(400)
-            if (cols === null || rows === null)
-                return h.response({ error: `edit: invalid terminal size (expected 1 to ${SIZE_MAX})` }).code(400)
-            if (!pty.enabled)
-                return h.response({ error: pty.disabled }).code(403)
-            const key = keyOf(id)
-            if (pty.running(key))
-                return h.response({ error: `edit: the editor of ${id !== null ? `task "${id}"` : "a new task"} runs already elsewhere` }).code(409)
-            if (pty.full())
-                return h.response({ error: "edit: too many running sessions" }).code(429)
-
-            /*  write the text into a fresh temporary file (dropping the one of an earlier,
-                never ended editing), passed via the environment to avoid quoting it  */
-            await take(key)
-            const dir  = await fs.promises.mkdtemp(path.join(os.tmpdir(), "ase-task-"))
-            const file = path.join(dir, `${id ?? "new-task"}.md`)
-            files.set(key, { file, ended: null })
-            await fs.promises.writeFile(file, p.text, "utf8")
-            const editor = (process.env.EDITOR ?? "").trim() || "vi"
-            const shell  = process.platform === "win32" ?
-                { file: process.env.ComSpec ?? "cmd.exe", args: [ "/d", "/s", "/c", `"${editor} "%ASE_TASK_FILE%""` ] } :
-                { file: "/bin/sh", args: [ "-c", `${editor} "$ASE_TASK_FILE"` ] }
-            const env    = ptyTermEnv({ ...process.env, ASE_TASK_FILE: file })
-            let started: boolean
-            try {
-                started = await pty.start(key, { ...shell, cwd: Task.projectRoot(), env, cols, rows, idle: EDITOR_IDLE_MIN })
-            }
-            catch (err: unknown) {
-                await take(key)
-                const message = err instanceof Error ? err.message : String(err)
-                log.write("warning", message)
-                return h.response({ error: message }).code(500)
-            }
-            if (!started) {
-                await take(key)
-                return h.response({ error: `edit: the editor of ${id !== null ? `task "${id}"` : "a new task"} runs already elsewhere` }).code(409)
-            }
-            return h.response({ key })
-        })
-    })
-
-    /*  the end of the editing  */
-    server.route({
-        method:  "DELETE",
-        path:    "/task-board/api/editor",
-        handler: guarded(async (request, h) => {
-            const id = typeof request.query.id === "string" && request.query.id !== "" ? request.query.id : null
-            if (id !== null && !TaskFormat.TASK_ID_RE.test(id))
-                return h.response({ error: `edit: invalid task id "${id}"` }).code(400)
-            const key = keyOf(id)
-            pty.kill(key)
-            return h.response({ text: await take(key) })
-        })
-    })
-}
-
 /*  register the board routes on the ASE service of the project  */
 export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty: PtyBinding): void => {
     registerPageRoutes(server, log)
@@ -1247,6 +1138,5 @@ export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAu
     registerUpdateRoutes(server, log)
     registerStreamRoutes(server, log)
     registerChatRoutes(server, log, auth, pty)
-    registerEditorRoutes(server, log, pty)
 }
 

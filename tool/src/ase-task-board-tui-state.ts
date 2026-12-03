@@ -400,34 +400,40 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         bar:    geo.chat?.bar  ?? null,
         editor: panes.editor === null ? null : inDialog ? geo.plan : winArea
     }
-    panes.areas.current = { chat: areas.chat, editor: areas.editor }
+    panes.areas.current = { chat: areas.chat }
     panes.modal.current = confirm !== null || transfer !== null || assign !== null || prompt !== null || busy !== null
 
-    /*  the terminal size of an area, and the size of a pane to be opened  */
+    /*  the terminal size of an area, and the size of the chat pane to be opened  */
     const sizeOfArea = (area: TermArea): TermSize => ({ cols: area.w, rows: area.h })
-    const sizeOf = (kind: "chat" | "editor" | "window"): TermSize =>
-        sizeOfArea(kind === "chat" ? dialogAt(true).chat!.term : kind === "editor" ? geo.plan : winArea)
+    const sizeOf = (): TermSize => sizeOfArea(dialogAt(true).chat!.term)
 
-    /*  resize the panes to their areas, and suspend the chat once the read dialog of its task is
+    /*  resize the chat pane to its area, and suspend the chat once the read dialog of its task is
         closed (resp. shows another task)  */
     React.useEffect(() => {
-        panes.resize("chat",   areas.chat   !== null ? sizeOfArea(areas.chat)   : null)
-        panes.resize("editor", areas.editor !== null ? sizeOfArea(areas.editor) : null)
+        panes.resize(areas.chat !== null ? sizeOfArea(areas.chat) : null)
     })
     React.useEffect(() => {
         if (panes.chat !== null && dialog?.id !== panes.chat.id)
             panes.closeChat()
     }, [ dialog?.id, panes.chat ])
 
-    /*  the cursor of the program of the focused pane, placed on the screen  */
+    /*  re-enable the mouse reporting once the editor pane lost the focus, as its text area
+        disables it on losing the focus  */
+    React.useEffect(() => {
+        if (mouse && panes.focus !== "editor")
+            mouseReporting(true)
+    }, [ panes.focus ])
+
+    /*  the cursor of the program of the focused chat pane, placed on the screen (while the
+        text area of the editor pane draws its cursor itself)  */
     const focusArea = panes.focused !== null ? areas[panes.focused.kind] : null
     const focusCur  = panes.focused?.term.cursor()
     const cursor    = focusArea !== null && focusCur !== undefined && focusCur.visible
         && focusCur.col < focusArea.w && focusCur.row < focusArea.h ?
         { x: focusArea.x + focusCur.col, y: focusArea.y + focusCur.row } : undefined
 
-    /*  the actions of the $EDITOR (with the drafts of the texts which failed to be saved, per task)  */
-    const { edit, create, hasDraft, dropDraft } = useEditorActions({ log, client, setSel, setDialog, setNotice, track, panes, sizeOf })
+    /*  the actions of the plan editor (with the drafts of the texts which failed to be saved, per task)  */
+    const { edit, create, hasDraft, dropDraft } = useEditorActions({ log, client, setSel, setDialog, setNotice, track, panes })
 
     /*  the token of the pending loading of a popup (the prompt of an edit request, resp. the users
         of the assign popup), invalidated by every later loading and every change of the popups,
@@ -566,7 +572,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         if (dialog?.id !== id)
             setDialog({ id, tab: 0, first: 0, scrolls: {} })
         setNotice(null)
-        panes.openChat(id, sizeOf("chat")).catch((err: unknown) => {
+        panes.openChat(id, sizeOf()).catch((err: unknown) => {
             setNotice(`chatting about task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
         })
     }

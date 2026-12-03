@@ -27,6 +27,9 @@ const RECONNECT_MAX_MS = 30 * 1000
 /*  the board model as served: the board, the lifecycle model, and the project id  */
 export type BoardModel = { board: Board, lifecycle: TaskLifecycle, project: string }
 
+/*  the key bindings of the task plan editor of the terminal board ("board.tui.editor.keymap")  */
+export type EditorKeymap = "default" | "vim" | "emacs"
+
 /*  an attachment of a task plan and the parts of a task plan (its frontmatter keys,
     its body, and its attachments), as served  */
 export type TaskAttachment = { type: string, desc: string, created?: string, modified?: string, file?: string, data?: string }
@@ -171,14 +174,14 @@ export class BoardClient {
         return data
     }
 
-    /*  the text of a task plan with its entity tag (null if not existing)  */
-    async source (id: string): Promise<{ text: string, tag: string } | null> {
-        const res = await this.call<{ text: string, base: string }>("GET", `${BoardClient.task(id)}/source`)
+    /*  the text of a task plan with its entity tag and the editor key bindings (null if not existing)  */
+    async source (id: string): Promise<{ text: string, tag: string, keymap: EditorKeymap } | null> {
+        const res = await this.call<{ text: string, base: string, keymapTUI: EditorKeymap }>("GET", `${BoardClient.task(id)}/source`)
         if (res.status === 404)
             return null
         if (res.status !== 200)
             throw this.failure(res)
-        return { text: res.data.text ?? "", tag: res.data.base ?? "" }
+        return { text: res.data.text ?? "", tag: res.data.base ?? "", keymap: res.data.keymapTUI ?? "default" }
     }
 
     /*  save an edited task plan, conditionally on its entity tag (throwing a TaskConflict
@@ -228,9 +231,10 @@ export class BoardClient {
         await this.data("POST", `${BoardClient.task(id)}/request`, { name, prompt })
     }
 
-    /*  the pre-filled text of a new task  */
-    async newText (): Promise<string> {
-        return (await this.data<{ text: string }>("GET", "/api/new")).text
+    /*  the pre-filled text of a new task, with the editor key bindings  */
+    async newText (): Promise<{ text: string, keymap: EditorKeymap }> {
+        const data = await this.data<{ text: string, keymapTUI?: EditorKeymap }>("GET", "/api/new")
+        return { text: data.text, keymap: data.keymapTUI ?? "default" }
     }
 
     /*  start the chat about a task at a terminal size (unless it runs already), like the web
@@ -246,19 +250,6 @@ export class BoardClient {
         if (m === null)
             throw new Error("chat: ASE service answered no session")
         return decodeURIComponent(m[1])
-    }
-
-    /*  start "$EDITOR" of the service on a text of a task (resp. without id, of a new task) at a
-        terminal size, resolving the key of its pseudo-terminal session  */
-    async editorStart (id: string | null, text: string, size: { cols: number, rows: number }): Promise<string> {
-        return (await this.data<{ key: string }>("POST", "/api/editor", { id, text, ...size })).key
-    }
-
-    /*  end the editing of a task (resp. without id, of a new task), ending its editor (if it
-        runs), and resolving the edited text (null if none)  */
-    async editorEnd (id: string | null): Promise<string | null> {
-        const query = id !== null ? `?${new URLSearchParams({ id }).toString()}` : ""
-        return (await this.data<{ text: string | null }>("DELETE", `/api/editor${query}`)).text ?? null
     }
 
     /*  subscribe to the event stream of the service, re-opening it after a connection loss

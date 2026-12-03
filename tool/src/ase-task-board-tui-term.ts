@@ -5,14 +5,17 @@
 */
 
 import React                                  from "react"
-import { Box, Text }                          from "ink"
+import { Box, Text, useStdin }                from "ink"
+import { parseMouse }                         from "better-ink-ui"
+import { Editor, editorModes, syntaxLanguage, syntaxLoad } from "@rse/ink-editor"
+import type { EditorMode, EditorModeFactory, EditorHost, EditorResult, Syntax } from "@rse/ink-editor"
 
 import type Log                               from "./ase-lib-log.js"
 import { PtyClient, DETACH }                  from "./ase-pty-client.js"
 import type { PtyStream }                     from "./ase-pty-client.js"
 import { PtyTerm }                            from "./ase-pty-term.js"
 import type { PtyRun }                        from "./ase-pty-term.js"
-import type { BoardClient }                   from "./ase-task-board-client.js"
+import type { BoardClient, EditorKeymap }     from "./ase-task-board-client.js"
 import { CHAT_LAYOUT, CHAT_SHARE_MIN, CHAT_SHARE_MAX } from "./ase-task-board-core.js"
 import type { ChatLayout }                    from "./ase-task-board-core.js"
 import { chatButtons, chatButtonSend }        from "./ase-task-chat-buttons.js"
@@ -22,29 +25,47 @@ import { cx }                                 from "./ase-task-board-tui-style.j
 import { useStdinData }                       from "./ase-task-board-tui-hooks.js"
 import { DIALOG_BODY, DIALOG_WIDTH, dialogChrome } from "./ase-task-board-tui-popup.js"
 
-/*  the panes of the terminal board, each a terminal emulated for a program in a pseudo-terminal
-    session of the ASE service (like the task chat of the web board): the chat pane of the task of
-    the read dialog (below resp. beside its plan, with a button bar on its top row), and the editor
-    pane of its $EDITOR (replacing the body of its plan, resp. of a new task in a window of its own),
-    where the read dialog, the chat pane, or the editor pane has the focus  */
+/*  the panes of the terminal board: the chat pane of the task of the read dialog (below resp.
+    beside its plan, with a button bar on its top row), a terminal emulated for a program in a
+    pseudo-terminal session of the ASE service (like the task chat of the web board), and the
+    editor pane of its plan editor (replacing the body of its plan, resp. of a new task in a window
+    of its own), a text editor within the board (like the plan editor of the web board), where the
+    read dialog, the chat pane, or the editor pane has the focus  */
 export type PaneKind  = "chat" | "editor"
 export type PaneFocus = "dialog" | PaneKind
 export type PanePlace = ChatLayout["place"]
 export type TermSize  = { cols: number, rows: number }
 export type TermArea  = { x: number, y: number, w: number, h: number }
 
-/*  a pane: its kind, its task id (null for a new task), the client and key of its session,
-    its emulated terminal, its stream, its terminal size, and whether its program ended (with
-    the pane kept, showing its last screen)  */
+/*  the chat pane: its task id, the client and key of its session, its emulated terminal,
+    its stream, its terminal size, and whether its program ended (with the pane kept,
+    showing its last screen)  */
 export type TermPane = {
-    kind:   PaneKind
-    id:     string | null
+    kind:   "chat"
+    id:     string
     client: PtyClient
     key:    string
     term:   PtyTerm
     stream: PtyStream
     size:   TermSize
     ended:  boolean
+}
+
+/*  the editor pane: its task id (null for a new task), its file name, its editing mode (created
+    once, so it survives a re-mounting of its widget, e.g. on placing the chat pane), its syntax
+    highlighting, its edited text and its last written text (both without the final newline,
+    which the text had resp. gets again), whether its opening was reported, and its end  */
+export type EditorPane = {
+    kind:    "editor"
+    id:      string | null
+    name:    string
+    mode:    EditorModeFactory
+    syntax:  Syntax | null
+    text:    string
+    written: string
+    eol:     boolean
+    opened:  boolean
+    quit:    (failed: boolean) => void
 }
 
 /*  the delay of coalescing the redraws, and the step of resizing the chat pane (in shares of
@@ -198,9 +219,9 @@ export const paneBar = (width: number, place: PanePlace) => {
     return items
 }
 
-/*  render the shown lines of the terminal of a pane into an area of a width and height, with
-    every cell written (with spaces), cut resp. padded to the area, keyed by the pane kind
-    (as the rows of the editor pane and the chat pane below it are siblings)  */
+/*  render the shown lines of the terminal of the chat pane into an area of a width and height,
+    with every cell written (with spaces), cut resp. padded to the area, keyed by the pane kind
+    (as the rows of the plan resp. the editor pane and the chat pane below it are siblings)  */
 export const renderTermRows = (pane: TermPane, width: number, height: number) => {
     const lines = pane.term.lines()
     return Array.from({ length: height }, (_, y) => {
@@ -238,19 +259,106 @@ export const renderChatPane = (pane: TermPane, width: number, height: number, pl
     return [ h(Box, { key: "bar", width, flexShrink: 0 }, ...segs), ...renderTermRows(pane, width, height - 1) ]
 }
 
+/*  the statistics of a written text (with its final newline)  */
+const textStats = (text: string) => ({
+    lines: text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0),
+    bytes: Buffer.byteLength(text)
+})
+
+/*  the plan editor of the editor pane, where its text and its written text are kept in the pane
+    (read by the commands of the editing mode before a re-render), and writing only marks the
+    text as written (the result of the editing, saved once the editor is quit), like a text
+    editor on a file of the task plan  */
+const PlanEditor = ({ pane, width, height, focus }: { pane: EditorPane, width: number, height: number, focus: boolean }) => {
+    const [ , redraw ] = React.useReducer((n: number) => n + 1, 0)
+    const result = (): EditorResult =>
+        ({ name: pane.name, isNew: false, crlf: false, ...textStats(pane.written + (pane.eol ? "\n" : "")) })
+    const host: EditorHost = {
+        name:     () => pane.name,
+        modified: () => pane.text !== pane.written,
+        write:    (file) => {
+            if (file !== "" && file !== pane.name)
+                return { error: "write", detail: `${file} (only the task plan itself can be written)` }
+            pane.written = pane.text
+            return result()
+        },
+        reload:   () => {
+            pane.text = pane.written
+            redraw()
+            return result()
+        },
+        quit:     (failed = false) => { pane.quit(failed) }
+    }
+
+    /*  report the opened text only once, not again on a re-mounting  */
+    const file = React.useMemo(() => pane.opened ? null : result(), [])
+    React.useEffect(() => {
+        pane.opened = true
+    }, [])
+    return h(Editor, {
+        value:    pane.text,
+        onChange: (value: string) => {
+            pane.text = value
+            redraw()
+        },
+        height:   Math.max(1, height - 1),
+        width,
+        focus,
+        mode:     pane.mode,
+        host,
+        file,
+        syntax:   pane.syntax
+    })
+}
+
+/*  render the editor pane into an area of a width and height, over blank cells (as the plan
+    editor writes only the cells of its text, and else the board would show through)  */
+export const renderEditorPane = (pane: EditorPane, width: number, height: number, focus: boolean) =>
+    h(Box, { key: "editor", width, height, flexShrink: 0 },
+        h(Box, { position: "absolute", top: 0, left: 0, width, height },
+            h(Text, {}, Array.from({ length: height }, () => " ".repeat(width)).join("\n"))),
+        h(Box, { position: "absolute", top: 0, left: 0, width, height, flexDirection: "column" },
+            h(PlanEditor, { pane, width, height, focus })))
+
 /*  render the window of the editor pane of a new task, in the style of the read dialog  */
-export const renderEditorWindow = (pane: TermPane, columns: number, rows: number) => {
+export const renderEditorWindow = (pane: EditorPane, columns: number, rows: number, focus: boolean) => {
     const { width, left, body } = windowLayout(columns, rows)
     const innerW = width - 2
     const separator = (key: string) => h(Box, { key, marginLeft: -1, width, flexShrink: 0 },
         h(Text, cx("dim"), "├" + "─".repeat(innerW) + "┤"))
-    const keys = " quit the editor to create the task (an unchanged or emptied text creates none)".slice(0, innerW)
+    const keys = " write and quit the editor to create the task (an unchanged or emptied text creates none)".slice(0, innerW)
     return h(Box, { key: "editor-window", top: 0, left, width, height: rows, ...cx("popup", "border-dim") },
         h(Text, cx("normal", "bold"), " New task".padEnd(innerW)),
         separator("sep-title"),
-        ...renderTermRows(pane, body.w, body.h),
+        renderEditorPane(pane, body.w, body.h, focus),
         separator("sep-foot"),
         h(Text, cx("hint"), keys.padEnd(innerW)))
+}
+
+/*  the syntax highlighting of the task plans (Markdown), loaded once on the first editing  */
+let markdown: Promise<Syntax | null> | null = null
+const markdownSyntax = (log: Log): Promise<Syntax | null> => {
+    markdown ??= syntaxLoad(syntaxLanguage("task.md")).catch((err: unknown) => {
+        log.write("warning", `board: loading syntax highlighting failed: ${err instanceof Error ? err.message : String(err)}`)
+        return null
+    })
+    return markdown
+}
+
+/*  the editing mode of a keymap (the VS Code mode for the default keymap, like the default key
+    bindings of the plan editor of the web board), created once, where the focus switching key
+    (Alt+Y resp. "¥", handled by "useTermPanes") never reaches the mode  */
+const editorMode = (keymap: EditorKeymap): EditorModeFactory => {
+    let mode: EditorMode | null = null
+    return (value, ops) => {
+        if (mode === null) {
+            const created = editorModes[keymap === "default" ? "vscode" : keymap](value, ops)
+            const key     = created.key.bind(created)
+            created.key   = (input, k) => (k.meta && input === "y") || input === "¥" ? true : key(input, k)
+            mode = created
+        }
+        return mode
+    }
 }
 
 /*  mirror the keyboard protocol and the bracketed paste of the program of a focused pane
@@ -289,7 +397,8 @@ const useModeMirror = (focused: TermPane | null): void => {
     the board API of the service, like the ones of the web board  */
 export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: string | null) => void,
     stored: ChatLayout, persist: (patch: Partial<ChatLayout>) => Promise<void>) => {
-    const [ state,  setState  ] = React.useState({ chat: null as TermPane | null, editor: null as TermPane | null, focus: "dialog" as PaneFocus })
+    const [ state,  setState  ] = React.useState({ chat: null as TermPane | null, editor: null as EditorPane | null, focus: "dialog" as PaneFocus })
+    const { stdin } = useStdin()
     const [ layout, setLayout ] = React.useState<ChatLayout>(stored)
     const [ ,       setTick   ] = React.useState(0)
     const current = React.useRef(state)
@@ -328,7 +437,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
         const place = shown.current.place
         relayout({ [place]: CHAT_LAYOUT[place] })
     }
-    const areas   = React.useRef<{ chat: TermArea | null, editor: TermArea | null }>({ chat: null, editor: null })
+    const areas   = React.useRef<{ chat: TermArea | null }>({ chat: null })
     const timer   = React.useRef<ReturnType<typeof setTimeout> | null>(null)
     const opening = React.useRef(false)
 
@@ -348,20 +457,18 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
             }, REDRAW_MS)
     }
 
-    /*  drop a pane, moving its focus to the other pane resp. to the read dialog  */
+    /*  drop the chat pane, moving its focus to the editor pane resp. to the read dialog  */
     const drop = (pane: TermPane) => {
         pane.stream.close()
         pane.term.dispose()
         const { chat, editor, focus } = current.current
         if (chat === pane)
             update({ chat: null, focus: focus === "chat" ? (editor !== null ? "editor" : "dialog") : focus })
-        else if (editor === pane)
-            update({ editor: null, focus: focus === "editor" ? "dialog" : focus })
     }
 
-    /*  attach a pane to a session, passing the end of its program, resp. its failure, where the
-        pane is dropped, unless kept (ended, with its last screen) as answered by <done>  */
-    const attach = (kind: PaneKind, id: string | null, client: PtyClient, key: string, size: TermSize,
+    /*  attach the chat pane to a session, passing the end of its program, resp. its failure, where
+        the pane is dropped, unless kept (ended, with its last screen) as answered by <done>  */
+    const attach = (id: string, client: PtyClient, key: string, size: TermSize,
         done: (result: number | Error, pane: TermPane) => boolean): TermPane => {
         const term   = new PtyTerm(size.cols, size.rows, (data) => { stream.input(data) })
         const end    = (result: number | Error) => {
@@ -369,7 +476,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
                 /*  keep the pane, but give its keys back (as its program takes no input anymore)  */
                 pane.ended = true
                 const { editor, focus } = current.current
-                update(focus === kind ? { focus: editor !== null && kind !== "editor" ? "editor" : "dialog" } : {})
+                update(focus === "chat" ? { focus: editor !== null ? "editor" : "dialog" } : {})
             }
             else
                 drop(pane)
@@ -379,7 +486,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
             exit:   (code) => { end(code) },
             error:  (err)  => { end(err) }
         })
-        const pane: TermPane = { kind, id, client, key, term, stream, size, ended: false }
+        const pane: TermPane = { kind: "chat", id, client, key, term, stream, size, ended: false }
         stream.resize(size.cols, size.rows)
         return pane
     }
@@ -399,7 +506,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
                 drop(other)
             /*  a regular end (like "/exit") drops the chat pane, while a failed one keeps it
                 (with its last screen and a note on the end), like the web board  */
-            const pane = attach("chat", id, client, key, size, (result, ended) => {
+            const pane = attach(id, client, key, size, (result, ended) => {
                 if (result === 0) {
                     setNotice(`chat about task "${id}" ended`)
                     return false
@@ -425,40 +532,33 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
         setNotice(pane.ended ? `chat about task "${pane.id}" closed` : `chat about task "${pane.id}" suspended (it keeps running)`)
     }
 
-    /*  run $EDITOR of the service on a text in the editor pane of a task (resp. without one, of a
-        new task) at a terminal size, until it ends (resp. fails with a non-zero exit code), and
-        return the edited text, where the editing is ended through the service in any case  */
-    const openEditor = async (id: string | null, text: string, size: TermSize): Promise<string> => {
-        const key = await board.editorStart(id, text, size)
-        let   code: number
-        try {
-            const client = await PtyClient.connect(log, "edit")
-            code = await new Promise<number>((resolve, reject) => {
-                const pane = attach("editor", id, client, key, size, (result) => {
-                    if (result instanceof Error)
-                        reject(result)
+    /*  edit a text in the editor pane of a task (resp. without one, of a new task) with the
+        editing mode of a keymap, until the editor is quit (resp. quit as failed), and return
+        the last written text (resp. the unchanged text, if never written)  */
+    const openEditor = async (id: string | null, text: string, keymap: EditorKeymap): Promise<string> => {
+        const syntax = await markdownSyntax(log)
+        const eol    = text.endsWith("\n")
+        const body   = eol ? text.slice(0, -1) : text
+        return new Promise<string>((resolve, reject) => {
+            const pane: EditorPane = {
+                kind: "editor", id, name: `${id ?? "new-task"}.md`, mode: editorMode(keymap), syntax,
+                text: body, written: body, eol, opened: false,
+                quit: (failed) => {
+                    const { focus } = current.current
+                    update({ editor: null, focus: focus === "editor" ? "dialog" : focus })
+                    if (failed)
+                        reject(new Error("edit: editor quit as failed"))
                     else
-                        resolve(result)
-                    return false
-                })
-                update({ editor: pane, focus: "editor" })
-            })
-        }
-        catch (err: unknown) {
-            await board.editorEnd(id).catch(() => null)
-            throw err
-        }
-        const edited = await board.editorEnd(id)
-        if (code !== 0)
-            throw new Error(`edit: editor ended with exit code ${code}`)
-        if (edited === null)
-            throw new Error("edit: edited text lost")
-        return edited
+                        resolve(pane.written + (pane.eol ? "\n" : ""))
+                }
+            }
+            update({ editor: pane, focus: "editor" })
+        })
     }
 
-    /*  resize the terminal of a pane to the size of its area  */
-    const resize = (kind: PaneKind, size: TermSize | null): void => {
-        const pane = current.current[kind]
+    /*  resize the terminal of the chat pane to the size of its area  */
+    const resize = (size: TermSize | null): void => {
+        const pane = current.current.chat
         if (pane === null || size === null || (pane.size.cols === size.cols && pane.size.rows === size.rows))
             return
         pane.size = size
@@ -475,16 +575,17 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
         update({ focus: order[(order.indexOf(focus) + 1) % order.length] })
     }
 
-    /*  focus the read dialog or a pane (unless its program ended)  */
+    /*  focus the read dialog (unless the editor pane replaces its plan) or a pane (unless the
+        program of the chat pane ended)  */
     const setFocus = (focus: PaneFocus): void => {
-        const pane = focus === "dialog" ? null : current.current[focus]
-        if (focus === "dialog" ? current.current.editor === null : pane !== null && !pane.ended)
+        const { chat, editor } = current.current
+        if (focus === "dialog" ? editor === null : focus === "editor" ? editor !== null : chat !== null && !chat.ended)
             update({ focus })
     }
 
-    /*  scroll the scrollback of a pane  */
-    const scroll = (kind: PaneKind, lines: number): void => {
-        current.current[kind]?.term.scroll(lines)
+    /*  scroll the scrollback of the chat pane  */
+    const scroll = (lines: number): void => {
+        current.current.chat?.term.scroll(lines)
         redraw()
     }
 
@@ -505,12 +606,14 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
             chatButtonSend(action, (data) => { chat.stream.input(data) }).catch(() => {})
     }
 
-    /*  pass the input on to the focused pane: switch the focus (Alt+Y), suspend the chat (Alt+X
-        in the chat pane), resize the chat pane (Alt+"+"/"-" in the chat pane, as the read dialog
-        takes "+"/"-" itself), scroll the scrollback (Shift+PgUp/PgDn, resp. the wheel where the
-        program does not report the mouse), and pass the mouse reports within the terminal of the
-        pane on (translated into it, where the program reports the mouse), and all other input
-        (back at the bottom of the scrollback)  */
+    /*  pass the input on to the focused pane: switch the focus (Alt+Y), pass the mouse reports
+        on to the editor pane (as decoded mouse events of the input, which the plan editor takes
+        from the mouse input wrapped by "better-ink-ui", as Ink drops them, while Ink passes it all
+        other input itself), and in the chat pane, suspend the chat (Alt+X), resize the chat
+        pane (Alt+"+"/"-", as the read dialog takes "+"/"-" itself), scroll the scrollback
+        (Shift+PgUp/PgDn, resp. the wheel where the program does not report the mouse), and
+        pass the mouse reports within its terminal on (translated into it, where the program
+        reports the mouse), and all other input (back at the bottom of the scrollback)  */
     useStdinData((data) => {
         /*  a popup (resp. the busy popup) keeps the keys, like in the web board  */
         if (modal.current)
@@ -521,24 +624,29 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
                 cycleFocus()
             return
         }
-        const pane = focus === "chat" ? chat : focus === "editor" ? editor : null
+        if (focus === "editor") {
+            for (const event of parseMouse(data))
+                stdin.emit("mouse", event)
+            return
+        }
+        const pane = focus === "chat" ? chat : null
         if (pane === null)
             return
-        if (pane.kind === "chat" && DETACH.test(data)) {
+        if (DETACH.test(data)) {
             closeChat()
             return
         }
-        const delta = pane.kind === "chat" ? chatResizeKey(data) : 0
+        const delta = chatResizeKey(data)
         if (delta !== 0) {
             grow(delta)
             return
         }
         const page = SCROLL.exec(data)
         if (page !== null) {
-            scroll(pane.kind, (page[1] === "5" ? -1 : 1) * Math.max(1, pane.size.rows - 1))
+            scroll((page[1] === "5" ? -1 : 1) * Math.max(1, pane.size.rows - 1))
             return
         }
-        const area = areas.current[pane.kind]
+        const area = areas.current.chat
         const rest = data.replace(MOUSE_RE, (_all, code: string, col: string, row: string, final: string) => {
             if (area === null)
                 return ""
@@ -549,7 +657,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
             if (pane.term.mouse())
                 return `\x1b[<${code};${x + 1};${y + 1}${final}`
             if (final === "M" && (code === "64" || code === "65"))
-                scroll(pane.kind, code === "64" ? -3 : 3)
+                scroll(code === "64" ? -3 : 3)
             return ""
         })
         if (rest !== "" && !pane.ended) {
@@ -558,18 +666,13 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
         }
     })
 
-    /*  mirror the keyboard protocol and the bracketed paste of the focused pane  */
-    const focused = state.focus === "chat" ? state.chat : state.focus === "editor" ? state.editor : null
+    /*  mirror the keyboard protocol and the bracketed paste of the focused chat pane  */
+    const focused = state.focus === "chat" ? state.chat : null
     useModeMirror(focused)
 
-    /*  on leaving the terminal board, suspend the chat and end the editing  */
+    /*  on leaving the terminal board, suspend the chat  */
     React.useEffect(() => () => {
-        const { chat, editor } = current.current
-        chat?.stream.close()
-        if (editor !== null) {
-            editor.stream.close()
-            board.editorEnd(editor.id).catch(() => null)
-        }
+        current.current.chat?.stream.close()
         if (timer.current !== null)
             clearTimeout(timer.current)
     }, [])

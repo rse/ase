@@ -267,6 +267,10 @@ const configParams: Array<{ name: string, value: string, scopes: string, desc: s
       scopes: "user, project",
       desc: "Colors of the four color roles of the terminal task board: default (terminal foreground), " +
             "a color name (like blue or blueBright), #rgb, #rrggbb, ansi256(<n>), or rgb(<r>,<g>,<b>)." },
+    { name: "board.tui.editor.keymap",
+      value: "default",
+      scopes: "user, project",
+      desc: "Key bindings of the task plan editor of the terminal task board: default (VS Code), vim, or emacs." },
     { name: "board.web.color.{dim,normal,accent,signal}",
       value: "grey, black, blue, orange",
       scopes: "user, project",

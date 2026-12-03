@@ -258,13 +258,13 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
             `task-board-tui` (split into
             `task-board-tui-{model,hooks,state,control,view,popup,style,term}`, where
             `model` holds the pure types and helpers, `hooks` the sub-hooks,
-            `state` the central state hook, and `term` the chat pane and the
-            editor pane, emulated terminals of programs in pseudo-terminal
-            sessions of the service) for the terminal UI, accessing the
-            task store and the agent relay, and starting the task chat and
-            the `$EDITOR` of the service, exclusively through the board
-            API of the service via `task-board-client` (like the web
-            board), and
+            `state` the central state hook, and `term` the chat pane, an
+            emulated terminal of the task chat in a pseudo-terminal session
+            of the service, and the editor pane, the task plan editor of
+            `@rse/ink-editor`) for the terminal UI, accessing the task store
+            and the agent relay, and starting the task chat, exclusively
+            through the board API of the service via `task-board-client`
+            (like the web board), and
             `task-board-web-server` for the board API and the browser UI,
             served by the service, with its client in
             `ase-task-board-web-client.{html,ts,vue,styl}`, a Vue

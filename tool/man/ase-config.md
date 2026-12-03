@@ -443,6 +443,10 @@ Task board (all writable on the `user` and `project` scopes only, see
   `blueBright`), `#rgb`, `#rrggbb`, `ansi256(`*n*`)`, or
   `rgb(`*r*`,`*g*`,`*b*`)`.
 
+- `board.tui.editor.keymap` (`default`, `vim`, or `emacs`):
+  The key bindings of the task plan editor of the terminal board, where
+  `default` gives the ones of VS Code (default: `default`).
+
 - `board.web.color.dim`, `board.web.color.normal`,
   `board.web.color.accent`, `board.web.color.signal`:
   The base colors of the four color roles of the web board (defaults:
