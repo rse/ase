@@ -35,6 +35,12 @@ ChangeLog
     exclusively through the board API of the ASE service, like the web board, and the options
     `--text` and `--agent-relay` of `ase task board` were removed.
 
+-   IMPROVEMENT [code, docs]: Aligned Terminal and Web Task Boards
+    Both task boards now behave alike: task actions are refused while moving a task, popups take all
+    keys and are fully keyboard-operable, every action and cancellation is noticed, the chat is
+    focused and resized by the same keys, unsaved drafts are offered for restoring (no longer used
+    silently), and request names are checked by one shared module.
+
 -   IMPROVEMENT [code, docs]: Option Aliases in the Hint Band and Synopsis Form
     The hint band of a typed skill command additionally shows the option aliases (with their
     expansions) and the option defaults of the skill, taken from the new MCP tool `ase_alias_tuning`,

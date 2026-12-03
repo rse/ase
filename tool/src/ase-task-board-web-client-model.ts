@@ -345,6 +345,47 @@ export const tabScroll   = reactive({ less: false, more: false })
 export const tabScrolls  = new Map<number, number>()
 export const filter      = ref("")
 
+/*  whether a popup (resp. the busy popup) is open, which takes all keys  */
+export const popupOpen = computed(() => confirmDel.value !== null || transfer.value !== null
+    || assign.value !== null || prompt.value !== null || busy.value !== null)
+
+/*  show a transient (resp. with <keep>, a lasting) non-warning notice of a performed (resp.
+    cancelled) action in the status line (replacing an error notice, as it is newer), stop the
+    clearing of a transient one, and clear all notices (like any key does in the terminal board)  */
+let noteTimer: ReturnType<typeof setTimeout> | null = null
+export const notifyStop = () => {
+    if (noteTimer !== null)
+        clearTimeout(noteTimer)
+    noteTimer = null
+}
+export const notify = (text: string, keep = false) => {
+    notifyStop()
+    actionError.value = null
+    actionNote.value  = text
+    if (!keep)
+        noteTimer = setTimeout(() => {
+            actionNote.value = null
+            noteTimer = null
+        }, 5000)
+}
+export const notifyClear = () => {
+    notifyStop()
+    actionError.value = null
+    actionNote.value  = null
+}
+
+/*  clear an error notice after 5 seconds, like a notice (and like in the terminal board), watched
+    synchronously, so an error set again right after its clearing restarts its timer  */
+let errorTimer: ReturnType<typeof setTimeout> | null = null
+watch(actionError, (error) => {
+    if (errorTimer !== null)
+        clearTimeout(errorTimer)
+    errorTimer = error === null ? null : setTimeout(() => {
+        actionError.value = null
+        errorTimer        = null
+    }, 5000)
+}, { flush: "sync" })
+
 /*  the task of the task viewer (if any), and why it is currently not shown  */
 export const watched     = new URLSearchParams(window.location.search).get("task")
 export const watchError  = ref<string | null>(null)
@@ -406,11 +447,17 @@ export const selectAgent = (id: string) => {
     logStick.value   = true
 }
 
+/*  the bounds and the defaults of the share of the task plan against the chat (the same as
+    "CHAT_SHARE_MIN", "CHAT_SHARE_MAX", and "CHAT_LAYOUT" of the terminal board)  */
+export const SHARE_MIN = 0.1
+export const SHARE_MAX = 0.9
+export const SPLIT_DEFAULT: Split = { below: 0.55, beside: 0.5 }
+
 /*  the surface state of the page, remembered per project in the browser storage, and hence
     shared by all boards of the project in this browser only (see the "storage" event), except
     the view, which each tab keeps on its own (in the session storage, initially the last view
     of any tab), where an invalid or unavailable stored state falls back to the default state  */
-export const surface   = ref<Surface>({ view: "lanes", minimized: [], collapsed: [], heights: {}, titles: false, keys: true, standalone: true, beside: false, split: { below: 0.55, beside: 0.5 } })
+export const surface   = ref<Surface>({ view: "lanes", minimized: [], collapsed: [], heights: {}, titles: false, keys: true, standalone: true, beside: false, split: { ...SPLIT_DEFAULT } })
 const surfaceKey   = (project: string) => `ase-task-board:surface:${project}`
 const surfaceParse = (text: string | null): Surface => {
     const strings = (x: unknown) => Array.isArray(x) && x.every((e) => typeof e === "string") ? x : []
@@ -437,7 +484,7 @@ const surfaceParse = (text: string | null): Surface => {
         keys:       flag(s.keys, true),
         standalone: flag(s.standalone, true),
         beside:     flag(s.beside, false),
-        split:      { below: share(split.below, 0.55), beside: share(split.beside, 0.5) }
+        split:      { below: share(split.below, SPLIT_DEFAULT.below), beside: share(split.beside, SPLIT_DEFAULT.beside) }
     }
 }
 const surfaceLoad  = (project: string): Surface => {
@@ -881,8 +928,6 @@ export const toggle = (list: "minimized" | "collapsed" | "titles" | "keys" | "st
 
 /*  set the share of the task plan in the task dialog with the chat below resp. beside it (within
     the bounds of a share), applied right away and remembered like the height weights of lanes  */
-export const SHARE_MIN = 0.15
-export const SHARE_MAX = 0.85
 export const setSplit = (place: keyof Split, share: number) => {
     applySurface({ ...surface.value, split: { ...surface.value.split, [place]: share } }, true)
 }
@@ -966,8 +1011,11 @@ export const cycleView = (back = false) => {
 /*  show one of the lanes, the graph, the stats, the agents, and the flow view  */
 const showView = (v: View) => {
     view.value = v
-    if (v !== "lanes")
+    if (v !== "lanes" && drag.value !== null) {
+        if (drag.value.key === true)
+            notify(`moving task "${drag.value.id}" cancelled`)
         drag.value = null
+    }
     if (v === "graph")
         renderGraph()
     else if (v === "flow")

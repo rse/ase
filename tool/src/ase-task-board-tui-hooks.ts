@@ -11,11 +11,12 @@ import { useStdin, measureElement }           from "ink"
 import type { DOMElement }                    from "ink"
 
 import type Log                               from "./ase-lib-log.js"
-import { TaskConflict, requestNames, requestPrompt, dataLoad } from "./ase-task-board-core.js"
+import { TaskConflict, BoardState, requestNames, requestPrompt, dataLoad } from "./ase-task-board-core.js"
 import type { Board, SurfaceView, AgentsState } from "./ase-task-board-core.js"
 import type { BoardClient }                   from "./ase-task-board-client.js"
 import * as TaskFormat                        from "./ase-task-format.js"
-import { editRefused, requestsOf }            from "./ase-task-request.js"
+import { editRefused }                        from "./ase-task-request.js"
+import { requestNameInvalid }                 from "./ase-task-request-name.js"
 import type { StatsRange }                    from "./ase-task-board-stats.js"
 import type { GraphLayout, Place }            from "./ase-task-board-graph.js"
 import { agentLogWidth, agentOpLines, agentOpHeight, AGENT_INFO_H } from "./ase-task-board-tui-view.js"
@@ -416,8 +417,10 @@ export const usePromptActions = (ctx: {
             if (token === promptLoad.current)
                 setPrompt({ id, text, pos: [ ...text ].length, focus: "prompt", request: null })
         }).catch((err: unknown) => {
+            /*  (a refusal of the service names the action itself already)  */
+            const msg = err instanceof Error ? err.message : String(err)
             if (token === promptLoad.current)
-                setNotice(`editing task "${id}" by prompt failed: ${err instanceof Error ? err.message : String(err)}`)
+                setNotice(msg.startsWith("editing task") ? msg : `editing task "${id}" by prompt failed: ${msg}`)
         })
     }
 
@@ -464,11 +467,9 @@ export const usePromptActions = (ctx: {
         and is dropped for the requests of agents ignoring their prompts  */
     const submitRequest = (id: string, text: string, pos: number, name: string): void => {
         /*  check the request name upfront, as an invalid one keeps the popup open  */
-        try {
-            requestsOf(name)
-        }
-        catch (err: unknown) {
-            setNotice(`requesting task "${id}" by prompt failed: ${err instanceof Error ? err.message : String(err)}`)
+        const invalid = requestNameInvalid(name)
+        if (invalid !== null) {
+            setNotice(`requesting task "${id}" by prompt failed: ${invalid}`)
             return
         }
         const use = requestPrompt(agents, name)
@@ -517,6 +518,7 @@ export const usePromptActions = (ctx: {
     creating a new one, in the editor pane (see "useTermPanes"), with the drafts of the
     failed to be saved texts, per task  */
 export const useEditorActions = (ctx: {
+    log:       Log
     client:    BoardClient
     setSel:    React.Dispatch<React.SetStateAction<Sel>>
     setDialog: React.Dispatch<React.SetStateAction<DialogState | null>>
@@ -525,27 +527,44 @@ export const useEditorActions = (ctx: {
     panes:     TermPanes
     sizeOf:    (kind: "editor" | "window") => TermSize
 }) => {
-    const { client, setSel, setDialog, setNotice, track, panes, sizeOf } = ctx
+    const { log, client, setSel, setDialog, setNotice, track, panes, sizeOf } = ctx
 
-    /*  the drafts of the texts which failed to save, per task (under the empty id for a new task)  */
-    const drafts = React.useRef(new Map<string, string>())
+    /*  the drafts of the texts which failed to save, per task (under the empty id for a new task),
+        persisted in the board state of the user, so they survive the end of the terminal board
+        (like the drafts of the web board in its browser), and hence are only used once their
+        restoring was confirmed (see "startEdit")  */
+    const drafts = {
+        get: (id: string): string | undefined => BoardState.load().drafts[id],
+        set: (id: string, text: string | null): void => {
+            if (text === null && BoardState.load().drafts[id] === undefined)
+                return
+            BoardState.setDraft(id, text).catch((err: unknown) => {
+                log.write("warning", `board: keeping draft failed: ${err instanceof Error ? err.message : String(err)}`)
+            })
+        }
+    }
 
     /*  run $EDITOR of the service on a text, in the editor pane of a task (resp. without one,
         of a new task), and return the edited text  */
     const runEditor = (id: string | null, text: string): Promise<string> =>
         panes.openEditor(id, text, sizeOf(id !== null ? "editor" : "window"))
 
-    /*  edit a task with $EDITOR; a draft which failed to save is kept and
-        offered again on the next edit of the same task  */
-    const edit = async (id: string): Promise<void> => {
+    /*  edit a task with $EDITOR, on its current plan, resp. on its draft (if restored, else the
+        draft is discarded); a draft which failed to save is kept and offered again on the next
+        edit of the same task  */
+    const edit = async (id: string, restore: boolean): Promise<void> => {
         const src = await track({ text: "loading task", id }, client.source(id))
         if (src === null) {
+            drafts.set(id, null)
             setNotice(`task "${id}" no longer exists`)
             return
         }
-        const text = await runEditor(id, drafts.current.get(id) ?? src.text)
+        const draft = restore ? drafts.get(id) : undefined
+        if (!restore)
+            drafts.set(id, null)
+        const text = await runEditor(id, draft ?? src.text)
         if (text === src.text) {
-            drafts.current.delete(id)
+            drafts.set(id, null)
             setNotice(`task "${id}" unchanged`)
             return
         }
@@ -553,7 +572,7 @@ export const useEditorActions = (ctx: {
             /*  conditionally save with the entity tag, to refuse overwriting changes
                 made meanwhile by others (e.g. an agent or the web board)  */
             const { id: next, warning } = await track({ text: "saving task", id }, client.save(id, text, src.tag))
-            drafts.current.delete(id)
+            drafts.set(id, null)
             if (next !== id) {
                 setSel((s) => s.id === id ? { ...s, id: next } : s)
                 setDialog((d) => d?.id === id ? { ...d, id: next } : d)
@@ -564,48 +583,54 @@ export const useEditorActions = (ctx: {
         catch (err: unknown) {
             if (err instanceof TaskConflict) {
                 if (err.tag === null) {
-                    drafts.current.delete(id)
+                    drafts.set(id, null)
                     setNotice(`task "${id}" was deleted meanwhile (edit discarded)`)
                 }
                 else {
-                    drafts.current.set(id, text)
+                    drafts.set(id, text)
                     setNotice(`task "${id}" was changed meanwhile (press "e" to re-edit and overwrite)`)
                 }
                 return
             }
-            drafts.current.set(id, text)
+            drafts.set(id, text)
             const msg = err instanceof Error ? err.message : String(err)
             setNotice(`saving task "${id}" failed: ${msg} (press "e" to re-edit)`)
         }
     }
 
-    /*  create a new task with $EDITOR on its pre-filled text, under the id of
-        its "Id:" key; an unchanged pre-filled text creates no task, and a text which
-        failed to save is kept as a draft (under the empty id) for the next new task,
-        where even an unchanged draft is created again, while an emptied text
-        discards the draft (and any new task)  */
-    const create = async (): Promise<void> => {
-        const draft = drafts.current.get("")
+    /*  create a new task with $EDITOR on its pre-filled text (resp. on its draft, if restored,
+        else the draft is discarded), under the id of its "Id:" key; an unchanged pre-filled text
+        creates no task, and a text which failed to save is kept as a draft (under the empty id)
+        for the next new task, where even an unchanged draft is created again, while an emptied
+        text discards the draft (and any new task)  */
+    const create = async (restore: boolean): Promise<void> => {
+        const draft = restore ? drafts.get("") : undefined
+        if (!restore)
+            drafts.set("", null)
         const orig  = draft ?? await track({ text: "preparing new task" }, client.newText())
         const text  = await runEditor(null, orig)
         if ((draft === undefined && text === orig) || text.trim() === "") {
-            drafts.current.delete("")
+            drafts.set("", null)
             setNotice(draft !== undefined ? "new task draft discarded" : "new task discarded")
             return
         }
         const id = TaskFormat.taskTextId(text)
         try {
             const warning = await track({ text: "creating task", id }, client.create(id, text))
-            drafts.current.delete("")
+            drafts.set("", null)
             setSel((s) => ({ ...s, id }))
             setNotice(`task "${id}" created` + (warning !== "" ? ` (${warning})` : ""))
         }
         catch (err: unknown) {
-            drafts.current.set("", text)
+            drafts.set("", text)
             const msg = err instanceof Error ? err.message : String(err)
             setNotice(`creating task failed: ${msg} (press "N" to re-edit, or empty it to discard)`)
         }
     }
-    return { edit, create }
+    return {
+        edit, create,
+        hasDraft:  (id: string): boolean => drafts.get(id) !== undefined,
+        dropDraft: (id: string): void => { drafts.set(id, null) }
+    }
 }
 

@@ -237,7 +237,9 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         -   `task-format` for the textual task format codec and the
             lifecycle models, and `task-request` for the codec of the agent
             requests attached to tasks, like the edit requests of the task
-            boards
+            boards, with `task-request-name` for the validation of the
+            request names (free of dependencies, shared with the web board
+            client)
 
         -   the task store: `task-store-server-cli` for the `ase task store`
             CLI wrapper, `task-store-core` for the transport-agnostic REST

@@ -25,7 +25,7 @@ import { fitGroups }                          from "./ase-task-board-tui-view.js
 import { dialogTabs, planLines, planDiffLines, attachmentLines, dialogFoot } from "./ase-task-board-tui-popup.js"
 import { pulseFrames }                        from "./ase-task-board-tui-style.js"
 import { assignOptions, relocate, transferEntries, mouseReporting } from "./ase-task-board-tui-model.js"
-import type { Sel, Carry, DialogState, PromptState, AssignState } from "./ase-task-board-tui-model.js"
+import type { Sel, Carry, DialogState, Confirm, PromptState, AssignState } from "./ase-task-board-tui-model.js"
 import {
     useBusy, useHitBoxes, boxAt, placesOf, useAgentsView, useBeats, usePromptActions, useEditorActions,
     useDialogContent
@@ -72,13 +72,12 @@ const useSurface = (log: Log) => {
     }
 
     /*  change the layout of the chat pane of the TUI surface  */
-    const setChat = (patch: Partial<ChatLayout>): void => {
+    const setChat = (patch: Partial<ChatLayout>): Promise<void> =>
         BoardState.setChat("tui", patch).then((state) => {
             setSurface(state.tui)
         }).catch((err: unknown) => {
             log.write("warning", `board: changing chat layout failed: ${err instanceof Error ? err.message : String(err)}`)
         })
-    }
 
     return { surface, toggle, setHeights, toggleFlag, setChat }
 }
@@ -111,10 +110,16 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const [ flowLayout, setFlowLayout ] = React.useState<{ key: string, graph: GraphLayout } | null>(null)
     const [ flowSel, setFlowSel ] = React.useState("")
     const followed = React.useRef("")
-    const [ notice,  setNotice  ] = React.useState<string | null>(null)
+    const [ notice,  setNoticeText ] = React.useState<string | null>(null)
+    const [ noticed, setNoticed ] = React.useState(0)
+    const setNotice = React.useCallback((text: string | null) => {
+        setNoticeText(text)
+        if (text !== null)
+            setNoticed((n) => n + 1)
+    }, [])
     const [ carry,   setCarry   ] = React.useState<Carry | null>(null)
     const [ cycle,   setCycle   ] = React.useState<TaskFormat.TaskLifecycle | null>(initial.lifecycle)
-    const [ confirm, setConfirm ] = React.useState<{ id: string, yes: boolean } | null>(null)
+    const [ confirm, setConfirm ] = React.useState<Confirm | null>(null)
     const [ transfer, setTransfer ] = React.useState<{ id: string, at: string } | null>(null)
     const [ prompt,  setPrompt  ] = React.useState<PromptState | null>(null)
     const [ assign,  setAssign  ] = React.useState<AssignState | null>(null)
@@ -154,7 +159,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         })
     }, [ log, view ])
 
-    /*  auto-clear a status notice after 5 seconds  */
+    /*  auto-clear a status notice after 5 seconds (restarted by every notice, also a repeated one)  */
     React.useEffect(() => {
         if (notice === null)
             return
@@ -164,39 +169,39 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         return () => {
             clearTimeout(timer)
         }
-    }, [ notice ])
+    }, [ notice, noticed ])
 
-    /*  drop a carried task if it vanished or changed its status in the meantime  */
+    /*  drop a carried task if it vanished from the shown (possibly filtered) board or changed its
+        status in the meantime, like in the web board  */
     React.useEffect(() => {
-        if (carry !== null && all.cards.get(carry.id)?.status !== carry.from) {
+        if (carry !== null && board.cards.get(carry.id)?.status !== carry.from) {
             setCarry(null)
             setNotice(`moving task "${carry.id}" cancelled: task changed in the meantime`)
         }
-    }, [ all, carry ])
+    }, [ board, carry ])
 
-    /*  close the transfer popup if its task vanished in the meantime  */
+    /*  close the transfer, assign, resp. prompt popup if its task vanished in the meantime from the
+        shown (possibly filtered) board, unless the read dialog still shows it (e.g. opened via a
+        dependency link), like in the web board  */
+    const onBoard = (id: string) => board.cards.has(id) || (dialog?.id === id && all.cards.has(id))
     React.useEffect(() => {
-        if (transfer !== null && !all.cards.has(transfer.id)) {
+        if (transfer !== null && !onBoard(transfer.id)) {
             setTransfer(null)
             setNotice(`transferring task "${transfer.id}" cancelled: task vanished in the meantime`)
         }
-    }, [ all, transfer ])
-
-    /*  close the assign popup if its task vanished in the meantime  */
+    }, [ all, board, dialog?.id, transfer ])
     React.useEffect(() => {
-        if (assign !== null && !all.cards.has(assign.id)) {
+        if (assign !== null && !onBoard(assign.id)) {
             setAssign(null)
             setNotice(`assigning task "${assign.id}" cancelled: task vanished in the meantime`)
         }
-    }, [ all, assign ])
-
-    /*  close the prompt popup if its task vanished in the meantime  */
+    }, [ all, board, dialog?.id, assign ])
     React.useEffect(() => {
-        if (prompt !== null && !all.cards.has(prompt.id)) {
+        if (prompt !== null && !onBoard(prompt.id)) {
             setPrompt(null)
-            setNotice(`editing task "${prompt.id}" by prompt cancelled: task vanished in the meantime`)
+            setNotice(`${prompt.request !== null ? "requesting" : "editing"} task "${prompt.id}" by prompt cancelled: task vanished in the meantime`)
         }
-    }, [ all, prompt ])
+    }, [ all, board, dialog?.id, prompt ])
 
     /*  quit the task viewer once its dialog is closed, resp. with a warning once
         its task vanished (except while an edit or a task chat holds the terminal, as an edit
@@ -396,6 +401,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         editor: panes.editor === null ? null : inDialog ? geo.plan : winArea
     }
     panes.areas.current = { chat: areas.chat, editor: areas.editor }
+    panes.modal.current = confirm !== null || transfer !== null || assign !== null || prompt !== null || busy !== null
 
     /*  the terminal size of an area, and the size of a pane to be opened  */
     const sizeOfArea = (area: TermArea): TermSize => ({ cols: area.w, rows: area.h })
@@ -421,14 +427,29 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         { x: focusArea.x + focusCur.col, y: focusArea.y + focusCur.row } : undefined
 
     /*  the actions of the $EDITOR (with the drafts of the texts which failed to be saved, per task)  */
-    const { edit, create } = useEditorActions({ client, setSel, setDialog, setNotice, track, panes, sizeOf })
+    const { edit, create, hasDraft, dropDraft } = useEditorActions({ log, client, setSel, setDialog, setNotice, track, panes, sizeOf })
 
-    /*  delete a task (after its confirmation), closing its read dialog
-        (in the task viewer only once it vanished, as closing it quits the process)  */
+    /*  the token of the pending loading of a popup (the prompt of an edit request, resp. the users
+        of the assign popup), invalidated by every later loading and every change of the popups,
+        the read dialog, the selection, or the view (so a slowly loaded popup never opens over
+        another one or for another task)  */
+    const popupLoad = React.useRef(0)
+    React.useEffect(() => {
+        popupLoad.current++
+    }, [ confirm, transfer, assign, prompt, dialog?.id, sel.id, view ])
+
+    /*  delete a task (after its confirmation), closing its read dialog once it is gone, i.e.,
+        not on a failure, like the web board (in the task viewer only once it vanished, as
+        closing it quits the process), with its chat suspended first (so that the notice of the
+        deletion is the last one), and its draft dropped  */
     const remove = (id: string): void => {
-        if (dialog?.id === id && watched === undefined)
-            setDialog(null)
         track({ text: "deleting task", id }, client.remove(id)).then((existed) => {
+            if (watched === undefined) {
+                if (panes.chat?.id === id)
+                    panes.closeChat()
+                setDialog((d) => d?.id === id ? null : d)
+            }
+            dropDraft(id)
             setNotice(existed ? `task "${id}" deleted` : `task "${id}" no longer exists`)
         }).catch((err: unknown) => {
             setNotice(`deleting task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -455,10 +476,13 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         const card = all.cards.get(id)
         if (card === undefined)
             return
+        const token = ++popupLoad.current
         track({ text: "loading users" }, client.users()).then(({ users, self }) => {
+            if (token !== popupLoad.current)
+                return
             const present = (latest.current ?? agents)?.agents.filter(assignable).map((a) => a.name) ?? []
             const choices = assignOptions(users.length > 0 ? users : [ self ], present)
-            setAssign({ id, name: card.assignee, typed: "", choices, self, strict: users.length > 0 })
+            setAssign({ id, name: card.assignee, typed: "", choices, self, strict: users.length > 0, focus: "name" })
         }).catch((err: unknown) => {
             setNotice(`assigning task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
         })
@@ -489,17 +513,23 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     }
 
     /*  edit an existing task in its read dialog (opened on its plan tab, and closed again
-        after the edit, unless it was already open), or create a new one (without id)  */
-    const startEdit = (id: string | null) => {
+        after the edit, unless it was already open), or create a new one (without id), where
+        a draft which failed to save earlier is first offered for restoring (resp. discarding),
+        like in the web board, and the editing then started with the answer  */
+    const startEdit = (id: string | null, restore?: boolean) => {
         if (editing.current)
             return
+        if (restore === undefined && hasDraft(id ?? "")) {
+            setConfirm({ kind: "draft", id: id ?? "", yes: true })
+            return
+        }
         const action = id !== null ? `editing task "${id}"` : "creating task"
         const opened = id !== null && dialog?.id !== id
         if (id !== null)
             setDialog((d) => d?.id === id ? { ...d, tab: 0 } : { id, tab: 0, first: 0, scrolls: {} })
         editing.current = true
         setNotice(null)
-        const run = id !== null ? edit(id) : create()
+        const run = id !== null ? edit(id, restore === true) : create(restore === true)
         run.catch((err: unknown) => {
             setNotice(`${action} failed: ${err instanceof Error ? err.message : String(err)}`)
         }).finally(() => {
@@ -507,6 +537,24 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             if (opened)
                 setDialog(null)
         })
+    }
+
+    /*  answer the confirmation popup (true: delete resp. restore, false: cancel resp. discard,
+        null: cancel), where cancelling the restoring of a draft keeps the draft  */
+    const answerConfirm = (yes: boolean | null) => {
+        if (confirm === null)
+            return
+        setConfirm(null)
+        if (confirm.kind === "delete") {
+            if (yes === true)
+                remove(confirm.id)
+            else
+                setNotice(`deleting task "${confirm.id}" cancelled`)
+        }
+        else if (yes !== null)
+            startEdit(confirm.id !== "" ? confirm.id : null, yes)
+        else
+            setNotice(`${confirm.id !== "" ? `editing task "${confirm.id}"` : "creating task"} cancelled (draft kept)`)
     }
 
     /*  open the chat pane of a task in its read dialog (resp. suspend the chat of an open one)  */
@@ -523,17 +571,9 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         })
     }
 
-    /*  the token of the pending loading of the prompt of an edit request, invalidated by every
-        later loading and every change of the popups, the read dialog, the selection, or the view
-        (so a slowly loaded prompt never opens its popup over another one or for another task)  */
-    const promptLoad = React.useRef(0)
-    React.useEffect(() => {
-        promptLoad.current++
-    }, [ confirm, transfer, assign, prompt, dialog?.id, sel.id, view ])
-
     /*  the actions of the prompt popup (with the drafts of its prompts and requests, per task)  */
     const { startPrompt, startRequest, cancelPrompt, submitPrompt } =
-        usePromptActions({ client, all, cycle, agents, prompt, setPrompt, setNotice, track, promptLoad })
+        usePromptActions({ client, all, cycle, agents, prompt, setPrompt, setNotice, track, promptLoad: popupLoad })
 
     /*  keep the selection valid on every board, surface, or view change
         (the graph view shows all nodes, so it ignores minimized lanes and collapsed phases)  */
@@ -691,7 +731,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     return {
         log, exit, watched, columns, rows, all, board, surface, view, setView, filter, setFilter, typing, setTyping,
         sel, setSel, dialog, setDialog, scroll, layout, notice, setNotice, carry, setCarry, cycle,
-        confirm, setConfirm, transfer, setTransfer, assign, setAssign, prompt, setPrompt, mouse, setMouse, lastClick, grown, setGrow,
+        confirm, setConfirm, answerConfirm, transfer, setTransfer, assign, setAssign, prompt, setPrompt, mouse, setMouse, lastClick, grown, setGrow,
         cardBoxes, laneBoxes, groupBoxes, headBoxes, agentBoxes, rangeBoxes, cardRef, laneRef, groupRef, headRef, agentRef, rangeRef, boxAt, graphView,
         places, graphTitles, boardH, dialogW, dialogBodyH, tabLabels, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
         panes, geo, areas, inDialog, cursor,

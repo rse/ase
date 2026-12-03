@@ -13,12 +13,12 @@
             <span class="sep">·</span>project: <span class="emph">{{ board?.project }}</span>
             <span class="sep">·</span>mode: <span class="emph">{{ board?.mode }}</span>
             <span class="sep">·</span>tasks: <span class="emph">{{ taskCount }}</span>
-            <span class="sep">·</span>view: <button class="val toggle view" title="switch view (v, backward: V)" @click="cycleView()"><span v-for="(label, v) in viewLabels" :key="v" :class="{ off: v !== view }">{{ label }}</span></button>
+            <span class="sep">·</span>view: <button class="val toggle view" title="switch view (v, backward: V)" @mousedown.prevent @click="cycleView()"><span v-for="(label, v) in viewLabels" :key="v" :class="{ off: v !== view }">{{ label }}</span></button>
             <span class="sep">·</span><span class="filter" :class="{ off: unfiltered }">filter:
                 <span class="field">
-                    <input ref="filterEl" v-model="filter" class="val" type="text" autocomplete="off" spellcheck="false" :disabled="unfiltered"
-                        placeholder="keywords…" title="space ANDs, comma ORs fuzzy matched keywords or effort:<size> (/)" @keydown.esc="clearFilter" @keydown.enter="filterEl?.blur()">
-                    <button v-show="filter !== '' && !unfiltered" class="clear" title="clear filter (ESC)" @click="clearFilter">✕</button>
+                    <input ref="filterEl" v-model="filter" class="val" type="text" autocomplete="off" spellcheck="false" :disabled="unfiltered || carrying"
+                        placeholder="keywords…" title="space ANDs, comma ORs fuzzy matched keywords or effort:<size> (/)" @keydown.esc="clearFilter" @keydown.enter="filterEl?.blur()" @focus="typing = true" @blur="typing = false">
+                    <button v-show="filter !== '' && !unfiltered && !carrying" class="clear" title="clear filter (ESC)" @click="clearFilter">✕</button>
                 </span>
             </span>
         </span>
@@ -36,7 +36,7 @@
           and its states, and of the stats view with its number of tasks, followed by the
           hint how to show the hidden key hints again  -->
     <div v-if="watched === null" id="hscroll">
-        <button :style="{ visibility: view === 'lanes' && !scroll.all && !grown ? 'visible' : 'hidden' }" @click="scrollBy(-240)">◀</button>
+        <button :style="{ visibility: view === 'lanes' && !scroll.all && !grown ? 'visible' : 'hidden' }" @mousedown.prevent @click="scrollBy(-240)">◀</button>
         <span v-if="grown">lane <b>{{ board?.groups[sel.g]?.lanes[sel.l]?.status }}</b> of group <b>{{ board?.groups[sel.g]?.title }}</b> grown<span class="sep">·</span>g shrinks</span>
         <span v-else-if="view === 'lanes' && scroll.info !== ''">{{ scroll.info }}<span class="sep">·</span>{{ scroll.all ? "all visible" : "scroll or ◀/▶" }}</span>
         <span v-else-if="view === 'graph' && selStatus !== null">task: <b>{{ sel.id }}</b><span class="sep">·</span>status: <b>{{ selStatus }}</b></span>
@@ -45,7 +45,7 @@
         <span v-else-if="view === 'flow' && flowStateInfo !== null">state: <b>{{ flowStateInfo.state }}</b><span class="sep">·</span>observed by: <b>{{ flowStateInfo.input }}</b><span class="sep">·</span>written by: <b>{{ flowStateInfo.output }}</b><template v-if="flowStateInfo.gate !== ''"><span class="sep">·</span>gate of: <b>{{ flowStateInfo.gate }}</b></template></span>
         <span v-else-if="view === 'flow' && flowInfo !== null">agent: <b>{{ flowInfo.label }}</b><template v-if="flowInfo.states === undefined"><span class="sep">·</span>requests: <b>{{ flowInfo.request }}</b></template><template v-else><span class="sep">·</span>input: <b>{{ flowInfo.states.input.join(", ") || "none" }}</b><template v-if="flowInfo.states.activity !== undefined"><span class="sep">·</span>activity: <b>{{ flowInfo.states.activity }}</b></template><span class="sep">·</span>output: <b>{{ flowInfo.states.output.join(", ") || "none" }}</b><template v-if="flowInfo.states.gate !== undefined"><span class="sep">·</span>gate: <b>{{ flowInfo.states.gate }}</b></template></template></span>
         <span v-if="!surface.keys" class="keys"><span class="sep">·</span><kbd>?</kbd> show key hints</span>
-        <button :style="{ visibility: view === 'lanes' && !scroll.all && !grown ? 'visible' : 'hidden' }" @click="scrollBy(240)">▶</button>
+        <button :style="{ visibility: view === 'lanes' && !scroll.all && !grown ? 'visible' : 'hidden' }" @mousedown.prevent @click="scrollBy(240)">▶</button>
     </div>
     <footer v-if="watched === null">
         <div v-for="(line, k) in (surface.keys ? hints : [])" :key="k" class="hints">
@@ -54,14 +54,14 @@
             </template>
         </div>
         <div v-if="warning !== ''" class="status">{{ warning }}</div>
-        <div v-else class="status idle"><template v-if="board !== null">⧉ ASE: <b>Task Board</b><span class="sep">·</span>server: <b :class="{ off: !online }">{{ online ? "online" : "offline" }}</b> <span :class="{ off: !online }">{{ online ? "●" : "○" }}</span><template v-if="store !== null"><span class="sep">·</span>store: <b>{{ store.kind }}</b> <span :class="{ off: !online || !store.connected }">{{ online && store.connected ? "●" : "○" }}</span></template><template v-if="agents !== null"><span class="sep">·</span>agents: <b>{{ agents.agents.length }}</b> <span :class="{ off: !online || !agents.connected }">{{ online && agents.connected ? "●" : "○" }}</span></template><span class="sep">·</span>version: <b>ASE {{ board.version }}</b></template></div>
+        <div v-else class="status idle"><template v-if="board !== null">⧉ ASE: <b>Task Board</b><span class="sep">·</span>service: <span :class="{ off: !online }">{{ online ? "●" : "○" }}</span><template v-if="store !== null"><span class="sep">·</span>store: <b>{{ store.kind }}</b> <span :class="{ off: !online || !store.connected }">{{ online && store.connected ? "●" : "○" }}</span></template><template v-if="agents !== null"><span class="sep">·</span>agents: <b>{{ agents.agents.length }}</b> <span :class="{ off: !online || !agents.connected }">{{ online && agents.connected ? "●" : "○" }}</span></template><span class="sep">·</span>version: <b>ASE {{ board.version }}</b></template></div>
     </footer>
     <TaskDialog />
     <BoardPopup />
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount } from "vue"
+import { ref, computed, onMounted, onBeforeUnmount } from "vue"
 import BoardLanes                               from "./ase-task-board-web-client-lanes.vue"
 import BoardGraph                               from "./ase-task-board-web-client-graph.vue"
 import BoardAgents                              from "./ase-task-board-web-client-agents.vue"
@@ -88,6 +88,11 @@ const statsCount = computed(() => stats.value?.states.reduce((n, s) => n + s.cou
 
 /*  whether the shown view is not filtered (and hence the filter field is disabled)  */
 const unfiltered = computed(() => view.value === "agents" || view.value === "flow")
+
+/*  whether a task is carried by the keyboard (disabling the filter field, like in the terminal board),
+    and whether the filter field is focused (typed into)  */
+const carrying   = computed(() => drag.value?.key === true)
+const typing     = ref(false)
 
 /*  the selected agent card (its first agent with the number of its merged agents, the
     states it operates on, and the name of its requests), for the info line of the agent graph view  */
@@ -137,6 +142,8 @@ const warning   = computed(() => {
         return actionNote.value
     else if (drag.value?.key === true)
         return `moving task "${drag.value.id}" from ${drag.value.from}: select a highlighted lane, SPACE drops, ESC cancels`
+    else if (typing.value)
+        return "filtering tasks by fuzzy matched keywords or effort:<size> (SPACE: and, COMMA: or): ⏎ keeps, ESC clears"
     return (board.value?.warnings.length ?? 0) > 0 ? `⚠ ${board.value!.warnings.join(" · ")}` : ""
 })
 const hints     = computed(() => {
@@ -146,7 +153,7 @@ const hints     = computed(() => {
     const rowMin = board.value !== null && rowLanes(board.value, surface.value, sel.value.l).every((s) => surface.value.minimized.includes(s))
     return grown.value ? [ [
         { key: "↑/↓/←/→",       action: "select task" },
-        { key: "⇈/⇊/⇤/⇥",       action: "page/first/last task" },
+        { key: "⇈/⇊/⇱/⇲",       action: "page/first/last task" },
         { key: "⏎",             action: "view task" },
         { key: "e",             action: "edit task" },
         { key: "SPACE",         action: "start transition task" },
@@ -169,8 +176,26 @@ const hints     = computed(() => {
         { key: "U",             action: "copy login URL" },
         { key: "L",             action: "cycle theme" },
         { key: "?",             action: "hide key hints" }
+    ] ] : view.value === "lanes" && carrying.value ? [ [
+        /*  (while moving a task, only the keys working then, like in the terminal board)  */
+        { key: "↑/↓/←/→/⇈/⇊/⇤/⇥", action: "select target lane" },
+        { key: "SPACE",         action: "drop task" },
+        { key: "ESC",           action: "cancel move" }
+    ], [
+        { key: "m",             action: `${minned ? "maximize/expand" : "minimize/collapse"} lane` },
+        { key: "c",             action: `${folded ? "expand" : "collapse"} phase` },
+        { key: "C",             action: `${rowMin ? "expand" : "collapse"} lane row` }
+    ], [
+        { key: "t",             action: `${titles.value ? "collapse" : "expand"} titles` },
+        { key: "v/V",           action: `${cycleHint("lanes")} (cancels move)` }
+    ], [
+        { key: "Left-Click",    action: "select target lane" },
+        { key: "U",             action: "copy login URL" },
+        { key: "L",             action: "cycle theme" },
+        { key: "?",             action: "hide key hints" }
     ] ] : view.value === "lanes" ? [ [
         { key: "↑/↓/←/→",       action: "select task" },
+        { key: "⇱/⇲",           action: "first/last task" },
         { key: "⇈/⇊/⇤/⇥",       action: "select lane" },
         { key: "⏎",             action: "view task" },
         { key: "e",             action: "edit task" },
@@ -202,8 +227,8 @@ const hints     = computed(() => {
         { key: "?",             action: "hide key hints" }
     ] ] : view.value === "agents" ? [ [
         { key: "↑/↓/Left-Click", action: "select agent" },
-        { key: "⇈/⇊/⇤/⇥",       action: "page/top/bottom agent log" },
-        { key: "Wheel",         action: "scroll agent log" }
+        { key: "⇈/⇊/⇱/⇲",       action: "page/top/bottom agent log" },
+        { key: "⇧↑/⇧↓/Wheel",   action: "scroll agent log" }
     ], [
         { key: "v/V",           action: cycleHint("agents") },
         { key: "U",             action: "copy login URL" },

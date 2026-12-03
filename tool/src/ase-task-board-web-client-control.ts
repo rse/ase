@@ -11,48 +11,95 @@ import Mousetrap                          from "mousetrap"
 import {
     type Board, type Card, type Group, type Sel, type Surface,
     api, groupItems, rowLanes, relocate, setHeights, lanePreview, stopSnap, laneGeometry, snapLane,
-    board, actionError, actionNote, view, graph, task, sel, grow, editing, confirmDel, transfer, assign, prompt, watched,
+    board, actionError, view, graph, task, sel, grow, editing, confirmDel, transfer, assign, prompt, watched,
     tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl, agentList, agentSel, logEl, showFlowAgent,
-    surface, growable, grown, openTask, closeTask, clearDiff, selectTab, selectAgent, toggle, cycleView, stepStatsRange
+    surface, growable, grown, openTask, closeTask, clearDiff, selectTab, selectAgent, toggle, cycleView, stepStatsRange,
+    notify, notifyStop, notifyClear, popupOpen
 } from "./ase-task-board-web-client-model"
-import { startEdit, startNew, onEditorKey } from "./ase-task-board-web-client-editor"
-import { toggleChat, placeChat }           from "./ase-task-board-web-client-chat"
+import {
+    startEdit, startNew, onEditorKey, focusEdit, forgetDraft
+} from "./ase-task-board-web-client-editor"
+import {
+    toggleChat, placeChat, chatTask, stepSplit, focusChat
+} from "./ase-task-board-web-client-chat"
+import { requestNameInvalid }             from "./ase-task-request-name"
 
 /*  delete a task (after its confirmation), closing its task dialog
-    (the task viewer stays open and notices the vanished task on its reload)  */
+    (the task viewer stays open and notices the vanished task on its reload),
+    and forgetting its draft  */
 export const deleteTask = async (id: string) => {
     confirmDel.value = null
     const res = await api<{ ok: boolean }>(`/task-board/api/task/${encodeURIComponent(id)}`, { method: "DELETE" })
-    actionError.value = res.error ?? null
-    if (res.error === undefined && task.value?.id === id && watched === null)
+    if (res.error !== undefined && res.error !== `no task "${id}"`) {
+        actionError.value = `deleting task "${id}" failed: ${res.error}`
+        return
+    }
+    forgetDraft(id)
+
+    /*  the chat of a deleted task is hidden silently, keeping the notice of the deletion  */
+    if (chatTask.value === id)
+        chatTask.value = null
+    if (res.error !== undefined)
+        actionError.value = `task "${id}" no longer exists`
+    else
+        notify(`task "${id}" deleted`)
+    if (task.value?.id === id && watched === null)
         closeTask()
 }
 
+/*  open the confirmation of a task deletion (with its cancel button selected), resp. cancel it  */
+export const confirmYes = ref(false)
+const confirmDelete = (id: string) => {
+    confirmYes.value = false
+    confirmDel.value = id
+}
+export const cancelDelete = () => {
+    if (confirmDel.value !== null)
+        notify(`deleting task "${confirmDel.value}" cancelled`)
+    confirmDel.value = null
+}
+
+/*  the current state of a task and the states reachable from it (from its actual status, if it
+    is foreign to the model): of its card on the board, else (for a task not on the possibly
+    filtered board, e.g. opened via a dependency link) of its open task dialog (undefined if
+    the task is unknown resp. vanished)  */
+const stateOf = (id: string): { status: string, moves: string[] } | undefined => {
+    const b = board.value
+    if (b === null)
+        return undefined
+    const lane = b.groups.flatMap((g) => g.lanes).find((l) => l.cards.some((c) => c.id === id))
+    if (lane !== undefined)
+        return { status: lane.status, moves: lane.cards.find((c) => c.id === id)?.moves ?? b.moves[lane.status] ?? [] }
+    return task.value?.id === id ? { status: task.value.status, moves: b.moves[task.value.status] ?? [] } : undefined
+}
+
 /*  the entries of the transfer popup: all lane states (with their group), where only the
-    current state and the states reachable from it (from the actual status of the task,
-    if it is foreign to the model) are selectable (none if the task vanished)  */
+    current state and the states reachable from it are selectable (none if the task vanished)  */
 export const transferList = computed(() => {
-    const t    = transfer.value
-    const b    = board.value
-    const lane = b?.groups.flatMap((g) => g.lanes).find((l) => l.cards.some((c) => c.id === t?.id))
-    if (t === null || b === null || lane === undefined)
+    const t     = transfer.value
+    const b     = board.value
+    const state = t !== null ? stateOf(t.id) : undefined
+    if (t === null || b === null || state === undefined)
         return []
-    const moves = lane.cards.find((c) => c.id === t.id)?.moves ?? b.moves[lane.status] ?? []
     return b.groups.flatMap((g) => g.lanes.map((l) => ({
-        group: g.title, status: l.status, current: l.status === lane.status,
-        ok:    l.status === lane.status || moves.includes(l.status)
+        group: g.title, status: l.status, current: l.status === state.status,
+        ok:    l.status === state.status || state.moves.includes(l.status)
     })))
 })
 
 /*  open the transfer popup of a task, starting at its current state  */
 const openTransfer = (id: string) => {
-    const lane = board.value?.groups.flatMap((g) => g.lanes).find((l) => l.cards.some((c) => c.id === id))
-    if (lane !== undefined)
-        transfer.value = { id, at: lane.status }
+    const state = stateOf(id)
+    if (state === undefined)
+        actionError.value = `transferring task "${id}" refused: task not found`
+    else
+        transfer.value = { id, at: state.status }
 }
 
 /*  cancel the transfer popup  */
 export const cancelTransfer = () => {
+    if (transfer.value !== null)
+        notify(`transferring task "${transfer.value.id}" cancelled`)
     transfer.value = null
 }
 
@@ -60,12 +107,16 @@ export const cancelTransfer = () => {
 export const transferTo = (id: string, to: string) => {
     const entry = transferList.value.find((e) => e.status === to)
     transfer.value = null
-    if (entry !== undefined && entry.ok && !entry.current)
+    if (entry !== undefined && entry.current)
+        notify(`transferring task "${id}" cancelled`)
+    else if (entry !== undefined && entry.ok)
         moveTask(id, to)
 }
 
-/*  the assignee field of the assign popup  */
+/*  the assignee field and the assign and cancel buttons of the assign popup  */
 export const assignEl = ref<HTMLInputElement | null>(null)
+export const assignOk = ref<HTMLButtonElement | null>(null)
+export const assignNo = ref<HTMLButtonElement | null>(null)
 
 /*  the suggested assignees of the assign popup: "none", the users of "project.users" (else
     the current user), and the agents present at the agent relay which claim tasks by their
@@ -105,7 +156,7 @@ const openAssign = async (id: string) => {
     if (name === undefined) {
         const res = await api<{ plan: { keys: [ string, string ][] } }>(`/task-board/api/task/${encodeURIComponent(id)}`)
         if (res.error !== undefined) {
-            actionError.value = res.error
+            actionError.value = `assigning task "${id}" failed: ${res.error}`
             return
         }
         name = (res.plan.keys.find(([ k ]) => k === "Assignee")?.[1] ?? "").trim()
@@ -120,10 +171,16 @@ const openAssign = async (id: string) => {
 
 /*  track the typing into the assignee field, and cancel the assign popup  */
 export const typeAssign = () => {
-    if (assign.value !== null)
-        assign.value.typed = assign.value.name
+    if (assign.value === null)
+        return
+
+    /*  drop the commas (and control characters), as an assignee is a single name, like in the terminal board  */
+    assign.value.name  = assign.value.name.replace(/[\p{Cc},]/gu, "")
+    assign.value.typed = assign.value.name
 }
 export const cancelAssign = () => {
+    if (assign.value !== null)
+        notify(`assigning task "${assign.value.id}" cancelled`)
     assign.value = null
 }
 
@@ -136,12 +193,9 @@ export const assignTo = async (id: string, name: string) => {
     })
     if (res.error !== undefined)
         actionError.value = `assigning task "${id}" failed: ${res.error}`
-    else if (res.warning !== "")
-        actionError.value = `task "${id}" assigned to "${res.to || "(nobody)"}" -- warning: ${res.warning}`
-    else {
-        actionError.value = null
-        notify(`task "${id}" assigned from "${res.from || "(nobody)"}" to "${res.to || "(nobody)"}"`)
-    }
+    else
+        notify(`task "${id}" assigned from "${res.from || "(nobody)"}" to "${res.to || "(nobody)"}"` +
+            (res.warning !== "" ? ` -- warning: ${res.warning}` : ""))
 }
 export const submitAssign = () => {
     if (assign.value !== null)
@@ -184,7 +238,8 @@ const openPrompt = async (id: string) => {
     if (text === undefined || card === undefined) {
         const res = await api<{ prompt: string }>(`/task-board/api/task/${encodeURIComponent(id)}/edit`)
         if (res.error !== undefined) {
-            actionError.value = res.error
+            /*  (a refusal of the service names the action itself already)  */
+            actionError.value = res.error.startsWith("editing task") ? res.error : `editing task "${id}" by prompt failed: ${res.error}`
             return
         }
         text ??= res.prompt
@@ -214,6 +269,9 @@ export const requestChoices = computed(() => {
 
 /*  track the typing into and the focus of the request name field of the prompt popup  */
 export const typeRequest = () => {
+    /*  restrict the request name to lower-case letters, digits, and dashes, like in the terminal board  */
+    if (prompt.value !== null && prompt.value.name !== null)
+        prompt.value.name = prompt.value.name.toLowerCase().replace(/[^a-z0-9-]/g, "")
     promptTyped.value = prompt.value?.name ?? ""
 }
 export const focusRequest = (focus: boolean) => {
@@ -254,8 +312,12 @@ export const pickRequest = (name: string) => {
     announced to the agent relay, prefilled with its draft of a cancelled (or failed to be
     sent) request, where a missing request name is to be entered first  */
 const openRequest = (id: string) => {
-    const card = board.value?.groups.flatMap((g) => g.lanes).flatMap((l) => l.cards).find((c) => c.id === id)
-    if (card?.finished === true) {
+    /*  a task not on the (possibly filtered) board, e.g. opened via a dependency link,
+        is finished if its task dialog shows it in a terminal lane state  */
+    const card     = board.value?.groups.flatMap((g) => g.lanes).flatMap((l) => l.cards).find((c) => c.id === id)
+    const finished = card !== undefined ? card.finished : task.value?.id === id
+        && board.value?.groups.flatMap((g) => g.lanes).find((l) => l.status === task.value?.status)?.kind === "terminal"
+    if (finished === true) {
         actionError.value = `requesting task "${id}" by prompt refused: task is finished`
         return
     }
@@ -273,10 +335,14 @@ const openRequest = (id: string) => {
 /*  cancel the prompt popup, keeping its prompt as the draft of the task (even if
     empty, so that a cleared prompt is not prefilled again on reopening)  */
 export const cancelPrompt = () => {
-    if (prompt.value !== null && prompt.value.name !== null)
+    if (prompt.value !== null && prompt.value.name !== null) {
         requestDrafts.set(prompt.value.id, { name: prompt.value.name, text: prompt.value.text })
-    else if (prompt.value !== null)
+        notify(`requesting task "${prompt.value.id}" by prompt cancelled`)
+    }
+    else if (prompt.value !== null) {
         promptDrafts.set(prompt.value.id, prompt.value.text)
+        notify(`editing task "${prompt.value.id}" by prompt cancelled`)
+    }
     prompt.value = null
 }
 
@@ -286,9 +352,14 @@ export const cancelPrompt = () => {
     may be empty only for the requests of agents not requiring their prompts, and is dropped
     for the requests of agents ignoring their prompts  */
 const submitRequest = async (p: { id: string, text: string, name: string }) => {
-    const use = requestPrompt(p.name.trim())
-    if (p.name.trim() === "" || (p.text.trim() === "" && use === "required")) {
-        actionError.value = `requesting task "${p.id}" by prompt failed: empty ${p.name.trim() === "" ? "request name" : "prompt"}`
+    const use     = requestPrompt(p.name.trim())
+    const invalid = requestNameInvalid(p.name.trim())
+    if (invalid !== null) {
+        actionError.value = `requesting task "${p.id}" by prompt failed: ${invalid}`
+        return
+    }
+    if (p.text.trim() === "" && use === "required") {
+        actionError.value = `requesting "${p.name.trim()}" of task "${p.id}" failed: empty prompt`
         return
     }
     prompt.value = null
@@ -304,18 +375,6 @@ const submitRequest = async (p: { id: string, text: string, name: string }) => {
         actionError.value = null
         notify(`"${p.name.trim()}" of task "${p.id}" requested`)
     }
-}
-
-/*  show a transient (non-warning) notice of a performed action in the status line  */
-let noteTimer: ReturnType<typeof setTimeout> | null = null
-const notify = (text: string) => {
-    actionNote.value = text
-    if (noteTimer !== null)
-        clearTimeout(noteTimer)
-    noteTimer = setTimeout(() => {
-        actionNote.value = null
-        noteTimer = null
-    }, 5000)
 }
 
 /*  place the chat beside resp. below the task plan of the task dialog, with a note  */
@@ -339,10 +398,7 @@ const copyLoginURL = async () => {
         notify(`login URL for another browser copied to clipboard (${valid})`)
     }
     catch {
-        if (noteTimer !== null)
-            clearTimeout(noteTimer)
-        noteTimer = null
-        actionNote.value = `login URL for another browser (${valid}): ${url}`
+        notify(`login URL for another browser (${valid}): ${url}`, true)
     }
 }
 
@@ -411,13 +467,18 @@ export const moveTask = async (id: string, status: string) => {
     const res = await api<{ from: string, to: string }>("/task-board/api/move", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status })
     })
-    actionError.value = res.error ?? null
+    if (res.error !== undefined)
+        actionError.value = `moving task "${id}" failed: ${res.error}`
+    else
+        notify(`task "${id}" moved from ${res.from} to ${res.to}`)
 }
 
 /*  keep the selection valid on every board, surface, or view change (the
-    graph view keeps any selected node), and drop a task carried by the
-    keyboard if it vanished or changed its status in the meantime  */
-watch([ board, surface, view ], () => {
+    graph view keeps any selected node), drop a task carried by the
+    keyboard if it vanished or changed its status in the meantime, and close
+    the popups of a task which vanished in the meantime (also once the task
+    dialog of a task not on the board noticed it)  */
+watch([ board, surface, view, task ], () => {
     const b = board.value
     if (b === null || b.groups.length === 0)
         return
@@ -429,6 +490,15 @@ watch([ board, surface, view ], () => {
     if (transfer.value !== null && transferList.value.length === 0) {
         actionError.value = `transferring task "${transfer.value.id}" cancelled: task vanished in the meantime`
         transfer.value    = null
+    }
+    if (assign.value !== null && stateOf(assign.value.id) === undefined) {
+        actionError.value = `assigning task "${assign.value.id}" cancelled: task vanished in the meantime`
+        assign.value      = null
+    }
+    if (prompt.value !== null && stateOf(prompt.value.id) === undefined) {
+        actionError.value = `${prompt.value.name !== null ? "requesting" : "editing"} task "${prompt.value.id}" ` +
+            "by prompt cancelled: task vanished in the meantime"
+        prompt.value      = null
     }
     if (view.value === "lanes")
         sel.value = relocate(b, sel.value, surface.value)
@@ -445,15 +515,15 @@ watch([ sel, graph, view, task, grown ], () => {
 
 /*  the single-key actions on a task (of the task dialog and of the board)  */
 const dialogKeys: Record<string, (id: string) => void> = {
-    E: openPrompt, R: openRequest, T: openTransfer, A: openAssign,
-    D: (id) => { confirmDel.value = id }
+    E: openPrompt, R: openRequest, T: openTransfer, A: openAssign, D: confirmDelete
 }
 
 /*  in the task dialog, RETURN and ESC close it (except in the task viewer, as a browser tab
     cannot be closed by its page), "e" edits its plan, "E" edits it by a prompt, "R" requests it by a prompt,
     "x" shows or hides the chat about it (as does Alt+X within the chat, see "onChatKey"), "X" places it beside resp.
     below the task plan, "D" deletes, "T" transitions, and "A" assigns its task,
-    "#" clears the diff of its plan, "L" cycles the color theme,
+    "#" clears the diff of its plan, "L" cycles the color theme, "?" toggles the key hints,
+    "+"/"-"/"0" grow, shrink, resp. reset the task plan against a shown chat,
     the left/right arrows (also Tab/Shift+Tab) switch its tab, and the up/down arrows and PgUp/PgDn scroll its content  */
 const onDialogKey = (ev: KeyboardEvent) => {
     const win = planEl.value?.contentWindow ?? null
@@ -469,7 +539,7 @@ const onDialogKey = (ev: KeyboardEvent) => {
         ev.preventDefault()
         toggleChat(task.value.id)
     }
-    else if (ev.key === "X" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+    else if (ev.key === "X" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && task.value !== null && chatTask.value === task.value.id) {
         ev.preventDefault()
         chatPlace()
     }
@@ -488,6 +558,11 @@ const onDialogKey = (ev: KeyboardEvent) => {
     else if (ev.key === "?" && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
         ev.preventDefault()
         toggle("keys", "")
+    }
+    else if ((ev.key === "+" || ev.key === "-" || ev.key === "0") && !ev.ctrlKey && !ev.metaKey && !ev.altKey
+        && task.value !== null && chatTask.value === task.value.id) {
+        ev.preventDefault()
+        stepSplit(ev.key === "+" ? 1 : ev.key === "-" ? -1 : 0)
     }
     else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Tab") {
         ev.preventDefault()
@@ -556,15 +631,20 @@ const laneStep = (b: Board, s: Sel, surf: Surface, back: boolean): Sel | undefin
     return groupItems(b, target.g, surf).find((it) => it.l === target.l)
 }
 
-/*  in the agents view, the arrows select an agent of the master list, while
-    PgUp/PgDn and Home/End scroll the agent log of the detail view  */
+/*  the pixels of a line of the agent log, scrolled by Shift with the arrows  */
+const LOG_LINE = 20
+
+/*  in the agents view, the arrows select an agent of the master list, while Shift with the
+    arrows (by a line), PgUp/PgDn, and Home/End scroll the agent log of the detail view  */
 const onAgentsKey = (ev: KeyboardEvent) => {
     if (ev.target instanceof HTMLInputElement || ev.ctrlKey || ev.metaKey || ev.altKey)
         return
     const list = agentList.value
     const idx  = list.findIndex((a) => a.id === agentSel.value?.id)
     const el   = logEl.value
-    if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && list.length > 0)
+    if (el !== null && (ev.key === "ArrowUp" || ev.key === "ArrowDown") && ev.shiftKey)
+        el.scrollBy({ top: ev.key === "ArrowUp" ? -LOG_LINE : LOG_LINE })
+    else if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && list.length > 0)
         selectAgent(list[Math.max(0, Math.min(list.length - 1, idx + (ev.key === "ArrowUp" ? -1 : 1)))].id)
     else if (el !== null && (ev.key === "PageUp" || ev.key === "PageDown"))
         el.scrollBy({ top: (ev.key === "PageUp" ? -1 : 1) * Math.round(el.clientHeight * 0.9) })
@@ -576,8 +656,13 @@ const onAgentsKey = (ev: KeyboardEvent) => {
 }
 
 /*  on the board, act on the selected task: view, edit, edit by prompt, request by prompt, chat about,
-    delete, transition, or assign it, or create a new task (answering whether the key is such an action)  */
+    delete, transition, or assign it, or create a new task (answering whether the key is such an action),
+    where all of them are ignored while carrying a task, like in the terminal board  */
 const onTaskKey = (ev: KeyboardEvent, id: string, carrying: boolean): boolean => {
+    if (![ "Enter", "e", "N", "x", ...Object.keys(dialogKeys) ].includes(ev.key))
+        return false
+    if (carrying)
+        return true
     if (ev.key === "Enter") {
         if (id !== "")
             openTask(id)
@@ -594,16 +679,11 @@ const onTaskKey = (ev: KeyboardEvent, id: string, carrying: boolean): boolean =>
         startNew()
     else if (ev.key === "x") {
         /*  open the task dialog of the selected task with its chat  */
-        if (id !== "" && !carrying)
+        if (id !== "")
             toggleChat(id)
     }
-    else if (Object.hasOwn(dialogKeys, ev.key)) {
-        /*  only the deletion is also offered while carrying a task  */
-        if (id !== "" && (ev.key === "D" || !carrying))
-            dialogKeys[ev.key](id)
-    }
-    else
-        return false
+    else if (id !== "")
+        dialogKeys[ev.key](id)
     return true
 }
 
@@ -645,8 +725,10 @@ const onCarryKey = (s: Sel, group: Group, carry: NonNullable<typeof drag.value> 
         }
     }
     else if (!surface.value.collapsed.includes(group.title)) {
-        if (to === carry.from)
+        if (to === carry.from) {
             drag.value = null
+            notify(`moving task "${carry.id}" cancelled`)
+        }
         else if (!canDrop(to))
             actionError.value = `task "${carry.id}" cannot move from ${carry.from} to ${to}: not reachable in the lifecycle model`
         else {
@@ -687,6 +769,10 @@ const onStatsKey = (ev: KeyboardEvent) => {
 /*  on the board, navigate the selection like in the TUI (but not while typing the filter),
     where the statistics view has no selection at all, but steps through its time ranges  */
 const onBoardKey = (ev: KeyboardEvent) => {
+    /*  consume TAB in the views not stepping through lanes with it (as it would else move the
+        focus of the browser, e.g. into the filter field), like in the terminal board  */
+    if (ev.key === "Tab" && !(ev.target instanceof HTMLInputElement) && (view.value !== "lanes" || grown.value))
+        ev.preventDefault()
     if (view.value === "agents") {
         onAgentsKey(ev)
         return
@@ -760,6 +846,7 @@ const onBoardKey = (ev: KeyboardEvent) => {
             return
         drag.value = null
         sel.value  = relocate(b, { ...s, id: carry.id }, surf)
+        notify(`moving task "${carry.id}" cancelled`)
     }
     else if (ev.key === " ")
         onCarryKey(s, group, carry)
@@ -780,6 +867,13 @@ const onBoardKey = (ev: KeyboardEvent) => {
             const items = groupItems(b, g, surf)
             sel.value = items.find((it) => it.l === s.l) ?? items[0]
         }
+    }
+    else if ((ev.key === "Home" || ev.key === "End") && carry === null) {
+        /*  jump to the first or last item of the selected lane, like in the terminal board  */
+        const items = groupItems(b, s.g, surf).filter((it) => it.l === s.l)
+        const next  = ev.key === "Home" ? items[0] : items[items.length - 1]
+        if (next !== undefined)
+            sel.value = next
     }
     else if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && carry === null) {
         /*  within a collapsed phase, the items are the lanes themselves  */
@@ -808,13 +902,18 @@ const onBoardKey = (ev: KeyboardEvent) => {
     ev.preventDefault()
 }
 
-/*  answer the confirmation of a task deletion: "y" deletes, ESC or "n" cancels
-    (with every key consumed, which also suppresses the single-key bindings)  */
+/*  answer the confirmation of a task deletion: "y" deletes, ESC or "n" cancels, the left/right
+    arrows and TAB/Shift+TAB switch the selected button, and RETURN or SPACE presses it, like in the
+    terminal board (with every key consumed, which also suppresses the single-key bindings)  */
 const onConfirmKey = (ev: KeyboardEvent, id: string) => {
-    if (ev.key === "y")
+    const press = ev.key === "Enter" || ev.key === " "
+    const plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey
+    if ((plain && ev.key === "y") || (press && confirmYes.value))
         deleteTask(id)
-    else if (ev.key === "Escape" || ev.key === "n")
-        confirmDel.value = null
+    else if (ev.key === "Escape" || (plain && ev.key === "n") || press)
+        cancelDelete()
+    else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Tab")
+        confirmYes.value = !confirmYes.value
     ev.preventDefault()
 }
 
@@ -839,15 +938,32 @@ const onTransferKey = (ev: KeyboardEvent, t: { id: string, at: string }) => {
     ev.preventDefault()
 }
 
-/*  answer the assign popup: the up/down arrows cycle through the suggested assignees of the
-    drop-down (matching the assignee as last typed), RETURN assigns the task to the assignee,
-    ESC cancels, TAB is consumed (keeping the focus on the assignee field), and all other keys
-    belong to the assignee field, as do all keys while an input method composes text  */
+/*  answer the assign popup: TAB resp. Shift+TAB switch the focus to the next resp. previous
+    field (the assignee, and the assign and cancel buttons, never leaving the popup), the
+    left/right arrows switch between the buttons, the up/down arrows cycle through the
+    suggested assignees of the drop-down (on the assignee, matching it as last typed), RETURN
+    assigns the task to the assignee (on a button: presses it), ESC cancels, and all other keys
+    belong to the assignee field, as do all keys while an input method composes text, like in
+    the terminal board  */
 const onAssignKey = (ev: KeyboardEvent, a: { id: string, name: string, typed: string }) => {
     if (ev.isComposing || ev.keyCode === 229)
         return
     const choices = assignChoices.value.map((choice) => choice.name)
-    if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && choices.length > 0) {
+    if (ev.key === "Tab" && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
+        ev.preventDefault()
+        const fields = [ assignEl.value, assignOk.value, assignNo.value ]
+            .filter((el): el is HTMLInputElement | HTMLButtonElement => el !== null && el.isConnected)
+        const i = fields.findIndex((el) => el === document.activeElement)
+        const n = fields.length
+        if (n > 0)
+            fields[i < 0 ? 0 : (i + (ev.shiftKey ? n - 1 : 1)) % n].focus()
+    }
+    else if ((ev.key === "ArrowLeft" || ev.key === "ArrowRight") && ev.target instanceof HTMLButtonElement) {
+        ev.preventDefault()
+        const other = ev.target === assignOk.value ? assignNo.value : assignOk.value
+        other?.focus()
+    }
+    else if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && ev.target === assignEl.value && choices.length > 0) {
         ev.preventDefault()
         const i  = choices.indexOf(a.name)
         const n  = choices.length
@@ -873,7 +989,7 @@ const onAssignKey = (ev: KeyboardEvent, a: { id: string, name: string, typed: st
     the edit (or the request, resp. switches from the request name to the prompt, or to the
     request button if the prompt is ignored), the up/down
     arrows cycle through the suggested request names of the drop-down (on the request name),
-    ESC cancels, and all other keys (also Shift+RETURN for a line break) belong to its text
+    ESC cancels, and all other keys (also Shift+RETURN resp. Alt+RETURN for a line break) belong to its text
     area (or request name field), as do all keys while an input method composes text (where
     Safari reports the composition-ending RETURN with the key code 229 only), while RETURN on
     a focused button presses it  */
@@ -890,6 +1006,12 @@ const onPromptKey = (ev: KeyboardEvent) => {
         if (n > 0)
             fields[i < 0 ? 0 : (i + (ev.shiftKey ? n - 1 : 1)) % n].focus()
     }
+    else if ((ev.key === "ArrowLeft" || ev.key === "ArrowRight") && ev.target instanceof HTMLButtonElement) {
+        /*  switch between the request and cancel buttons, like in the terminal board  */
+        ev.preventDefault()
+        const other = ev.target === promptOk.value ? promptNo.value : promptOk.value
+        other?.focus()
+    }
     else if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && ev.target === promptName.value
         && prompt.value !== null && prompt.value.name !== null && choices.length > 0) {
         ev.preventDefault()
@@ -898,11 +1020,18 @@ const onPromptKey = (ev: KeyboardEvent) => {
         const up = ev.key === "ArrowUp"
         prompt.value.name = choices[i < 0 ? (up ? n - 1 : 0) : (i + (up ? n - 1 : 1)) % n]
     }
-    else if (ev.key === "Enter" && !ev.shiftKey && ev.target === promptName.value && promptName.value !== null) {
+    else if (ev.key === "Enter" && ev.altKey && ev.target === promptEl.value && promptEl.value !== null) {
+        /*  Alt+RETURN inserts a line break, like Shift+RETURN and like in the terminal board  */
+        ev.preventDefault()
+        const el = promptEl.value
+        el.setRangeText("\n", el.selectionStart, el.selectionEnd, "end")
+        el.dispatchEvent(new Event("input"))
+    }
+    else if (ev.key === "Enter" && !ev.shiftKey && !ev.altKey && ev.target === promptName.value && promptName.value !== null) {
         ev.preventDefault()
         focusNext()
     }
-    else if (ev.key === "Enter" && !ev.shiftKey && !(ev.target instanceof HTMLButtonElement)) {
+    else if (ev.key === "Enter" && !ev.shiftKey && !ev.altKey && !(ev.target instanceof HTMLButtonElement)) {
         ev.preventDefault()
         submitPrompt()
     }
@@ -916,15 +1045,45 @@ const onPromptKey = (ev: KeyboardEvent) => {
 const inChat = (target: EventTarget | null): boolean =>
     target instanceof Element && target.closest("#chat") !== null
 
-/*  hide (suspend) the chat of the task dialog with Alt+X only while the chat has the keys, like
-    the terminal board (in the capture phase, before the terminal emulator sees the key, and by its
-    code, as Alt+X types a character on macOS)  */
+/*  hide (suspend) the chat of the task dialog with Alt+X, resp. grow or shrink it with
+    Alt+"+"/"-" (also with "=" for "+", as "+" is shifted on some keyboard layouts), only while
+    the chat has the keys, like the terminal board (in the capture phase, before the terminal
+    emulator sees the key, and by its code resp. by the characters Option types on macOS)  */
 const onChatKey = (ev: KeyboardEvent) => {
-    if (task.value === null || !ev.altKey || ev.ctrlKey || ev.metaKey || ev.code !== "KeyX" || !inChat(ev.target))
+    if (task.value === null || popupOpen.value || !ev.altKey || ev.ctrlKey || ev.metaKey || !inChat(ev.target))
+        return
+    const grow = [ "+", "=", "±", "≠" ].includes(ev.key) || ev.code === "NumpadAdd" ? 1 :
+        [ "-", "–" ].includes(ev.key) || ev.code === "NumpadSubtract" ? -1 : 0
+    if (ev.code !== "KeyX" && grow === 0)
         return
     ev.preventDefault()
     ev.stopImmediatePropagation()
-    toggleChat(task.value.id)
+    if (grow !== 0)
+        stepSplit(grow === 1 ? -1 : 1)
+    else
+        toggleChat(task.value.id)
+}
+
+/*  move the keys between the task dialog (resp. its task plan editor) and the shown chat with
+    Alt+Y, like the terminal board (in the capture phase, before the terminal emulator resp. the
+    editor sees the key, and by its character, not its code, as the code follows the US layout,
+    which differs for "Y" on QWERTZ, and with the "¥" Option+Y types on macOS)  */
+const onFocusKey = (ev: KeyboardEvent) => {
+    if (task.value === null || chatTask.value !== task.value.id
+        || !ev.altKey || ev.ctrlKey || ev.metaKey || ![ "y", "Y", "¥" ].includes(ev.key))
+        return
+    ev.preventDefault()
+    ev.stopImmediatePropagation()
+
+    /*  a popup (resp. the busy popup) keeps the keys, like in the terminal board  */
+    if (popupOpen.value)
+        return
+    if (!inChat(ev.target))
+        focusChat()
+    else if (editing.value !== null)
+        focusEdit()
+    else if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur()
 }
 
 /*  the keys pressed while the task plan editor was open (marked in the capture phase, before the
@@ -938,10 +1097,16 @@ const onKeyStart = (ev: KeyboardEvent) => {
 
 /*  dispatch a key to the deletion confirmation, the transfer popup, the assign popup,
     the prompt popup, the task plan editor, the task dialog, or the board (except within the chat,
-    and except a key which meanwhile stopped the task plan editor)  */
+    except a key which meanwhile stopped the task plan editor, and except RETURN and SPACE on a
+    focused button, like the view toggle of the header, which else would trigger two actions)  */
 const onKey = (ev: KeyboardEvent) => {
     if (inChat(ev.target) || (editing.value === null && editorKeys.has(ev)))
         return
+
+    /*  any key (except a lone modifier, and within the task plan editor) clears the notices,
+        like in the terminal board  */
+    if (editing.value === null && ![ "Shift", "Control", "Alt", "Meta" ].includes(ev.key))
+        notifyClear()
     if (confirmDel.value !== null)
         onConfirmKey(ev, confirmDel.value)
     else if (transfer.value !== null)
@@ -952,10 +1117,12 @@ const onKey = (ev: KeyboardEvent) => {
         onPromptKey(ev)
     else if (editing.value !== null)
         onEditorKey(ev, editing.value.keymap)
-    else if (task.value !== null)
-        onDialogKey(ev)
-    else if (watched === null)
-        onBoardKey(ev)
+    else if ((ev.key !== "Enter" && ev.key !== " ") || !(ev.target instanceof HTMLButtonElement)) {
+        if (task.value !== null)
+            onDialogKey(ev)
+        else if (watched === null)
+            onBoardKey(ev)
+    }
 }
 
 /*  swallow all keys while the modal busy popup is shown (in the capture phase,
@@ -974,27 +1141,30 @@ const stopCallback = Mousetrap.stopCallback
     keys itself), the dispatching of all other keys, and the swallowing of keys while busy  */
 export const controlStart = () => {
     if (watched === null) {
-        Mousetrap.bind("t", () => { if (board.value !== null && (view.value === "lanes" || view.value === "graph")) toggle("titles", "") })
+        Mousetrap.bind("t", () => { if (board.value !== null && (view.value === "lanes" || view.value === "graph") && task.value === null) toggle("titles", "") })
         Mousetrap.bind("s", () => { if (board.value !== null && view.value === "graph" && task.value === null) toggle("standalone", "") })
         Mousetrap.bind("v", () => { if (task.value === null) cycleView() })
         Mousetrap.bind("V", () => { if (task.value === null) cycleView(true) })
         Mousetrap.bind("?", () => { if (board.value !== null && task.value === null) toggle("keys", "") })
         Mousetrap.bind("U", () => { if (task.value === null) copyLoginURL() })
         Mousetrap.bind("/", (ev) => {
-            if (task.value !== null || view.value === "agents" || view.value === "flow")
+            if (task.value !== null || view.value === "agents" || view.value === "flow" || drag.value?.key === true)
                 return
             ev.preventDefault()
             filterEl.value?.focus()
         })
     }
 
-    /*  the single-key bindings ignore the keys within the chat, too  */
-    Mousetrap.stopCallback = (ev, element, combo) => inChat(element) || stopCallback.call(Mousetrap, ev, element, combo)
+    /*  the single-key bindings ignore the keys within the chat, too, and all keys while a popup is
+        open (which takes all keys, like in the terminal board, also while one of its buttons is focused)  */
+    Mousetrap.stopCallback = (ev, element, combo) => inChat(element) || popupOpen.value
+        || stopCallback.call(Mousetrap, ev, element, combo)
 
     /*  (in the task dialog, "onDialogKey" handles it and "?", as only keydown passes from its document)  */
     Mousetrap.bind("L", () => { if (task.value === null) cycleTheme() })
     window.addEventListener("keydown", onBusyKey, true)
     window.addEventListener("keydown", onChatKey, true)
+    window.addEventListener("keydown", onFocusKey, true)
     window.addEventListener("keydown", onKeyStart, true)
     document.addEventListener("keydown", onKey)
 }
@@ -1005,9 +1175,9 @@ export const controlStop = () => {
     Mousetrap.stopCallback = stopCallback
     window.removeEventListener("keydown", onBusyKey, true)
     window.removeEventListener("keydown", onChatKey, true)
+    window.removeEventListener("keydown", onFocusKey, true)
     window.removeEventListener("keydown", onKeyStart, true)
     document.removeEventListener("keydown", onKey)
-    if (noteTimer !== null)
-        clearTimeout(noteTimer)
+    notifyStop()
 }
 

@@ -20,7 +20,7 @@
                 @mousedown.prevent @click="chatPlace()">{{ surface.beside ? "⬓" : "◧" }}</button>
             <button class="dbtn" title="close chat (x, Alt+X)" @click="toggleChat(id)">✕</button>
         </div>
-        <div class="cbox" @focusin="chatFocused = true" @focusout="chatFocused = false">
+        <div class="cbox" @focusin="focusIn" @focusout="chatFocused = false">
             <div ref="rootEl" class="cterm"></div>
             <div v-if="note !== null" class="cnote">{{ note }}</div>
         </div>
@@ -29,7 +29,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from "vue"
-import { chatAttach, chatFocused, toggleChat } from "./ase-task-board-web-client-chat"
+import { chatAttach, chatFocused, chatEnded, toggleChat } from "./ase-task-board-web-client-chat"
 import type { ChatAttached } from "./ase-task-board-web-client-chat"
 import { surface } from "./ase-task-board-web-client-model"
 import { chatPlace } from "./ase-task-board-web-client-control"
@@ -49,6 +49,14 @@ const press    = (button: ChatButton) => {
         toggleChat(props.id)
     else
         attached.press(button)
+}
+
+/*  the chat takes the keys on a click into it, unless its agent tool ended (like in the terminal board)  */
+const focusIn = (ev: FocusEvent) => {
+    if (chatEnded.value && ev.target instanceof HTMLElement)
+        ev.target.blur()
+    else
+        chatFocused.value = true
 }
 
 onMounted(async () => {

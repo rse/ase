@@ -45,7 +45,7 @@
             color: var(--c-signal)
             font: inherit
             cursor: pointer
-            &:hover
+            &:hover, &.sel
                 background: var(--c-signal)
                 color: var(--c-paper)
     .keys
@@ -497,11 +497,26 @@
 
     /*  the task plan (or its editor) within the content  */
     .dmain
+        position: relative
         flex: 1
         min-height: 0
         min-width: 0
         display: flex
         flex-direction: column
+
+    /*  the shown part of the document of the selected tab, in the bottom-right corner of the
+        task plan (like the shown lines in the bottom border of the plan in the terminal board)  */
+    .dpos
+        position: absolute
+        right: 20px
+        bottom: 4px
+        padding: 0 6px
+        border-radius: 4px
+        background: var(--c-paper)
+        color: var(--c-text-soft)
+        font-size: 0.75rem
+        white-space: nowrap
+        pointer-events: none
 
     /*  the content: the rendered task plan or attachment of the selected tab, filling the remaining
         height of the fixed-height dialog, so the dialog keeps the same margin at the top and the bottom  */

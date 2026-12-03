@@ -7,18 +7,29 @@
 import { ref, watch } from "vue"
 import type { GhosttyTheme, ResttyFontInput, ResttyShaderStage, Restty, PtyTransport } from "restty"
 
-import { api, openTask, task, surface, toggle } from "./ase-task-board-web-client-model"
+import {
+    api, openTask, task, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen,
+    SHARE_MIN, SHARE_MAX, SPLIT_DEFAULT
+} from "./ase-task-board-web-client-model"
 import { chatButtonSend }                       from "./ase-task-chat-buttons"
 import type { ChatButton }                      from "./ase-task-chat-buttons"
 
 /*  the task whose task dialog shows the chat about it (as opening another task must not start
-    its chat), cleared on closing the task dialog (as opening it again must not start the chat
-    either), and whether the chat has the focus (and hence all keys)  */
+    its chat), cleared on closing the task dialog resp. switching it to another task (as opening
+    it again must not start the chat either, like in the terminal board), whether the chat has
+    the focus (and hence all keys), and whether its agent tool ended with a failure  */
 export const chatTask    = ref<string | null>(null)
 export const chatFocused = ref(false)
-watch(task, (shown) => {
-    if (shown === null)
+export const chatEnded   = ref(false)
+const chatGone = (id: string) => chatEnded.value ?
+    `chat about task "${id}" closed` : `chat about task "${id}" suspended (it keeps running)`
+watch(() => task.value?.id, (shown, prev) => {
+    if (chatTask.value !== null && prev === chatTask.value && shown !== chatTask.value) {
+        /*  keep an error resp. extend a notice of the action closing the task dialog (like a save)  */
+        if (actionError.value === null)
+            notify(actionNote.value !== null ? `${actionNote.value}; ${chatGone(chatTask.value)}` : chatGone(chatTask.value))
         chatTask.value = null
+    }
 })
 
 /*  the smallest window width for the chat beside the task plan (two columns of 600 pixels)  */
@@ -33,10 +44,22 @@ export const placeChat = (): string => {
     return `chat: placed ${surface.value.beside ? "beside" : "below"} the task plan`
 }
 
+/*  grow (resp. with a negative step shrink) the task plan against the chat by a step, resp. with
+    no step reset it, in the place of the chat (remembered like dragging the bar between both,
+    and like the keys of the terminal board)  */
+const SPLIT_STEP = 0.05
+export const stepSplit = (step: -1 | 0 | 1): void => {
+    const place = surface.value.beside ? "beside" : "below"
+    const share = step === 0 ? SPLIT_DEFAULT[place] : Math.round((surface.value.split[place] + step * SPLIT_STEP) * 100) / 100
+    setSplit(place, Math.min(SHARE_MAX, Math.max(SHARE_MIN, share)))
+}
+
 /*  show the chat about a task in its task dialog (opening it), resp. hide it again  */
 export const toggleChat = (id: string): void => {
-    if (task.value?.id === id && chatTask.value === id)
+    if (task.value?.id === id && chatTask.value === id) {
         chatTask.value = null
+        notify(chatGone(id))
+    }
     else {
         chatTask.value = id
         if (task.value?.id !== id)
@@ -256,9 +279,16 @@ const supersample = (): void => {
     board, and return the detaching of it (on hiding the chat) and the pressing of a button of
     the button bar above it, where a chat hidden meanwhile (<hidden>) is not attached at all  */
 export type ChatAttached = { detach: () => void, press: (button: ChatButton) => void }
+
+/*  give the keys to the attached chat (if any), like the click into it  */
+let focuser: (() => void) | null = null
+export const focusChat = (): void => {
+    focuser?.()
+}
 export const chatAttach = async (id: string, root: HTMLElement,
     note: (text: string | null) => void, hidden: () => boolean): Promise<ChatAttached> => {
     const unattached: ChatAttached = { detach: () => {}, press: () => {} }
+    chatEnded.value = false
     const [ state, emulator ] = await Promise.all([
         api<{ url: string }>(`/task-chat/${encodeURIComponent(id)}`, {
             method:  "POST",
@@ -270,7 +300,9 @@ export const chatAttach = async (id: string, root: HTMLElement,
     if (hidden())
         return unattached
     if (state.error !== undefined || emulator instanceof Error) {
+        chatEnded.value = true
         note(`starting the chat failed: ${state.error ?? (emulator as Error).message}`)
+        actionError.value = `chatting about task "${id}" failed: ${state.error ?? (emulator as Error).message}`
         return unattached
     }
 
@@ -280,6 +312,12 @@ export const chatAttach = async (id: string, root: HTMLElement,
     const transport = emulator.createWebSocketPtyTransport()
     const queried: ("da1" | "da2")[] = []
     let   blurred = false
+
+    /*  a failed agent tool gives the keys back to the task dialog, like in the terminal board  */
+    const release = () => {
+        if (document.activeElement instanceof HTMLElement && root.contains(document.activeElement))
+            document.activeElement.blur()
+    }
     const reporting: PtyTransport = {
         ...transport,
         connect: (options) => transport.connect({
@@ -299,14 +337,23 @@ export const chatAttach = async (id: string, root: HTMLElement,
                     options.callbacks.onExit?.(code)
 
                     /*  a regular end (like "/exit") hides the chat, a failed one stays with its note  */
-                    if (code === 0 && chatTask.value === id)
+                    if (code === 0 && chatTask.value === id) {
                         chatTask.value = null
-                    else
+                        notify(`chat about task "${id}" ended`)
+                    }
+                    else if (code !== 0) {
+                        chatEnded.value = true
+                        release()
                         note(`agent tool ended (exit code ${code}, show the chat again to restart it)`)
+                        notify(`chat about task "${id}": agent tool ended (exit code ${code})`)
+                    }
                 },
                 onError: (message) => {
                     options.callbacks.onError?.(message)
+                    chatEnded.value = true
+                    release()
                     note(message)
+                    notify(`chat about task "${id}": agent tool failed: ${message}`)
                 }
             }
         }),
@@ -387,7 +434,15 @@ export const chatAttach = async (id: string, root: HTMLElement,
         }
     })
     restty.connectPty(`${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${state.url}`)
-    restty.focus()
+
+    /*  the chat takes the keys on its start, unless a popup took them meanwhile, and never once
+        its agent tool ended, like in the terminal board  */
+    const focus = () => {
+        if (!popupOpen.value && !chatEnded.value)
+            restty.focus()
+    }
+    focus()
+    focuser = focus
 
     /*  follow the color theme of the board, which is cycled by the board, resp. changed by the
         system for the theme "auto", by observing both, with the stages set on the emulator (before
@@ -400,16 +455,18 @@ export const chatAttach = async (id: string, root: HTMLElement,
     scheme.addEventListener("change", recolor)
     return {
         detach: () => {
+            if (focuser === focus)
+                focuser = null
             watcher.disconnect()
             scheme.removeEventListener("change", recolor)
             restty.destroy()
         },
 
-        /*  send the keystrokes of a button as input of the terminal (bypassing the
-            filtering of the answers of the emulator above), and give the keys back to it  */
+        /*  send the keystrokes of a button as input of the terminal (bypassing the filtering of the
+            answers of the emulator above), keeping the keys where they are (as the buttons never take
+            them, like in the terminal board)  */
         press: (button) => {
             chatButtonSend(button, (data) => { transport.sendInput(data) }).catch(() => {})
-            restty.focus()
         }
     }
 }

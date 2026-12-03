@@ -15,7 +15,7 @@ import type { DiffSpan }                      from "./ase-task-board-diff.js"
 import type { AgentPresence, AgentLine }      from "./ase-agent-relay-core.js"
 import { h }                                  from "./ase-task-board-tui-view.js"
 import { palette, cx, spinnerFrames, eighths } from "./ase-task-board-tui-style.js"
-import type { TransferEntry, BusyLabel, PromptState, PromptFocus, AssignState, AssignChoice } from "./ase-task-board-tui-model.js"
+import type { TransferEntry, BusyLabel, PromptState, PromptFocus, AssignState, AssignChoice, Confirm } from "./ase-task-board-tui-model.js"
 
 /*  a text line with a per-character mask of its inline style
     (bit 0: bold, bit 1: italic, bit 2: code, bit 3: accent, bit 4: signal, bit 5: dim, bit 6: changed)  */
@@ -412,42 +412,59 @@ export const refSegs = (pred: string[], succ: string[], tint: (id: string) => st
     return segs
 }
 
-/*  the geometry of the confirmation of a task deletion: a small box, centered on
-    the screen, and its inverse " delete " and " cancel " buttons, centered in its
-    third inner row (as screen positions, for the mouse hit-testing)  */
-export const CONFIRM_BUTTON = 8
-export const confirmBox = (columns: number, rows: number) => {
-    const width = Math.min(columns - 2, 60)
-    const left  = Math.floor((columns - width) / 2)
-    const top   = Math.floor((rows - 7) / 2)
-    const pad   = Math.max(0, Math.floor((width - 2 - (2 * CONFIRM_BUTTON + 1)) / 2))
-    return { width, left, top, pad, row: top + 3, deleteX: left + 1 + pad, cancelX: left + 2 + pad + CONFIRM_BUTTON }
+/*  the texts of the confirmation popup of a task deletion, resp. of restoring the draft of a task
+    plan: its question (around the task id), its two buttons, and its key hints  */
+const confirmTexts = (kind: Confirm["kind"]) => kind === "delete" ? {
+    before: "Delete task ", after: "?", yes: " delete ", no: " cancel ",
+    hint:   "y: delete · n/ESC: cancel · ←/→/⇥: select · ⏎/SPACE: press"
+} : {
+    before: "Restore unsaved draft of ", after: "?", yes: " restore ", no: " discard ",
+    hint:   "y: restore · n: discard · ESC: cancel · ←/→/⇥: select · ⏎/SPACE: press"
 }
 
-/*  render the confirmation of a task deletion, with every inner cell
-    written (with spaces) to hide the content underneath  */
-export const renderConfirm = (id: string, yes: boolean, columns: number, rows: number) => {
-    const { width, left, top, pad } = confirmBox(columns, rows)
+/*  the geometry of the confirmation popup: a small box, centered on the screen, and its inverse
+    "yes" and "no" buttons, centered in its third inner row (as screen positions, for the mouse
+    hit-testing), where the width of the buttons of the deletion is shared by the assign popup  */
+export const CONFIRM_BUTTON = 8
+export const confirmBox = (kind: Confirm["kind"], columns: number, rows: number) => {
+    const { yes, no } = confirmTexts(kind)
+    const width  = Math.min(columns - 2, kind === "delete" ? 60 : 72)
+    const height = 7
+    const left   = Math.floor((columns - width) / 2)
+    const top    = Math.floor((rows - height) / 2)
+    const pad    = Math.max(0, Math.floor((width - 2 - (yes.length + no.length + 1)) / 2))
+    return { width, height, left, top, pad, row: top + 3, yesX: left + 1 + pad, yesW: yes.length, noX: left + 2 + pad + yes.length, noW: no.length }
+}
+
+/*  render the confirmation popup, with every inner cell written (with spaces) to hide the
+    content underneath  */
+export const renderConfirm = (confirm: Confirm, columns: number, rows: number) => {
+    const { width, height, left, top, pad } = confirmBox(confirm.kind, columns, rows)
+    const text   = confirmTexts(confirm.kind)
     const innerW = width - 2
     const blank  = (key: string) => h(Text, { key }, " ".repeat(innerW))
 
-    /*  the centered question, with the task id rendered inverse with one extra space on each side  */
-    const tid    = ` ${sanitize(id)} `.slice(0, Math.max(0, innerW - 13))
-    const qpad   = Math.max(0, Math.floor((innerW - 13 - tid.length) / 2))
-    const hint   = "←/→/⇥: select · ⏎: press · y: delete · ESC: cancel".slice(0, innerW)
+    /*  the centered question, with the task id rendered inverse with one extra space on each side
+        (resp. for the draft of a new task, the words "a new task")  */
+    const before = confirm.kind === "draft" && confirm.id === "" ? text.before + "a new task" : text.before
+    const tid    = confirm.kind === "draft" && confirm.id === "" ? "" :
+        ` ${sanitize(confirm.id)} `.slice(0, Math.max(0, innerW - before.length - 1))
+    const qlen   = before.length + tid.length + text.after.length
+    const qpad   = Math.max(0, Math.floor((innerW - qlen) / 2))
+    const hint   = text.hint.slice(0, innerW)
     const keys   = (" ".repeat(Math.floor((innerW - hint.length) / 2)) + hint).padEnd(innerW)
-    return h(Box, { key: "confirm", top, left, width, height: 7, ...cx("popup", "border-signal") },
+    return h(Box, { key: "confirm", top, left, width, height, ...cx("popup", "border-signal") },
         h(Text, cx("normal", "bold"),
-            " ".repeat(qpad) + "Delete task ",
+            " ".repeat(qpad) + before,
             h(Text, cx("inverse"), tid),
-            "?".padEnd(Math.max(0, innerW - qpad - 12 - tid.length))),
+            text.after.padEnd(Math.max(0, innerW - qpad - qlen + text.after.length))),
         blank("blank-above"),
         h(Text, {},
             " ".repeat(pad),
-            h(Text, cx("button", yes && "button-active"), " delete "),
+            h(Text, cx("button", confirm.yes && "button-active"), text.yes),
             " ",
-            h(Text, cx("button", !yes && "button-active"), " cancel "),
-            " ".repeat(Math.max(0, innerW - pad - 2 * CONFIRM_BUTTON - 1))),
+            h(Text, cx("button", !confirm.yes && "button-active"), text.no),
+            " ".repeat(Math.max(0, innerW - pad - text.yes.length - text.no.length - 1))),
         blank("blank-below"),
         h(Text, cx("dim"), keys))
 }
@@ -741,10 +758,14 @@ export const renderTransfer = (id: string, from: string, entries: TransferEntry[
 export const assignBox = (columns: number, rows: number) => {
     const width  = Math.min(columns - 2, 60)
     const innerW = width - 2
-    const height = DROP_ROWS + 10
+    const height = DROP_ROWS + 12
     const top    = Math.floor((rows - height) / 2)
     const left   = Math.floor((columns - width) / 2)
-    return { width, innerW, height, top, left, nameW: innerW - 2, nameX: left + 2, nameY: top + 4, dropY: top + 5 }
+    const pad    = Math.max(0, Math.floor((innerW - (2 * CONFIRM_BUTTON + 1)) / 2))
+    return {
+        width, innerW, height, top, left, nameW: innerW - 2, nameX: left + 2, nameY: top + 4, dropY: top + 5,
+        pad, buttonY: top + DROP_ROWS + 8, assignX: left + 1 + pad, cancelX: left + 2 + pad + CONFIRM_BUTTON
+    }
 }
 
 /*  render the assign popup of a task, in the style of the request name of the prompt popup:
@@ -752,16 +773,20 @@ export const assignBox = (columns: number, rows: number) => {
     behind its end, a drop-down marker, and a marker for an <unknown> assignee), with the
     suggested assignees <choices> (with the icons of their kind) in a drop-down below it
     (scrolled to show the selected one, rendered inverse, and with markers where scrolled),
-    and with every inner cell written (with spaces) to hide the content underneath  */
+    the assign and cancel buttons (the focused one active, while the cursor cell shows only
+    on a focused assignee), and with every inner cell written (with spaces) to hide the
+    content underneath  */
 export const renderAssign = (assign: AssignState, choices: AssignChoice[], unknown: boolean, columns: number, rows: number) => {
     const box    = assignBox(columns, rows)
-    const { width, innerW, height, top, left, nameW } = box
+    const { width, innerW, height, top, left, nameW, pad } = box
     const blank  = (key: string) => h(Text, { key }, " ".repeat(innerW))
 
     /*  the centered question, with the task id rendered inverse with one extra space on each side  */
     const tid    = ` ${sanitize(assign.id)} `.slice(0, Math.max(0, innerW - 16))
     const qpad   = Math.max(0, Math.floor((innerW - 16 - tid.length) / 2))
-    const hint   = "↑/↓/Click: pick assignee · ⏎: assign · ESC: cancel".slice(0, innerW)
+    const hint   = (assign.focus === "name" ?
+        "↑/↓: pick · ⇥: switch field · ⏎: assign · ESC: cancel" :
+        "⇥/←/→: switch field · ⏎/SPACE: press · ESC: cancel").slice(0, innerW)
     const keys   = (" ".repeat(Math.floor((innerW - hint.length) / 2)) + hint).padEnd(innerW)
 
     /*  the assignee (its end shown if too long) and the marker of an unknown assignee  */
@@ -796,13 +821,20 @@ export const renderAssign = (assign: AssignState, choices: AssignChoice[], unkno
         h(Text, { key: "assign-name" },
             h(Text, cx("signal"), " │ "),
             h(Text, cx("signal", "bold"), name),
-            h(Text, cx("signal", "inverse"), " "),
+            h(Text, cx("signal", assign.focus === "name" && "inverse"), " "),
             " ".repeat(Math.max(0, textW - name.length)),
             h(Text, cx("signal", "bold"), mark),
             h(Text, cx("signal"), `${names.length > 0 ? "▾" : " "} │ `)),
         ...drop,
         ...Array.from({ length: DROP_ROWS - dropH + (dropH === 0 ? 1 : 0) }, (_, k) => blank(`blank-drop-${k}`)),
         blank("blank-below"),
+        h(Text, {},
+            " ".repeat(pad),
+            h(Text, cx("button", assign.focus === "assign" && "button-active"), " assign "),
+            " ",
+            h(Text, cx("button", assign.focus === "cancel" && "button-active"), " cancel "),
+            " ".repeat(Math.max(0, innerW - pad - 2 * CONFIRM_BUTTON - 1))),
+        blank("blank-buttons"),
         h(Text, cx("dim"), keys))
 }
 

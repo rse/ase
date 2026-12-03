@@ -10,6 +10,7 @@ import type Log                     from "./ase-lib-log.js"
 import { Task }                     from "./ase-task.js"
 import * as TaskFormat              from "./ase-task-format.js"
 import type * as API                from "./ase-task-store-plugin-api.js"
+import { requestNameInvalid }       from "./ase-task-request-name.js"
 
 /*  the states of a request to a request agent: requested, being
     processed by a request agent, and failed (to be re-requested)  */
@@ -208,18 +209,13 @@ export class TaskRequests {
     in the task header as tag "ase-agent-editor:<state>", always requiring a prompt  */
 export const edits = new TaskRequests("edit", "ase-agent-editor", "edited", true)
 
-/*  the valid names of requests: lower-case words, not ending in a state suffix of a request kind  */
-export const REQUEST_NAME_RE = /^(?!.*-(?:running|failed)$)[a-z][a-z0-9-]*$/
-
 /*  the requests of a name (e.g. "lint", processed by a request agent of a definition),
     mirrored in the task header as tag "ase-agent-<name>:<state>", where the edit requests
     ("edit") are the ones of the editor agent  */
 export const requestsOf = (name: string): TaskRequests => {
-    if (!REQUEST_NAME_RE.test(name))
-        throw new Error(`invalid request name "${name}" ` +
-            "(expected a lower-case word of letters, digits, and dashes, not ending in \"-running\" or \"-failed\")")
-    if ([ "rebooter", "condenser", "griller", "implementer", "qualifier", "integrator", "editor", "estimator", "researcher" ].includes(name))
-        throw new Error(`invalid request name "${name}" (its tag "ase-agent-${name}" is the one of a built-in agent)`)
+    const invalid = requestNameInvalid(name)
+    if (invalid !== null)
+        throw new Error(invalid)
     return name === edits.name ? edits : new TaskRequests(name, `ase-agent-${name}`, "processed")
 }
 

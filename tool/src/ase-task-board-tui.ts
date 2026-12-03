@@ -31,7 +31,7 @@ import { ptyTermProbe }                       from "./ase-pty-term.js"
     hit-testing; the parts are centered as a single box, as centering them individually places
     them on half columns, which rounds the text and box parts apart by one column  */
 const renderHeader = (ctx: BoardCtx, project: string) => {
-    const { board, view, filter, typing, dim, headRef } = ctx
+    const { board, view, filter, typing, dim, headRef, carry } = ctx
 
     /*  the counted tasks (without the context tasks of a filtered graph), and
         the (inversely rendered) filter field of the header: the tail of the
@@ -68,7 +68,7 @@ const renderHeader = (ctx: BoardCtx, project: string) => {
                     h(Text, cx(typing ? "signal" : "dim", off ? "inverse" : "badge", dim && "dimmed"), field)),
                 h(Box, { ref: headRef("clear"), ...cx("fixed") },
                     h(Text, cx(typing ? "signal" : "dim", off ? "inverse" : "badge", dim && "dimmed"),
-                        filter !== "" && !off ? "✕ " : "  ")))),
+                        filter !== "" && !off && carry === null ? "✕ " : "  ")))),
         h(Box, cx("fixed"), h(Text, cx("dim", dim && "dimmed"), "│")))
 }
 
@@ -105,10 +105,12 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
         watched, panes, geo, inDialog
     } = ctx
 
-    /*  refuse to draw into a too small window  */
-    if (columns < 40 || rows < 16)
+    /*  refuse to draw into a too small window (the highest popups, the assign popup and the prompt
+        popup of a request, take 17 rows, and the read dialog with four key hint lines and the
+        chat below its plan takes 18 rows)  */
+    if (columns < 40 || rows < 18)
         return h(Box, { width: columns, height: rows, justifyContent: "center", alignItems: "center" },
-            h(Text, cx("signal"), `window too small (${columns}×${rows}) — needs at least 40×16`))
+            h(Text, cx("signal"), `window too small (${columns}×${rows}) — needs at least 40×18`))
 
     /*  the panes of the read dialog: the editor pane replacing its plan, and the chat pane below
         resp. beside it, with the key hints of the focused pane  */
@@ -162,7 +164,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
         }) : null,
         panes.editor !== null && !inDialog ? renderEditorWindow(panes.editor, columns, rows) : null,
         ...frame,
-        confirm !== null ? renderConfirm(confirm.id, confirm.yes, columns, rows) : null,
+        confirm !== null ? renderConfirm(confirm, columns, rows) : null,
         transfer !== null && transferCard !== undefined ?
             renderTransfer(transfer.id, transferCard.status, transferList, transfer.at, columns, rows) : null,
         assign !== null ? renderAssign(assign, assignChoices(assign), assignUnknown(assign), columns, rows) : null,
@@ -214,8 +216,10 @@ const App = ({ log, client, initial, watched }: { log: Log, client: BoardClient,
         if (key.eventType === "release")
             return
 
-        /*  leave all input to a focused pane (see "useTermPanes")  */
-        if (ctx.panes.focus !== "dialog")
+        /*  leave all input to a focused pane (see "useTermPanes"), except while a popup (resp. the
+            busy popup) is open, which takes all keys, even if a pane got the focus meanwhile
+            (e.g. a chat which finished starting after the popup opened)  */
+        if (ctx.panes.focus !== "dialog" && !ctx.panes.modal.current)
             return
 
         /*  never take the focus switching key (Alt+Y resp. "¥", handled by "useTermPanes") for a key  */

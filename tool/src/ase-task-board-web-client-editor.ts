@@ -17,7 +17,7 @@ import { emacs, EmacsHandler }                                                  
 import {
     type Keymap,
     api, board, task, editing, notice, actionError, sel, tab, tabDocs,
-    openTask, reopenTask, closeTask, onCloseTask, selectTab
+    openTask, reopenTask, closeTask, onCloseTask, selectTab, notify
 } from "./ase-task-board-web-client-model"
 
 /*  the element of the task plan editor (rendered by the task dialog), and its CodeMirror instance  */
@@ -163,7 +163,7 @@ export const saveEdit = async (base?: string) => {
         await saveNew(e, text)
         return
     }
-    const res  = await api<{ ok: boolean, id: string }>(`/task-board/api/task/${encodeURIComponent(e.id)}/source`, {
+    const res  = await api<{ ok: boolean, id: string, warning: string }>(`/task-board/api/task/${encodeURIComponent(e.id)}/source`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, base: base ?? e.base })
     })
     if (editing.value !== e)
@@ -171,6 +171,8 @@ export const saveEdit = async (base?: string) => {
     if (res.error === undefined) {
         draftSet(e.id, null)
         stopEdit()
+        notify((res.id !== e.id ? `task "${e.id}" saved and renamed to "${res.id}"` : `task "${e.id}" saved`) +
+            (res.warning !== undefined && res.warning !== "" ? ` (${res.warning})` : ""))
         if (res.id === e.id) {
             if (!e.direct)
                 openTask(e.id)
@@ -194,13 +196,13 @@ export const saveEdit = async (base?: string) => {
     for an existing id), where an unchanged text creates no task, and keep a draft if this fails  */
 const saveNew = async (e: NonNullable<typeof editing.value>, text: string) => {
     if (!e.dirty) {
-        stopEdit()
+        discardEdit(false)
         return
     }
     const fm = /^---\r?\n([\s\S]*?\r?\n)---\r?\n/.exec(text)
     const id = /^Id:[ \t]*(.*)$/m.exec(fm?.[1] ?? "")?.[1].trim() ?? ""
     const res = id === "" ? { error: "no task id in the \"Id:\" line" } :
-        await api<{ ok: boolean }>(`/task-board/api/task/${encodeURIComponent(id)}/source`, {
+        await api<{ ok: boolean, warning: string }>(`/task-board/api/task/${encodeURIComponent(id)}/source`, {
             method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text })
         })
     if (editing.value !== e)
@@ -208,6 +210,8 @@ const saveNew = async (e: NonNullable<typeof editing.value>, text: string) => {
     if (res.error === undefined) {
         draftSet("", null)
         stopEdit()
+        const warning = "warning" in res ? res.warning : ""
+        notify(`task "${id}" created` + (warning !== undefined && warning !== "" ? ` (${warning})` : ""))
         sel.value = { ...sel.value, id }
         return
     }
@@ -229,12 +233,32 @@ export const dropDraft = () => {
     editor?.focus()
 }
 
+/*  forget the draft of a deleted task (so a later task of the same id is not offered it)  */
+export const forgetDraft = (id: string) => {
+    draftSet(id, null)
+}
+
+/*  give the keys to the task plan editor (if open)  */
+export const focusEdit = () => {
+    editor?.focus()
+}
+
 /*  leave the editor, or the dialog (and with it the editor), after
     a confirmation if the edited task plan was changed  */
 export const leaveEdit = (close: boolean) => {
     if (editing.value?.dirty === true)
         notice.value = { kind: "discard", close }
-    else if (close)
+    else
+        discardEdit(close)
+}
+
+/*  leave the editor without saving (resp. the dialog with it), with a notice, like in the terminal board
+    (naming discarded changes as such, as the terminal board saves every change)  */
+export const discardEdit = (close: boolean) => {
+    const e = editing.value
+    if (e !== null)
+        notify(e.id === "" ? "new task discarded" : e.dirty ? `changes of task "${e.id}" discarded` : `task "${e.id}" unchanged`)
+    if (close)
         closeTask()
     else
         stopEdit()
@@ -247,7 +271,7 @@ Vim.defineEx("wq",    "wq", () => { saveEdit() })
 Vim.defineEx("xit",   "x", () => { saveEdit() })
 Vim.defineEx("quit",  "q", (_cm, params) => {
     if (params.argString?.trimStart().startsWith("!"))
-        stopEdit()
+        discardEdit(false)
     else
         leaveEdit(false)
 })

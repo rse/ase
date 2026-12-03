@@ -34,7 +34,8 @@ export type TermSize  = { cols: number, rows: number }
 export type TermArea  = { x: number, y: number, w: number, h: number }
 
 /*  a pane: its kind, its task id (null for a new task), the client and key of its session,
-    its emulated terminal, its stream, and its terminal size  */
+    its emulated terminal, its stream, its terminal size, and whether its program ended (with
+    the pane kept, showing its last screen)  */
 export type TermPane = {
     kind:   PaneKind
     id:     string | null
@@ -43,6 +44,7 @@ export type TermPane = {
     term:   PtyTerm
     stream: PtyStream
     size:   TermSize
+    ended:  boolean
 }
 
 /*  the delay of coalescing the redraws, and the step of resizing the chat pane (in shares of
@@ -63,10 +65,11 @@ const KITTY_RE = /^\x1b\[(\d+)(?::(\d*))?(?::\d*)?;(\d+)(?::1)?(?:;[\d:]*)?u$/
 /*  the resizing keys of the chat pane, as an input chunk of its own: Alt+"+" (resp. Alt+"=",
     as "+" is shifted on some keyboard layouts) growing it, and Alt+"-" shrinking it, in the
     legacy encoding, in the kitty keyboard protocol (Alt with at most Shift, Caps Lock, and Num
-    Lock), and as the "±" resp. "–" which Option+"+" resp. Option+"-" type on macOS  */
+    Lock), and as the "±" (resp. "≠") resp. "–" which Option+"+" (resp. Option+"=") resp.
+    Option+"-" type on macOS  */
 export const chatResizeKey = (data: string): 1 | -1 | 0 => {
     const grow = (c: number) => c === 0x2b || c === 0x3d ? 1 : c === 0x2d ? -1 : 0
-    if (data === "±")
+    if (data === "±" || data === "≠")
         return 1
     if (data === "–")
         return -1
@@ -285,15 +288,21 @@ const useModeMirror = (focused: TermPane | null): void => {
     reports on) are set while rendering, and where their sessions are started and ended through
     the board API of the service, like the ones of the web board  */
 export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: string | null) => void,
-    stored: ChatLayout, persist: (patch: Partial<ChatLayout>) => void) => {
+    stored: ChatLayout, persist: (patch: Partial<ChatLayout>) => Promise<void>) => {
     const [ state,  setState  ] = React.useState({ chat: null as TermPane | null, editor: null as TermPane | null, focus: "dialog" as PaneFocus })
     const [ layout, setLayout ] = React.useState<ChatLayout>(stored)
     const [ ,       setTick   ] = React.useState(0)
     const current = React.useRef(state)
     const shown   = React.useRef(layout)
+    const modal   = React.useRef(false)
 
-    /*  take over the persisted layout (also as changed by other terminal boards of the project)  */
+    /*  take over the persisted layout (also as changed by other terminal boards of the project),
+        but not while own changes are still persisted, as the layout persisted meanwhile lags
+        behind the shown one (and else would make it jump back, e.g. on fast repeated resizing)  */
+    const pending = React.useRef(0)
     React.useEffect(() => {
+        if (pending.current > 0)
+            return
         shown.current = stored
         setLayout(stored)
     }, [ stored ])
@@ -302,7 +311,10 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
     const relayout = (patch: Partial<ChatLayout>) => {
         shown.current = { ...shown.current, ...patch }
         setLayout(shown.current)
-        persist(patch)
+        pending.current++
+        persist(patch).finally(() => {
+            pending.current--
+        })
     }
 
     /*  grow (resp. shrink) the chat pane in its placement by a step (against the plan), resp.
@@ -347,16 +359,27 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
             update({ editor: null, focus: focus === "editor" ? "dialog" : focus })
     }
 
-    /*  attach a pane to a session, passing the end of its program, resp. its failure  */
+    /*  attach a pane to a session, passing the end of its program, resp. its failure, where the
+        pane is dropped, unless kept (ended, with its last screen) as answered by <done>  */
     const attach = (kind: PaneKind, id: string | null, client: PtyClient, key: string, size: TermSize,
-        done: (result: number | Error) => void): TermPane => {
+        done: (result: number | Error, pane: TermPane) => boolean): TermPane => {
         const term   = new PtyTerm(size.cols, size.rows, (data) => { stream.input(data) })
+        const end    = (result: number | Error) => {
+            if (done(result, pane)) {
+                /*  keep the pane, but give its keys back (as its program takes no input anymore)  */
+                pane.ended = true
+                const { editor, focus } = current.current
+                update(focus === kind ? { focus: editor !== null && kind !== "editor" ? "editor" : "dialog" } : {})
+            }
+            else
+                drop(pane)
+        }
         const stream = client.stream(key, {
             output: (data) => { term.write(data, redraw) },
-            exit:   (code) => { drop(pane); done(code) },
-            error:  (err)  => { drop(pane); done(err) }
+            exit:   (code) => { end(code) },
+            error:  (err)  => { end(err) }
         })
-        const pane: TermPane = { kind, id, client, key, term, stream, size }
+        const pane: TermPane = { kind, id, client, key, term, stream, size, ended: false }
         stream.resize(size.cols, size.rows)
         return pane
     }
@@ -374,9 +397,17 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
             const other  = current.current.chat
             if (other !== null)
                 drop(other)
-            const pane = attach("chat", id, client, key, size, (result) => {
-                setNotice(result instanceof Error ? `chat about task "${id}" failed: ${result.message}` :
-                    result === 0 ? `chat about task "${id}" ended` : `chat about task "${id}" ended with exit code ${result}`)
+            /*  a regular end (like "/exit") drops the chat pane, while a failed one keeps it
+                (with its last screen and a note on the end), like the web board  */
+            const pane = attach("chat", id, client, key, size, (result, ended) => {
+                if (result === 0) {
+                    setNotice(`chat about task "${id}" ended`)
+                    return false
+                }
+                const why = result instanceof Error ? `failed: ${result.message}` : `ended (exit code ${result})`
+                ended.term.write(Buffer.from(`\r\n\x1b[0;7m agent tool ${why}: x closes the chat, x again restarts it \x1b[0m\r\n`), redraw)
+                setNotice(`chat about task "${id}": agent tool ${why}`)
+                return true
             })
             update({ chat: pane, focus: "chat" })
         }
@@ -391,7 +422,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
         if (pane === null)
             return
         drop(pane)
-        setNotice(`chat about task "${pane.id}" suspended (it keeps running)`)
+        setNotice(pane.ended ? `chat about task "${pane.id}" closed` : `chat about task "${pane.id}" suspended (it keeps running)`)
     }
 
     /*  run $EDITOR of the service on a text in the editor pane of a task (resp. without one, of a
@@ -408,6 +439,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
                         reject(result)
                     else
                         resolve(result)
+                    return false
                 })
                 update({ editor: pane, focus: "editor" })
             })
@@ -436,16 +468,17 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
     }
 
     /*  move the focus onward: from the read dialog (resp. the editor pane replacing its plan) to the
-        chat pane and back  */
+        chat pane and back (but never into a chat pane whose program ended, as it takes no input)  */
     const cycleFocus = (): void => {
         const { chat, editor, focus } = current.current
-        const order: PaneFocus[] = [ editor !== null ? "editor" : "dialog", ...(chat !== null ? [ "chat" as const ] : []) ]
+        const order: PaneFocus[] = [ editor !== null ? "editor" : "dialog", ...(chat !== null && !chat.ended ? [ "chat" as const ] : []) ]
         update({ focus: order[(order.indexOf(focus) + 1) % order.length] })
     }
 
-    /*  focus the read dialog or a pane  */
+    /*  focus the read dialog or a pane (unless its program ended)  */
     const setFocus = (focus: PaneFocus): void => {
-        if (focus === "dialog" ? current.current.editor === null : current.current[focus] !== null)
+        const pane = focus === "dialog" ? null : current.current[focus]
+        if (focus === "dialog" ? current.current.editor === null : pane !== null && !pane.ended)
             update({ focus })
     }
 
@@ -459,10 +492,15 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
         (resp. suspends the chat), and the other buttons place resp. close (suspend) the chat  */
     const press = (action: BarAction): void => {
         const chat = current.current.chat
-        if (action === "place")
-            relayout({ place: shown.current.place === "below" ? "beside" : "below" })
+        if (action === "place") {
+            const place = shown.current.place === "below" ? "beside" : "below"
+            relayout({ place })
+            setNotice(`chat: placed ${place} the task plan`)
+        }
         else if (chat === null || action === "close" || action.keys === null)
             closeChat()
+        else if (chat.ended)
+            setNotice(`chat about task "${chat.id}" ended: x closes the chat, x again restarts it`)
         else
             chatButtonSend(action, (data) => { chat.stream.input(data) }).catch(() => {})
     }
@@ -474,6 +512,9 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
         pane on (translated into it, where the program reports the mouse), and all other input
         (back at the bottom of the scrollback)  */
     useStdinData((data) => {
+        /*  a popup (resp. the busy popup) keeps the keys, like in the web board  */
+        if (modal.current)
+            return
         const { chat, editor, focus } = current.current
         if (FOCUS.test(data)) {
             if (chat !== null || editor !== null)
@@ -511,7 +552,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
                 scroll(pane.kind, code === "64" ? -3 : 3)
             return ""
         })
-        if (rest !== "") {
+        if (rest !== "" && !pane.ended) {
             pane.term.bottom()
             pane.stream.input(rest)
         }
@@ -534,7 +575,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
     }, [])
 
     return {
-        chat: state.chat, editor: state.editor, focus: state.focus, focused, place: layout.place, layout, areas,
+        chat: state.chat, editor: state.editor, focus: state.focus, focused, place: layout.place, layout, areas, modal,
         openChat, closeChat, openEditor, resize, setFocus, scroll, press, grow, regrow, togglePlace: () => { press("place") }
     }
 }

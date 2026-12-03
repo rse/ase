@@ -449,25 +449,42 @@ export const renderLanes = (ctx: BoardCtx) => {
         h(Box, { key: "bar", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
                 (arrows ? "░".repeat(off) + "█".repeat(on) + "░".repeat(Math.max(0, track - off - on)) + " · " : "") + info)),
-        h(Box, { key: "keys1", ...cx("bar") },
-            h(Text, cx("hint", dim && "dimmed"),
-                grown ?
-                    "↑/↓/←/→: select task · ⇈/⇊/⇤/⇥: page/first/last task · ⏎: view task · e: edit task · SPACE: start transition task · T: transition task" :
-                    "↑/↓/←/→: select task · ⇈/⇊/⇤/⇥: select lane · ⏎: view task · e: edit task · SPACE: start/stop transition task · T: transition task")),
-        h(Box, { key: "keys2", ...cx("bar") },
-            h(Text, cx("hint", dim && "dimmed"),
-                "D: delete task · A: assign task · E: edit by prompt · R: request by prompt · x: chat · N: new task · " +
-                (grown ? "g/ESC: shrink lane" : `m: ${minned ? "maximize/expand" : "minimize/collapse"} lane · g: grow lane`))),
-        h(Box, { key: "keys3", ...cx("bar") },
-            h(Text, cx("hint", dim && "dimmed"),
-                (grown ? "" :
-                    `c: ${folded ? "expand" : "collapse"} phase · C: ${rowMin ? "expand" : "collapse"} lane row · +/-/0: resize/reset lane · `) +
-                `t: ${surface.titles ? "collapse" : "expand"} titles · ` +
-                `/: filter tasks · v/V: ${viewCycleHint("lanes", agents !== null)}`)),
-        h(Box, { key: "keys4", ...cx("bar") },
-            h(Text, cx("hint", dim && "dimmed"),
-                `Left-Click: select task/lane/phase · Double-Click: ${grown ? "view task / shrink lane" : "view task, collapse/expand lane/phase"} · ` +
-                `M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+        /*  (while moving a task, only the keys working then, like in the web board)  */
+        ...(carry !== null ? [
+            h(Box, { key: "keys1", ...cx("bar") },
+                h(Text, cx("hint", dim && "dimmed"),
+                    "↑/↓/←/→/⇈/⇊/⇤/⇥: select target lane · SPACE: drop task · ESC: cancel move")),
+            h(Box, { key: "keys2", ...cx("bar") },
+                h(Text, cx("hint", dim && "dimmed"),
+                    `m: ${minned ? "maximize/expand" : "minimize/collapse"} lane · c: ${folded ? "expand" : "collapse"} phase · ` +
+                    `C: ${rowMin ? "expand" : "collapse"} lane row`)),
+            h(Box, { key: "keys3", ...cx("bar") },
+                h(Text, cx("hint", dim && "dimmed"),
+                    `t: ${surface.titles ? "collapse" : "expand"} titles · v/V: ${viewCycleHint("lanes", agents !== null)} (cancels move)`)),
+            h(Box, { key: "keys4", ...cx("bar") },
+                h(Text, cx("hint", dim && "dimmed"),
+                    `Left-Click: select target lane · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+        ] : [
+            h(Box, { key: "keys1", ...cx("bar") },
+                h(Text, cx("hint", dim && "dimmed"),
+                    grown ?
+                        "↑/↓/←/→: select task · ⇈/⇊/⇱/⇲: page/first/last task · ⏎: view task · e: edit task · SPACE: start transition task · T: transition task" :
+                        "↑/↓/←/→: select task · ⇱/⇲: first/last task · ⇈/⇊/⇤/⇥: select lane · ⏎: view task · e: edit task · SPACE: start/stop transition task · T: transition task")),
+            h(Box, { key: "keys2", ...cx("bar") },
+                h(Text, cx("hint", dim && "dimmed"),
+                    "D: delete task · A: assign task · E: edit by prompt · R: request by prompt · x: chat · N: new task · " +
+                    (grown ? "g/ESC: shrink lane" : `m: ${minned ? "maximize/expand" : "minimize/collapse"} lane · g: grow lane`))),
+            h(Box, { key: "keys3", ...cx("bar") },
+                h(Text, cx("hint", dim && "dimmed"),
+                    (grown ? "" :
+                        `c: ${folded ? "expand" : "collapse"} phase · C: ${rowMin ? "expand" : "collapse"} lane row · +/-/0: resize/reset lane · `) +
+                    `t: ${surface.titles ? "collapse" : "expand"} titles · ` +
+                    `/: filter tasks · v/V: ${viewCycleHint("lanes", agents !== null)}`)),
+            h(Box, { key: "keys4", ...cx("bar") },
+                h(Text, cx("hint", dim && "dimmed"),
+                    `Left-Click: select task/lane/phase · Double-Click: ${grown ? "view task / shrink lane" : "view task, collapse/expand lane/phase"} · ` +
+                    `M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+        ])
     ]
 }
 
@@ -590,7 +607,7 @@ export const renderFlow = (ctx: BoardCtx) => {
         h(Box, { key: "keys1", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
                 "↑/↓/←/→/Left-Click: select agent/state · ⏎/Double-Click: view agent · " +
-                "⇈/⇊/⇤/⇥/Wheel: scroll canvas")),
+                "⇈/⇊/⇱/⇲/Wheel: scroll canvas")),
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
                 `v/V: ${viewCycleHint("flow", agents !== null)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
@@ -758,7 +775,7 @@ export const renderAgents = (ctx: BoardCtx) => {
                     " · operation: ", h(Text, { key: "op", ...cx("bold") }, agentOp.title) ] : []) ]))),
         h(Box, { key: "keys1", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
-                "↑/↓/Left-Click: select agent · ⇈/⇊/⇤/⇥: page/top/bottom agent log · Mouse-Wheel: scroll agent log")),
+                "↑/↓/Left-Click: select agent · ⇈/⇊/⇱/⇲: page/top/bottom agent log · ⇧↑/⇧↓/Mouse-Wheel: scroll agent log")),
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
                 `v/V: ${viewCycleHint("agents", agents !== null)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))

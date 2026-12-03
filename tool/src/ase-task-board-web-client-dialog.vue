@@ -14,9 +14,9 @@
                 <h1 :class="`tone-${task.tone}`"><TaskTitle :id="task.id" :epic="task.epic" :title="task.title" /></h1>
                 <span v-if="editing?.id !== ''" class="where"><span class="val">{{ task.group }}</span> ▷ <span class="val">{{ task.status }}</span></span>
                 <span class="dgap"></span>
-                <button v-if="editing === null" class="dbtn" title="edit (e)" @click="startEdit(false)">✎</button>
-                <button v-if="chatTask !== task.id" class="dbtn" title="show chat (x)" @click="toggleChat(task.id)">❯</button>
-                <button v-if="watched === null" class="dbtn" title="close (ESC)" @click="leaveEdit(true)">✕</button>
+                <button v-if="editing === null" class="dbtn" title="edit (e)" @mousedown.prevent @click="startEdit(false)">✎</button>
+                <button v-if="chatTask !== task.id" class="dbtn" title="show chat (x)" @mousedown.prevent @click="toggleChat(task.id)">❯</button>
+                <button v-if="watched === null" class="dbtn" title="close (ESC)" @mousedown.prevent @click="leaveEdit(true)">✕</button>
             </div>
 
             <!--  the dependencies: predecessors on the left, successors on the right  -->
@@ -41,11 +41,11 @@
                     <!--  the tabs: the task plan, followed by its attachments, with a
                           scroll arrow on each side where further tabs are hidden  -->
                     <div class="dtabs">
-                        <button class="tarr" :style="{ visibility: tabScroll.less ? 'visible' : 'hidden' }" @click="selectTab(tab - 1)">◁</button>
+                        <button class="tarr" :style="{ visibility: tabScroll.less ? 'visible' : 'hidden' }" @mousedown.prevent @click="selectTab(tab - 1)">◁</button>
                         <div ref="tabsEl" class="tlist" @scroll="updateTabScroll">
-                            <button v-for="(label, i) in task.tabs" :key="i" class="tab" :class="{ sel: i === tab }" @click="selectTab(i)">{{ label }}</button>
+                            <button v-for="(label, i) in task.tabs" :key="i" class="tab" :class="{ sel: i === tab }" @mousedown.prevent @click="selectTab(i)">{{ label }}</button>
                         </div>
-                        <button class="tarr" :style="{ visibility: tabScroll.more ? 'visible' : 'hidden' }" @click="selectTab(tab + 1)">▷</button>
+                        <button class="tarr" :style="{ visibility: tabScroll.more ? 'visible' : 'hidden' }" @mousedown.prevent @click="selectTab(tab + 1)">▷</button>
                     </div>
 
                     <!--  the notice of the task plan editor: a restorable draft, a confirmation
@@ -58,7 +58,7 @@
                         </template>
                         <template v-else-if="notice.kind === 'discard'">
                             discard the unsaved changes?
-                            <button @click="notice.close ? closeTask() : stopEdit()">discard</button>
+                            <button @click="discardEdit(notice.close)">discard</button>
                             <button @click="notice = null">keep editing</button>
                         </template>
                         <template v-else-if="notice.kind === 'conflict'">
@@ -69,25 +69,29 @@
                         <template v-else>{{ notice.message }}</template>
                     </div>
 
-                    <!--  the notices of the task actions, as the status line is behind the backdrop, and for
-                          the task viewer, which has no status line, also their errors (stale ones of the board stay out)  -->
-                    <div v-if="actionNote !== null || (watched !== null && actionError !== null)" class="dnote">{{ actionNote ?? actionError }}</div>
+                    <!--  the notices and errors of the task actions, as the status line is behind the backdrop
+                          (resp. absent in the task viewer), like in the footer of the terminal board  -->
+                    <div v-if="actionNote !== null || actionError !== null" class="dnote">{{ actionError !== null ? `⚠ ${actionError}` : actionNote }}</div>
 
                     <iframe v-show="editing === null" id="plan" ref="planEl" title="task plan"
                         sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"
                         :srcdoc="planDoc" @load="restorePlanScroll"></iframe>
                     <div v-show="editing !== null" id="editor" ref="editorEl"></div>
+
+                    <!--  the position within the document of the selected tab  -->
+                    <div v-if="editing === null && planPos !== null" class="dpos">[ {{ planPos }} ]</div>
                 </div>
                 <div v-if="chatTask === task.id" class="dsplit" title="resize chat" @pointerdown="splitDown"></div>
                 <Chat v-if="chatTask === task.id" :id="task.id" :key="task.id" />
             </div>
 
             <!--  the footer: the key hints (those of the task dialog itself toggled by "?")  -->
-            <div v-if="editing?.keymap === 'vim'" class="dfoot"><kbd>:w</kbd><span class="action">saves</span><span class="sep">·</span><kbd>:q</kbd><span class="action">cancels</span><span class="sep">·</span><kbd>:q!</kbd><span class="action">discards</span></div>
-            <div v-else-if="editing?.keymap === 'emacs'" class="dfoot"><kbd>C-x C-s</kbd><span class="action">saves</span><span class="sep">·</span><kbd>C-x C-c</kbd><span class="action">cancels</span></div>
-            <div v-else-if="editing !== null" class="dfoot"><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd><span class="action">saves</span><span class="sep">·</span><kbd>ESC</kbd><span class="action">cancels</span></div>
-            <div v-else-if="chatFocused" class="dfoot"><kbd>Alt</kbd>+<kbd>X</kbd><span class="action">suspends chat</span></div>
-            <div v-else-if="surface.keys" class="dfoot"><template v-if="tab === 0 && taskDiff !== null"><kbd>#</kbd><span class="action">clears diff</span><span class="sep">·</span></template><kbd>←</kbd>/<kbd>→</kbd>/<kbd>⇤</kbd>/<kbd>⇥</kbd><span class="action">switches tab</span><span class="sep">·</span><kbd>↑</kbd>/<kbd>↓</kbd>/<kbd>⇈</kbd>/<kbd>⇊</kbd><span class="action">scrolls</span><span class="sep">·</span><kbd>e</kbd><span class="action">edits</span><span class="sep">·</span><kbd>E</kbd><span class="action">edits by prompt</span><span class="sep">·</span><kbd>R</kbd><span class="action">requests by prompt</span><br><kbd>x</kbd><span class="action">chats</span><span class="sep">·</span><kbd>X</kbd><span class="action">places chat</span><span class="sep">·</span><kbd>T</kbd><span class="action">transitions</span><span class="sep">·</span><kbd>A</kbd><span class="action">assigns</span><span class="sep">·</span><kbd>D</kbd><span class="action">deletes</span><span class="sep">·</span><kbd>L</kbd><span class="action">cycles theme</span><span class="sep">·</span><kbd>?</kbd><span class="action">hides key hints</span><template v-if="watched === null"><span class="sep">·</span><kbd>⏎</kbd>/<kbd>ESC</kbd><span class="action">closes</span></template></div>
+            <div v-if="chatFocused && surface.keys" class="dfoot"><kbd>Alt</kbd>+<kbd>Y</kbd><span class="action">switches focus</span><span class="sep">·</span><kbd>Alt</kbd>+<kbd>X</kbd><span class="action">suspends chat</span><span class="sep">·</span><kbd>Alt</kbd>+<kbd>+</kbd>/<kbd>-</kbd><span class="action">resizes chat</span></div>
+            <div v-else-if="chatFocused" class="dfoot"><kbd>Alt</kbd>+<kbd>Y</kbd>, then <kbd>?</kbd><span class="action">shows key hints</span></div>
+            <div v-else-if="editing?.keymap === 'vim'" class="dfoot"><kbd>:w</kbd><span class="action">saves</span><span class="sep">·</span><kbd>:q</kbd><span class="action">cancels</span><span class="sep">·</span><kbd>:q!</kbd><span class="action">discards</span><template v-if="chatTask === task.id"><span class="sep">·</span><kbd>Alt</kbd>+<kbd>Y</kbd><span class="action">switches focus</span></template></div>
+            <div v-else-if="editing?.keymap === 'emacs'" class="dfoot"><kbd>C-x C-s</kbd><span class="action">saves</span><span class="sep">·</span><kbd>C-x C-c</kbd><span class="action">cancels</span><template v-if="chatTask === task.id"><span class="sep">·</span><kbd>Alt</kbd>+<kbd>Y</kbd><span class="action">switches focus</span></template></div>
+            <div v-else-if="editing !== null" class="dfoot"><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd><span class="action">saves</span><span class="sep">·</span><kbd>ESC</kbd><span class="action">cancels</span><template v-if="chatTask === task.id"><span class="sep">·</span><kbd>Alt</kbd>+<kbd>Y</kbd><span class="action">switches focus</span></template></div>
+            <div v-else-if="surface.keys" class="dfoot"><template v-if="tab === 0 && taskDiff !== null"><kbd>#</kbd><span class="action">clears diff</span><span class="sep">·</span></template><kbd>←</kbd>/<kbd>→</kbd>/<kbd>⇤</kbd>/<kbd>⇥</kbd><span class="action">switches tab</span><span class="sep">·</span><kbd>↑</kbd>/<kbd>↓</kbd>/<kbd>⇈</kbd>/<kbd>⇊</kbd><span class="action">scrolls</span><span class="sep">·</span><kbd>e</kbd><span class="action">edits</span><span class="sep">·</span><kbd>E</kbd><span class="action">edits by prompt</span><span class="sep">·</span><kbd>R</kbd><span class="action">requests by prompt</span><br><kbd>x</kbd><span class="action">chats</span><template v-if="chatTask === task.id"><span class="sep">·</span><kbd>X</kbd><span class="action">places chat</span><span class="sep">·</span><kbd>+</kbd>/<kbd>-</kbd>/<kbd>0</kbd><span class="action">resizes plan</span><span class="sep">·</span><kbd>Alt</kbd>+<kbd>Y</kbd><span class="action">switches focus</span></template><span class="sep">·</span><kbd>T</kbd><span class="action">transitions</span><span class="sep">·</span><kbd>A</kbd><span class="action">assigns</span><span class="sep">·</span><kbd>D</kbd><span class="action">deletes</span><span class="sep">·</span><kbd>L</kbd><span class="action">cycles theme</span><span class="sep">·</span><kbd>?</kbd><span class="action">hides key hints</span><template v-if="watched === null"><span class="sep">·</span><kbd>⏎</kbd>/<kbd>ESC</kbd><span class="action">closes</span></template></div>
             <div v-else class="dfoot"><kbd>?</kbd><span class="action">shows key hints</span></div>
         </div>
     </div>
@@ -102,7 +106,7 @@ import {
     surface, setSplit, SHARE_MIN, SHARE_MAX, openTask, closeTask, selectTab, updateTabScroll, themed
 } from "./ase-task-board-web-client-model"
 import {
-    editorEl, startEdit, saveEdit, stopEdit, leaveEdit, restoreDraft, dropDraft
+    editorEl, startEdit, saveEdit, stopEdit, leaveEdit, discardEdit, restoreDraft, dropDraft
 } from "./ase-task-board-web-client-editor"
 import { chatTask, chatFocused, toggleChat } from "./ase-task-board-web-client-chat"
 
@@ -144,6 +148,31 @@ const restorePlanScroll = () => {
     planEl.value?.contentWindow?.scrollTo(0, tabScrolls.get(tab.value) ?? 0)
     bindKeys()
     bindImageZoom()
+    bindPosition()
+}
+
+/*  the shown part of the document of the selected tab, in percent of its height (like the
+    shown lines of the task plan in the terminal board), following its scrolling and resizing  */
+const planPos      = ref<string | null>(null)
+const bindPosition = () => {
+    const win = planEl.value?.contentWindow ?? null
+    if (win === null) {
+        planPos.value = null
+        return
+    }
+    const update = () => {
+        const height = win.document.scrollingElement?.scrollHeight ?? 0
+        if (height <= 0) {
+            planPos.value = null
+            return
+        }
+        const from = Math.round(100 * win.scrollY / height)
+        const to   = Math.min(100, Math.round(100 * (win.scrollY + win.innerHeight) / height))
+        planPos.value = `${from}–${to}%`
+    }
+    win.addEventListener("scroll", update, { passive: true })
+    win.addEventListener("resize", update)
+    update()
 }
 
 /*  pass the keys pressed within the document of the selected tab, which takes

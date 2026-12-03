@@ -40,7 +40,7 @@
                         </div>
                         <div v-for="c in l.cards" :key="c.id" class="card"
                             :class="[ `tone-${c.tone}`, { sel: sel.id === c.id, badged: badges.has(c.id) }, carryClass(c.id) ]"
-                            @click="sel = { g: gi, l: li, id: c.id }" @dblclick.stop="openTask(c.id)"
+                            @click="sel = { g: gi, l: li, id: c.id }" @dblclick.stop="drag?.key !== true && openTask(c.id)"
                             @pointerdown="pointerDown($event, c.id, l.status, c.moves)">
                             <div v-if="badges.has(c.id)" class="cagents"><span v-for="(b, bi) in badges.get(c.id)!" :key="bi" class="cagent"><span class="aicon">{{ b.icon }}</span> {{ b.name }}</span></div>
                             <div class="cbody"><TaskTitle :id="c.id" :epic="c.group" :title="c.title" :edit="c.edit" :effort="c.effort" /></div>
@@ -63,7 +63,7 @@ import {
     type Group, type LaneGeometry,
     groupItems, resizeLane, lanePreview, shownWeight, stopSnap, laneGeometry, snapLane,
     board, boardError, view, graph, task, sel, grow, drag, boardEl,
-    surface, titles, grown, badges, openTask, toggle, updateScroll
+    surface, titles, grown, badges, openTask, toggle, updateScroll, actionError, notify
 } from "./ase-task-board-web-client-model"
 import { canDrop, moveTask } from "./ase-task-board-web-client-control"
 
@@ -154,14 +154,22 @@ const pointerUp = async (ev: PointerEvent) => {
     const status = laneAt(ev)
     const ok     = status !== null && canDrop(status)
     drag.value = null
+
+    /*  a drop beside the reachable lanes cancels the move, with a notice like in the terminal board  */
     if (ok)
         await moveTask(d.id, status)
+    else if (status !== null && status !== d.from)
+        actionError.value = `task "${d.id}" cannot move from ${d.from} to ${status}: not reachable in the lifecycle model`
+    else
+        notify(`moving task "${d.id}" cancelled`)
 }
 const pointerCancel = (ev?: Event) => {
     if (press === null || (ev instanceof KeyboardEvent && ev.key !== "Escape"))
         return
-    if (press.ghost !== null && drag.value?.id === press.id && drag.value.key !== true)
+    if (press.ghost !== null && drag.value?.id === press.id && drag.value.key !== true) {
         drag.value = null
+        notify(`moving task "${press.id}" cancelled`)
+    }
     release()
 }
 

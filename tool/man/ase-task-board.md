@@ -72,13 +72,13 @@ view of any of them).
 ### Terminal Board
 
 The terminal board runs in the alternate screen of the terminal and
-requires a window of at least 40 columns and 16 rows.
+requires a window of at least 40 columns and 18 rows.
 
 Its header shows the project, the task lifecycle model, the number of
 unfinished and of all tasks, the current view, and the `filter:` field
 (with its `✕` clear button), below it the warnings of the board (e.g. on
 dependency cycles), and its footer shows the information line, up to
-three key hint lines (hidden and shown via `?`, where the information
+four key hint lines (hidden and shown via `?`, where the information
 line reminds of `?` while they are hidden), and the status line
 with the connection state of the *ASE* service (`●` connected, `○`
 disconnected, reconnected automatically), the kind and connection
@@ -112,7 +112,11 @@ the selected lane (only lanes whose state is reachable from the current
 state in the lifecycle model accept the task, and are shown in bold),
 or via the *transfer popup* of `T`, which lists all lane states (as
 *phase* `▷` *state*, starting at the current state), where the states
-not reachable from the current state are dimmed.
+not reachable from the current state are dimmed. While a task is picked
+up, all actions on tasks (`⏎`, `e`, `N`, `x`, `D`, `T`, `A`, `E`, `R`,
+and the double click onto a task) and the `filter:` field (with its
+`✕` clear button) are disabled in both boards, whose key hints then
+show only the keys working, while switching the view cancels the move.
 
 A task is assigned (changing its `Assignee:`) via the *assign popup* of
 `A`: its assignee field, prefilled with the current assignee, accepts
@@ -133,15 +137,17 @@ the service, passed as `$ASE_TASK_FILE`) in the
 *editor pane* (see **Task Chat**), which replaces the plan in the task
 dialog of the task (opened on its plan tab) until the editor ends, where
 a task dialog opened just for editing is closed again afterwards, and
-a draft which failed to save is offered again on the next `e`. `N`
+a draft which failed to save is offered for restoring on the next `e`
+(also after a restart, as it is kept in the board state of the user),
+by a confirmation popup (see **Draft Confirmation**). `N`
 creates a new task by editing a pre-filled task plan (all frontmatter
 keys, a free placeholder id, the initial state, and the section
 template of the task format) in an editor pane in a window of its own,
 which is stored under the id of its `Id:`
 line (refused for an existing id, while an unchanged text creates no
-task at all), where a text which failed to save is offered again on the
-next `N` (created again even if unchanged) until it is emptied, which
-discards it. `D` deletes the selected task after a confirmation.
+task at all), where a text which failed to save is offered for
+restoring on the next `N` (created again even if unchanged) until it is
+emptied resp. discarded. `D` deletes the selected task after a confirmation.
 
 `E` requests the edit of the selected task by a prompt (refused for a
 finished task and while an edit of it is in progress), which
@@ -264,8 +270,9 @@ shows the task again as soon as it exists again.
 ### Task Chat
 
 `x` (or, in the web board, the button `❯` in the header of the task
-dialog) shows the *task chat* of a task below its plan in its task
-dialog (opening the task dialog first), resp. hides it again (as does
+dialog) shows the *task chat* of a task below (resp. beside, see `X`)
+its plan in its task dialog (opening the task dialog first), resp.
+hides it again (as does
 the button `✕` in the button bar of the chat): the chat with the agent
 tool (of `$ASE_TOOL` of the *ASE* service, resp. of the terminal board,
 else `claude`) about the task,
@@ -273,34 +280,44 @@ shared with `ase task chat --detachable` and with every other browser
 showing it (see `ase-task-chat`(1)), and hence available under the same
 conditions as a detachable chat (see `ase-chat`(1)). Showing the chat
 starts the agent tool, unless it runs already, and a chat whose agent
-tool ended starts again when shown again.
+tool ended starts again when shown again. A regular end of the agent
+tool (like `/exit`) hides the chat, while a failed one keeps it shown
+with a note, until it is closed (and then shown again to restart it).
 
 A shown chat has the focus, framed in the signal color, and then takes
-all keys: a click onto the task plan gives them back to the task
-dialog, a click into the chat to the chat again, and `Alt`+`X` (resp.
+all keys: a click onto the task plan (or `Alt`+`Y`, resp. `Option`+`Y`)
+gives them back to the task dialog (resp. its editor), a click into
+the chat (or `Alt`+`Y` again) to the chat again, and `Alt`+`X` (resp.
 `Option`+`X`) suspends the chat while it has the keys (and only then,
-as `x` does it otherwise): it is hidden, while the agent tool keeps running. The chat shows light colors, with Claude in
+as `x` does it otherwise): it is hidden, while the agent tool keeps
+running. The chat shows light colors, with Claude in
 its light color theme, mapped onto dark ones while the board shows
 its dark color theme.
 
 The button bar above the chat suspends the chat like `Alt`+`X`
 (`SUSPEND`) and sends keystrokes to the agent tool, without taking the
 keys from the chat: `EXIT` sends `/exit`, `EDIT`
-sends `/ase-task-edit --quiet --interactive`, `GRILL` sends `/ase-task-grill`,
-and `REBOOT` sends `/ase-task-reboot`, each followed by `Enter`.
+sends `/ase-task-edit --quiet --interactive`, `GRILL` sends
+`/ase-task-grill --until MUST --force`, and `REBOOT` sends
+`/ase-task-reboot --ground`, each followed by `Enter`.
 
 The button `◧` in the button bar places the chat beside the task plan
 in a wide task dialog, resp. the button `⬓` below it again, remembered
-in the browser, as does `X` while the task dialog has the keys, unless
-the window is too narrow.
+in the browser, as does `X` while the task dialog has the keys and the
+chat is shown, unless the browser window is too narrow (web board).
 Dragging the bar between the task plan and the chat resizes both,
-remembered in the browser, too. In the terminal board, `+` resp. `-`
-grows resp. shrinks the task plan against the chat (its height above,
-its width beside the chat), and `0` resets both, while the task dialog
-has the keys, and `Alt`+`+` resp. `Alt`+`-` (resp. `Option`+`+` resp.
+remembered in the browser, too. In both boards, `+` resp. `-` grows
+resp. shrinks the task plan against the chat (its height above, its
+width beside the chat), and `0` resets both, while the task dialog has
+the keys, and `Alt`+`+` resp. `Alt`+`-` (resp. `Option`+`+` resp.
 `Option`+`-`, also with `=` for `+`) grows resp. shrinks the chat while
-it has the keys, where the placement and both sizes are remembered for
-the project (shared by all terminal boards of the user).
+it has the keys, where the terminal board remembers the placement and
+both sizes for the project (shared by all terminal boards of the user).
+
+The shown part of the task plan resp. attachment is indicated in the
+bottom-right corner of the plan: as `[ lines` *x*`–`*y* `of` *n* `]`
+in the bottom border of the plan in the terminal board, resp. as
+`[` *x*`–`*y*`% ]` of the document height in the web board.
 
 In the terminal board, the chat runs in the *chat pane*, and the
 `$EDITOR` of `e` and `N` in the *editor pane*: a terminal emulated
@@ -316,13 +333,14 @@ until it ends. An editor left without its terminal board (e.g. of a
 killed one) is ended by the service after a minute.
 
 A pane takes all keys while it has the focus (its terminal then framed
-by thick lines in the signal color), except `Alt`+`Y` (resp.
-`Option`+`Y`), which moves the focus between the task dialog (resp. the
-editor pane replacing its plan) and the chat pane, as does a click,
-`Alt`+`X` in the chat pane, `Alt`+`+`/`-` in the chat pane, and
-`Shift`+`PgUp`/`PgDn` (resp. the mouse
-wheel, unless the program reports the mouse), which scrolls its
-scrollback. The panes show no inline images.
+by thick lines in the signal color), except these: `Alt`+`Y` (resp.
+`Option`+`Y`) moves the focus between the task dialog (resp. the editor
+pane replacing its plan) and the chat pane, as does a click into them;
+`Alt`+`X` and `Alt`+`+`/`-` in the chat pane suspend resp. resize the
+chat; and `Shift`+`PgUp`/`PgDn` (resp. the mouse wheel, unless the
+program reports the mouse) scrolls the scrollback of the pane. The
+buttons of the button bar never take the focus. The panes show no
+inline images.
 
 ### Task Stats View
 
@@ -520,8 +538,12 @@ relay, the agent graph view is skipped.
 
 The following keys are supported by the terminal board (and, unless
 noted otherwise, equally by the web board). The keys `D`, `E`, `N`,
-`R`, `T`, `A`, `M`, `C`, and `V` are also accepted as `Shift` with the
-lower-case letter under the kitty keyboard protocol.
+`R`, `T`, `A`, `M`, `C`, `V`, and `X` are also accepted as `Shift` with
+the lower-case letter under the kitty keyboard protocol. Both boards
+notice each performed and each cancelled action in their status line
+(resp. the task dialog), until the next key, resp. for 5 seconds. While a
+popup (or the busy popup) is open, it takes all keys, also `Alt`+`Y`,
+except `Ctrl`+`C`, which quits the terminal board in any case.
 
 ### Every View
 
@@ -578,8 +600,8 @@ lower-case letter under the kitty keyboard protocol.
   of an expanded phase), resp. shrink it back again.
 - `+`, `-`: Increase or decrease the height of the selected lane (only a
   maximized lane of an expanded phase) by taking it from, resp. giving it
-  to, its nearest maximized lower neighbor lane (for the last lane, its
-  upper one), in steps of one line (terminal board) resp. about 45
+  to, its nearest maximized lower neighbor lane (without one, its nearest
+  maximized upper one), in steps of one line (terminal board) resp. about 45
   pixels, snapped onto a grid of 30 pixels (web board) (persisted).
 - `0`: Reset the lane heights of the phase of the selected lane (persisted).
 - `t`: Cut the card titles onto a single line, resp. wrap them onto at
@@ -609,9 +631,10 @@ lower-case letter under the kitty keyboard protocol.
 
 ### Agent Logs View
 
-- `↑`/`↓`: Select the previous/next agent.
-- `Shift`+`↑`/`↓`: Scroll the log of the detail view by one line
-  (terminal board only).
+- `↑`/`↓`, mouse click: Select the previous/next agent, resp. the
+  clicked one.
+- `Shift`+`↑`/`↓`, mouse wheel: Scroll the log of the detail view by
+  one line resp. some lines.
 - `PgUp`/`PgDn`: Scroll the log of the detail view by one page.
 - `Home`/`End`: Scroll to the top/bottom of the log of the detail view,
   where scrolling down to its bottom follows it again.
@@ -637,43 +660,52 @@ lower-case letter under the kitty keyboard protocol.
 - `e`: Edit the task plan.
 - `#`: Clear the diff of the last change of the task plan.
 - `Alt`+`X`: Suspend the chat while it has the keys. See **Task Chat**.
-- `X`: Place the chat beside resp. below the task plan. See **Task Chat**.
-- `+`/`-`/`0`: Grow, shrink, resp. reset the task plan against the chat
-  (terminal board only). See **Task Chat**.
-- `Alt`+`+`/`-`: Grow resp. shrink the chat while it has the keys
-  (terminal board only). See **Task Chat**.
+- `X`: Place the shown chat beside resp. below the task plan. See **Task Chat**.
+- `+`/`-`/`0`: Grow, shrink, resp. reset the task plan against the chat.
+  See **Task Chat**.
+- `Alt`+`+`/`-`: Grow resp. shrink the chat while it has the keys.
+  See **Task Chat**.
 - `?`: Hide or show the key hints of the task dialog (persisted, shared
   with the key hint lines of the board); the terminal board fills them
-  into as many lines as needed (at least two).
-- `Alt`+`Y`: Move the focus between the task dialog (resp. the editor
-  pane) and the chat pane (terminal board only). See **Task Chat**.
+  into as many lines as needed (at least two, at most four).
+- `Alt`+`Y`: Move the focus between the task dialog (resp. its editor)
+  and the chat. See **Task Chat**.
 - `Shift`+`PgUp`/`PgDn`: Scroll the scrollback of the focused pane
   (terminal board only). See **Task Chat**.
 - `D`, `T`, `A`, `E`, `R`, `x`, `M`, `L`: As in every view.
-- `⏎`, `ESC`: Close the task dialog.
+- `⏎`, `ESC`: Close the task dialog (also a click beside it, except in
+  the task viewer, while its task plan is edited refused by the terminal
+  board resp. confirmed first by the web board if changed).
 
 ### Filter Field
 
-- *character*: Extend the filter query (applied live).
-- `Backspace`: Remove the last character of the filter query.
+- *character*: Extend the filter query (applied live; web board: edit
+  it freely).
+- `Backspace`: Remove the last character of the filter query (terminal
+  board).
 - `⏎`: Keep the filter query and leave the field.
 - `ESC`: Clear the filter query and leave the field.
 
 ### Prompt Popup
 
-- *character*: Insert the character (also pasted text) at the cursor.
+- *character*: Insert the character (also pasted text) at the cursor,
+  where the request name takes only lower-case letters (upper-case ones
+  are lowered), digits, and dashes.
 - `⏎`: Request the edit resp. the request (on the request name field:
   switch to the prompt; on a button: press it, also a click onto it).
 - `Shift`+`⏎`, `Alt`+`⏎`, `Ctrl`+`J`: Insert a line break (terminal:
   `Shift`+`⏎` only under the kitty keyboard protocol, `Alt`+`⏎` only
   under the kitty keyboard protocol or where the terminal sends it as
   `ESC`+`⏎`, e.g. with "Option as Meta" on macOS, and `Ctrl`+`J` in
-  every terminal; web: `Shift`+`⏎` only).
-- `←`/`→`: Move the cursor by one character (terminal board, on a
-  button: switch between the request and cancel buttons).
-- `SPACE`: On a button, press it (terminal board).
-- `Home`/`End`: Move the cursor to the start/end of the prompt.
-- `Backspace`/`Delete`: Remove the character before/at the cursor.
+  every terminal; web: `Shift`+`⏎` and `Alt`+`⏎` only).
+- `←`/`→`: Move the cursor by one character (on a button: switch
+  between the request and cancel buttons).
+- `SPACE`: On a button, press it.
+- `Home`/`End`: Move the cursor to the start/end of the prompt (web:
+  of its line).
+- `Backspace`/`Delete`: Remove the character before/at the cursor (on
+  the request name of the terminal board, which has no cursor: both
+  remove its last character).
 - `Tab`/`Shift`+`Tab`: Switch to the next/previous field: the request
   name (`R` only), the prompt, and the request and cancel buttons
   (terminal board: also a click onto a field; web: by the regular
@@ -681,7 +713,8 @@ lower-case letter under the kitty keyboard protocol.
 - `↑`/`↓`: Cycle through the suggested request names of the drop-down,
   which offers the names containing the typed request name, while on
   the request name (`R` only; also a click onto a name picks it).
-- `ESC`: Cancel, keeping the prompt as a draft for the task.
+- `ESC`: Cancel, keeping the prompt as a draft for the task (also a
+  click outside of the popup).
 
 ### Transfer Popup
 
@@ -691,21 +724,41 @@ lower-case letter under the kitty keyboard protocol.
 
 ### Assign Popup
 
-- *character*: Extend the assignee (web board: edit it freely).
+- *character*: Extend the assignee (web board: edit it freely), where a
+  comma is dropped, as an assignee is a single name.
 - `Backspace`: Remove the last character of the assignee (terminal board).
-- `↑`/`↓`: Cycle through the suggested assignees of the drop-down.
-- `⏎`: Assign the task to the assignee (also a click onto a suggested
-  assignee).
+- `↑`/`↓`: Cycle through the suggested assignees of the drop-down (on
+  the assignee).
+- `Tab`/`Shift`+`Tab`: Switch to the next/previous field: the assignee,
+  and the `assign` and `cancel` buttons (terminal board: also a click
+  onto the assignee).
+- `←`/`→`: On a button, switch between the `assign` and `cancel` buttons.
+- `⏎`: Assign the task to the assignee (on a button: press it; also
+  `SPACE`, and a click onto a button, resp. onto a suggested assignee to
+  assign it at once).
 - `ESC`: Cancel (also a click outside of the popup).
 
 ### Deletion Confirmation
 
 - `y`: Delete the task.
-- `ESC`: Cancel (web board: also `n`, and a click outside of the popup).
-- `←`/`→`, `Tab`: Switch between the `delete` and `cancel` buttons
-  (terminal board only).
-- `⏎`: Press the selected button (default: `cancel`; terminal board
-  only, while the web board presses a button by a click onto it).
+- `n`, `ESC`: Cancel (also a click outside of the popup).
+- `←`/`→`, `Tab`: Switch between the `delete` and `cancel` buttons.
+- `⏎`, `SPACE`: Press the selected button (default: `cancel`; also a
+  click onto a button).
+
+### Draft Confirmation
+
+The terminal board offers the draft of a task plan which failed to save
+by this popup before editing (where the web board offers it by a notice
+with the buttons `restore` and `discard` in its task plan editor).
+
+- `y`: Restore the draft and edit it.
+- `n`: Discard the draft and edit the current task plan.
+- `ESC`: Cancel the editing, keeping the draft (also a click outside of
+  the popup).
+- `←`/`→`, `Tab`: Switch between the `restore` and `discard` buttons.
+- `⏎`, `SPACE`: Press the selected button (default: `restore`; also a
+  click onto a button).
 
 ## CONFIGURATION
 
@@ -772,7 +825,9 @@ The following configuration keys (on scope `user` or `project`, see
   within their phase), and whether the task `titles` are wrapped onto
   multiple lines, the key hint lines are shown (`keys`), and the graph
   shows the `standalone` tasks, and the layout of the `chat` pane (its
-  `place` and the shares of the task plan `below` and `beside` it).
+  `place` and the shares of the task plan `below` and `beside` it), plus
+  the `drafts` of the task plans which failed to save (per task id, under
+  the empty id for a new task).
 
   The display state of the web board is instead kept per project in the
   local storage of each browser, shared by all its tabs showing the web board.

@@ -17,6 +17,11 @@ export type Carry = { id: string, from: string, targets: Set<string> }
 /*  the read dialog: its task, its selected tab, its first visible tab, and the scroll offsets of its tabs  */
 export type DialogState = { id: string, tab: number, first: number, scrolls: Record<number, number> }
 
+/*  the confirmation popup: of a task deletion, resp. of restoring the draft of a task plan which
+    failed to save earlier (under the empty id for a new task), with its selected button (the
+    "delete" resp. "restore" one, else the "cancel" resp. "discard" one)  */
+export type Confirm = { kind: "delete" | "draft", id: string, yes: boolean }
+
 /*  the prompt popup of a task: its prompt with the cursor position, its focused field (the
     request name, the prompt, or the request or cancel button), and, for a request by prompt
     of any name (instead of an edit request), its request name, the suggested request names,
@@ -38,9 +43,11 @@ export const requestChoices = (request: PromptRequest): string[] => {
 /*  the assign popup of a task: its assignee (as typed or picked), the assignee as last
     typed (filtering the suggested assignees, while the up/down arrows select them), the
     suggested assignees ("none", the users, and the assignable agents at the agent relay), the
-    current user, and whether the assignees are restricted (by a non-empty "project.users")  */
+    current user, whether the assignees are restricted (by a non-empty "project.users"), and
+    the focused field (the assignee, resp. the assign or cancel button)  */
 export type AssignChoice = { name: string, kind: "none" | "user" | "agent" }
-export type AssignState  = { id: string, name: string, typed: string, choices: AssignChoice[], self: string, strict: boolean }
+export type AssignFocus  = "name" | "assign" | "cancel"
+export type AssignState  = { id: string, name: string, typed: string, choices: AssignChoice[], self: string, strict: boolean, focus: AssignFocus }
 
 /*  the suggested assignees of the assign popup (with "none" first, then the users, then the
     agents, each sorted, where the users win on name clashes), and those matching the assignee

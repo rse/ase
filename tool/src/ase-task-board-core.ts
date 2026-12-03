@@ -153,9 +153,11 @@ export const viewCycleHint = (view: SurfaceView, relay: boolean): string => {
 export type SurfaceList = "minimized" | "collapsed"
 export type SurfaceFlag = "titles" | "keys" | "standalone"
 
-/*  the persisted board state of a project (the one of the TUI surface only,
-    as the web board keeps its surface state per browser)  */
-export type State = { tui: Surface }
+/*  the persisted board state of a project (the one of the TUI surface only, and the drafts of
+    the task plans which failed to save in the terminal board, per task id, under the empty id for
+    a new task, as the web board keeps both per browser)  */
+export type State = { tui: Surface, drafts: Record<string, string> }
+export type StateSurface = "tui"
 
 /*  shorthand for a lane specification  */
 const lane = (status: string, active: boolean, weight: number): LaneLayout =>
@@ -271,7 +273,8 @@ const surfaceSchema = v.object({
 const stateSchema = v.object({
     tui: v.optional(surfaceSchema, {
         view: "lanes", minimized: [], collapsed: [], heights: {}, titles: false, keys: true, standalone: true, chat: CHAT_LAYOUT
-    })
+    }),
+    drafts: v.optional(v.record(v.string(), v.string()), {})
 })
 
 /*  reusable functionality: the persisted board state of the user per project in
@@ -366,7 +369,7 @@ export class BoardState {
 
     /*  toggle an entry of a surface list (minimized lanes or collapsed phases), resp. multiple
         entries at once (all removed if all are listed already, else all missing ones added)  */
-    static toggle (surface: keyof State, list: SurfaceList, entry: string | string[]): Promise<State> {
+    static toggle (surface: StateSurface, list: SurfaceList, entry: string | string[]): Promise<State> {
         return BoardState.update((state) => {
             const items = state[surface][list]
             if (Array.isArray(entry)) {
@@ -385,29 +388,38 @@ export class BoardState {
     }
 
     /*  toggle the showing of task titles, key hints, or standalone tasks  */
-    static toggleFlag (surface: keyof State, flag: SurfaceFlag): Promise<State> {
+    static toggleFlag (surface: StateSurface, flag: SurfaceFlag): Promise<State> {
         return BoardState.update((state) => {
             state[surface][flag] = !state[surface][flag]
         })
     }
 
     /*  set the shown view (lanes, graph, stats, agents, or flow)  */
-    static setView (surface: keyof State, view: SurfaceView): Promise<State> {
+    static setView (surface: StateSurface, view: SurfaceView): Promise<State> {
         return BoardState.update((state) => {
             state[surface].view = view
         })
     }
 
     /*  set the height weights of lanes, resp. reset them (with null) to the ones of their lane layout  */
-    static setHeights (surface: keyof State, entries: Record<string, number | null>): Promise<State> {
+    static setHeights (surface: StateSurface, entries: Record<string, number | null>): Promise<State> {
         return BoardState.update((state) => {
             state[surface].heights = Object.fromEntries(Object.entries({ ...state[surface].heights, ...entries })
                 .filter((entry): entry is [ string, number ] => entry[1] !== null))
         })
     }
 
+    /*  keep (resp. with null drop) the draft of a task plan which failed to save
+        (under the empty id for a new task)  */
+    static setDraft (id: string, text: string | null): Promise<State> {
+        return BoardState.update((state) => {
+            state.drafts = Object.fromEntries(Object.entries({ ...state.drafts, [id]: text })
+                .filter((entry): entry is [ string, string ] => entry[1] !== null))
+        })
+    }
+
     /*  change the layout of the chat pane (its placement resp. the share of the plan)  */
-    static setChat (surface: keyof State, patch: Partial<ChatLayout>): Promise<State> {
+    static setChat (surface: StateSurface, patch: Partial<ChatLayout>): Promise<State> {
         return BoardState.update((state) => {
             state[surface].chat = { ...state[surface].chat, ...patch }
         })

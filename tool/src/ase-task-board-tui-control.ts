@@ -20,6 +20,17 @@ import {
 import { paneBar }                            from "./ase-task-board-tui-term.js"
 import type { TermArea }                      from "./ase-task-board-tui-term.js"
 
+/*  cancel moving the carried task (if any), returning the selection to the task at its
+    original position (by ESC, resp. by switching the view)  */
+const cancelCarry = (ctx: BoardCtx): void => {
+    const { board, surface, sel, setSel, setNotice, carry, setCarry } = ctx
+    if (carry === null)
+        return
+    setCarry(null)
+    setSel(relocate(board, { g: sel.g, l: sel.l, id: carry.id }, surface))
+    setNotice(`moving task "${carry.id}" cancelled`)
+}
+
 /*  handle a mouse press onto the read dialog, its button bar, its chat pane, or its editor pane  */
 const handleDialogMouse = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>, btn: number, mx: number, my: number): void => {
     const { columns, all, setDialog, setNotice, dialogW, tabLabels, dialogSel, dialogScroll, watched, panes, areas } = ctx
@@ -49,6 +60,15 @@ const handleDialogMouse = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]
     if (panes.editor !== null) {
         if (btn === 0)
             setNotice("quit the editor first to save the task")
+        return
+    }
+
+    /*  a click beside the read dialog closes it, like in the web board
+        (the task viewer spans the whole screen and is closed only by "q")  */
+    const dialogX = Math.floor((columns - dialogW) / 2)
+    if (btn === 0 && (mx < dialogX || mx >= dialogX + dialogW)) {
+        if (watched === undefined)
+            setDialog(null)
         return
     }
     if (btn === 0)
@@ -92,20 +112,20 @@ const handleDialogMouse = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]
         dialogScroll(btn === 64 ? -3 : 3)
 }
 
-/*  handle a mouse press onto the deletion confirmation, the transfer popup, the assign
+/*  handle a mouse press onto the confirmation popup, the transfer popup, the assign
     popup, the prompt popup, or the read dialog, returning whether one of them was open  */
 const handlePopupMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): boolean => {
     const {
-        columns, rows, dialog, setNotice, confirm, setConfirm, transfer, setTransfer,
+        columns, rows, dialog, setNotice, confirm, answerConfirm, transfer, setTransfer,
         assign, setAssign, assignTo, prompt, setPrompt, cancelPrompt, submitPrompt,
-        transferList, remove, transferTo
+        transferList, transferTo
     } = ctx
 
     if (prompt !== null) {
         /*  a click onto a suggested request name of the drop-down picks it (and switches to the
             prompt, resp. to the request button if the prompt is ignored), a click onto the request
-            or cancel button presses it, and a click onto the input box of the request name or the
-            prompt (unless ignored) focuses it  */
+            or cancel button presses it, a click onto the input box of the request name or the
+            prompt (unless ignored) focuses it, and a click outside the popup cancels  */
         const box     = promptBox(columns, rows, prompt.request !== null)
         const choices = prompt.request !== null && prompt.focus === "name" ? requestChoices(prompt.request) : []
         const k       = dropFirst(choices, prompt.request?.name ?? "") + my - box.dropY - 1
@@ -125,36 +145,44 @@ const handlePopupMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): b
             setPrompt({ ...prompt, focus: "name" })
         else if (inBox && my >= box.promptY && my <= box.promptY + box.viewH + 1 && !promptIgnored(prompt))
             setPrompt({ ...prompt, focus: "prompt" })
+        else if (mx < box.left || mx >= box.left + box.width || my < box.top || my >= box.top + box.height)
+            cancelPrompt()
         return true
     }
     if (confirm !== null) {
-        /*  a click onto the " delete " or " cancel " button of the deletion confirmation  */
-        const box = confirmBox(columns, rows)
-        if (btn === 0 && my === box.row && mx >= box.deleteX && mx < box.deleteX + CONFIRM_BUTTON) {
-            remove(confirm.id)
-            setConfirm(null)
-        }
-        else if (btn === 0 && my === box.row && mx >= box.cancelX && mx < box.cancelX + CONFIRM_BUTTON) {
-            setNotice(`deleting task "${confirm.id}" cancelled`)
-            setConfirm(null)
-        }
+        /*  a click onto the " delete " or " cancel " (resp. " restore " or " discard ") button
+            of the confirmation popup presses it, while a click outside the popup cancels  */
+        const box  = confirmBox(confirm.kind, columns, rows)
+        const away = mx < box.left || mx >= box.left + box.width || my < box.top || my >= box.top + box.height
+        if (btn === 0 && my === box.row && mx >= box.yesX && mx < box.yesX + box.yesW)
+            answerConfirm(true)
+        else if (btn === 0 && my === box.row && mx >= box.noX && mx < box.noX + box.noW)
+            answerConfirm(false)
+        else if (btn === 0 && away)
+            answerConfirm(null)
         return true
     }
     if (assign !== null) {
-        /*  a click onto a suggested assignee of the drop-down assigns the task to it,
-            while a click outside the popup cancels  */
+        /*  a click onto a suggested assignee of the drop-down assigns the task to it, a click onto
+            the " assign " or " cancel " button presses it, a click onto the input box of the
+            assignee focuses it, while a click outside the popup cancels  */
         const box     = assignBox(columns, rows)
         const choices = assignChoices(assign)
         const k       = dropFirst(choices.map((choice) => choice.name), assign.name) + my - box.dropY - 1
         if (btn !== 0)
             return true
-        if (mx < box.left || mx >= box.left + box.width || my < box.top || my >= box.top + box.height) {
+        if (my === box.buttonY && mx >= box.assignX && mx < box.assignX + CONFIRM_BUTTON)
+            assignTo(assign.id, assign.name)
+        else if ((my === box.buttonY && mx >= box.cancelX && mx < box.cancelX + CONFIRM_BUTTON)
+            || mx < box.left || mx >= box.left + box.width || my < box.top || my >= box.top + box.height) {
             setNotice(`assigning task "${assign.id}" cancelled`)
             setAssign(null)
         }
         else if (mx >= box.nameX && mx < box.nameX + box.nameW
             && my > box.dropY && my <= box.dropY + Math.min(DROP_ROWS, choices.length))
             assignTo(assign.id, choices[k].name)
+        else if (mx >= box.nameX && mx < box.nameX + box.nameW && my >= box.nameY - 1 && my <= box.nameY + 1)
+            setAssign({ ...assign, focus: "name" })
         return true
     }
     if (transfer !== null) {
@@ -195,7 +223,7 @@ const showAgent = (ctx: BoardCtx, id: string): void => {
 export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): void => {
     const {
         board, surface, view, setFilter, typing, setTyping, sel, setSel, setDialog, scroll, layout,
-        carry, setCarry, lastClick, cardBoxes, laneBoxes, groupBoxes, headBoxes, agentBoxes, boxAt, graphView, toggle, grown, setGrow,
+        carry, lastClick, cardBoxes, laneBoxes, groupBoxes, headBoxes, agentBoxes, boxAt, graphView, toggle, grown, setGrow,
         cycleView, agentList, agentIdx, selectAgent, scrollLog, rangeBoxes, setRange, flowLayout, setFlowSel, scrollFlow, panes, inDialog
     } = ctx
 
@@ -206,19 +234,19 @@ export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number):
         return
 
     /*  a click onto the view value of the header switches the view, a click
-        onto the filter field starts typing into it (unless a task is moved),
-        a click onto its clear button clears it, and any other click ends
+        onto the filter field starts typing into it, a click onto its clear
+        button clears it (both unless a task is moved), and any other click ends
         typing (keeping the filter query)  */
     const head = btn === 0 ? boxAt(headBoxes.current, mx, my) : undefined
     if (typing && head !== "filter")
         setTyping(false)
     if (head === "clear") {
-        if (view !== "agents" && view !== "flow")
+        if (view !== "agents" && view !== "flow" && carry === null)
             setFilter("")
         return
     }
     if (head === "view") {
-        setCarry(null)
+        cancelCarry(ctx)
         cycleView()
         return
     }
@@ -300,8 +328,11 @@ export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number):
         onto a lane) selects the lane, like PgUp/PgDn, where a double click onto the
         lane minimizes/maximizes it (resp. shrinks a grown lane, resp. expands its
         collapsed phase), while a click onto the title of a phase selects it, like ←/→,
-        and a double click onto it collapses/expands it  */
+        and a double click onto it collapses/expands it (but a double click onto a card while
+        moving a task does nothing, like in the web board)  */
     const card = view === "lanes" && carry === null ? boxAt(cardBoxes.current, mx, my) : undefined
+    if (view === "lanes" && carry !== null && double && boxAt(cardBoxes.current, mx, my) !== undefined)
+        return
     if (view === "lanes" && card === undefined) {
         const grp = boxAt(groupBoxes.current, mx, my)
         if (grp !== undefined && my === measureElement(groupBoxes.current.get(grp)!).y) {
@@ -400,8 +431,8 @@ const handlePromptKey = (ctx: BoardCtx, prompt: NonNullable<BoardCtx["prompt"]>,
         }
         else if (key.backspace || key.delete)
             name([ ...request.name ].slice(0, -1).join(""))
-        else if (!key.ctrl && !key.meta && /^[A-Za-z0-9-]+$/.test(input))
-            name(request.name + input.toLowerCase())
+        else if (!key.ctrl && !key.meta && /[A-Za-z0-9-]/.test(input))
+            name(request.name + input.toLowerCase().replace(/[^a-z0-9-]/g, ""))
         return
     }
 
@@ -446,12 +477,12 @@ const handlePromptKey = (ctx: BoardCtx, prompt: NonNullable<BoardCtx["prompt"]>,
         insert(input.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n]/gu, " "))
 }
 
-/*  handle a key press onto the deletion confirmation, the transfer popup, the assign
+/*  handle a key press onto the confirmation popup, the transfer popup, the assign
     popup, the prompt popup, or the filter field (outside of the read dialog)  */
 const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
     const {
-        dialog, setFilter, typing, setTyping, setNotice, confirm, setConfirm,
-        transfer, setTransfer, transferList, remove, transferTo, assign, setAssign, assignTo,
+        dialog, setFilter, typing, setTyping, setNotice, confirm, setConfirm, answerConfirm,
+        transfer, setTransfer, transferList, transferTo, assign, setAssign, assignTo,
         prompt
     } = ctx
 
@@ -461,18 +492,19 @@ const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
         return
     }
 
-    /*  answer the confirmation of a task deletion: "y" deletes, ESC cancels, the
-        left/right arrows and TAB/Shift+TAB switch the selected button, RETURN
-        presses it, and all other keys are ignored  */
+    /*  answer the confirmation of a task deletion (resp. of restoring a draft): "y" deletes (resp.
+        restores), "n" cancels (resp. discards), ESC cancels, the left/right arrows and TAB/Shift+TAB
+        switch the selected button, RETURN and SPACE press it, and all other keys (also Shift+"y"
+        resp. Shift+"n" under the kitty keyboard protocol) are ignored  */
     if (confirm !== null) {
-        if (input === "y" || (key.return && confirm.yes)) {
-            remove(confirm.id)
-            setConfirm(null)
-        }
-        else if (key.escape || key.return) {
-            setNotice(`deleting task "${confirm.id}" cancelled`)
-            setConfirm(null)
-        }
+        if (input === "y" && !key.shift)
+            answerConfirm(true)
+        else if (input === "n" && !key.shift)
+            answerConfirm(false)
+        else if (key.escape)
+            answerConfirm(null)
+        else if (key.return || input === " ")
+            answerConfirm(confirm.yes)
         else if (key.leftArrow || key.rightArrow || key.tab)
             setConfirm({ ...confirm, yes: !confirm.yes })
         return
@@ -499,19 +531,37 @@ const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
         return
     }
 
-    /*  answer the assign popup: RETURN assigns the task to the assignee, ESC cancels, the
-        up/down arrows cycle through the suggested assignees of the drop-down (matching the
-        assignee as last typed), BACKSPACE removes the last character, and all other input
-        (without control characters and commas) is appended  */
+    /*  answer the assign popup: TAB resp. Shift+TAB switch the focus to the next resp. previous
+        field (the assignee, and the assign and cancel buttons), ESC cancels in every field,
+        and on a button RETURN (or SPACE) presses it and the left/right arrows switch between
+        both, while on the assignee RETURN assigns the task to it, the up/down arrows cycle
+        through the suggested assignees of the drop-down (matching the assignee as last typed),
+        BACKSPACE removes the last character, and all other input is appended (without control
+        characters and commas)  */
     if (assign !== null) {
         const choices = assignChoices(assign).map((choice) => choice.name)
         const name    = (value: string, typed = value) => setAssign({ ...assign, name: value, typed })
-        if (key.return)
-            assignTo(assign.id, assign.name)
-        else if (key.escape) {
+        const fields  = [ "name", "assign", "cancel" ] as const
+        const cancel  = () => {
             setNotice(`assigning task "${assign.id}" cancelled`)
             setAssign(null)
         }
+        if (key.tab) {
+            const i = fields.indexOf(assign.focus)
+            setAssign({ ...assign, focus: fields[(i + (key.shift ? fields.length - 1 : 1)) % fields.length] })
+        }
+        else if (key.escape)
+            cancel()
+        else if (assign.focus !== "name") {
+            if ((key.return || input === " ") && assign.focus === "assign")
+                assignTo(assign.id, assign.name)
+            else if (key.return || input === " ")
+                cancel()
+            else if (key.leftArrow || key.rightArrow)
+                setAssign({ ...assign, focus: assign.focus === "assign" ? "cancel" : "assign" })
+        }
+        else if (key.return)
+            assignTo(assign.id, assign.name)
         else if ((key.upArrow || key.downArrow) && choices.length > 0) {
             const i = choices.indexOf(assign.name)
             const n = choices.length
@@ -519,8 +569,8 @@ const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
         }
         else if (key.backspace || key.delete)
             name([ ...assign.name ].slice(0, -1).join(""))
-        else if (!key.ctrl && !key.meta && /^[^\p{Cc},]+$/u.test(input))
-            name(assign.name + input)
+        else if (!key.ctrl && !key.meta && input.replace(/[\p{Cc},]/gu, "") !== "")
+            name(assign.name + input.replace(/[\p{Cc},]/gu, ""))
         return
     }
 
@@ -548,7 +598,7 @@ const handleDialogKey = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>,
 
     /*  (under the kitty keyboard protocol, "+" may arrive as "=" with the shift modifier)  */
     const plus = !key.meta && (input === "+" || (input === "=" && key.shift))
-    if (watched !== undefined ? input === "q" : key.escape || key.return)
+    if (watched !== undefined ? input === "q" && !key.shift : key.escape || key.return)
         setDialog(null)
     else if (input === "e")
         startEdit(dialog.id)
@@ -580,10 +630,7 @@ const handleDialogKey = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>,
 const handleLaneKey = (ctx: BoardCtx, input: string, key: Key): void => {
     const { columns, board, surface, sel, setSel, setNotice, carry, setCarry, cycle, drop, grown, setGrow, setHeights, boardH } = ctx
     if (key.escape && carry !== null) {
-        /*  cancel the move and return the selection to the task at its original position  */
-        setCarry(null)
-        setSel(relocate(board, { g: sel.g, l: sel.l, id: carry.id }, surface))
-        setNotice(`moving task "${carry.id}" cancelled`)
+        cancelCarry(ctx)
         return
     }
     if (input === " ") {
@@ -619,7 +666,7 @@ const handleLaneKey = (ctx: BoardCtx, input: string, key: Key): void => {
         drop(carry.id, to)
         return
     }
-    if (input === "g") {
+    if (input === "g" && !key.shift) {
         /*  grow the selected lane to the full board, or shrink it back again  */
         if (carry !== null)
             return
@@ -779,7 +826,7 @@ const handleTaskKey = (ctx: BoardCtx, input: string, key: Key, target: string): 
     const { all, cycle, setNotice, setConfirm, setTransfer, startAssign, startPrompt, startRequest, startChat } = ctx
     const shifted = (letter: string) => input === letter.toUpperCase() || (input === letter && key.shift)
     if (shifted("d"))
-        setConfirm({ id: target, yes: false })
+        setConfirm({ kind: "delete", id: target, yes: false })
     else if (shifted("t")) {
         /*  the transfer starts at the current state of the task  */
         const card = all.cards.get(target)
@@ -850,7 +897,7 @@ const handleViewKey = (ctx: BoardCtx, input: string, key: Key): void => {
 export const handleKey = (ctx: BoardCtx, input: string, key: Key): void => {
     const {
         exit, board, surface, view, typing, setTyping, sel, setSel, dialog, setDialog, notice, setNotice,
-        carry, setCarry, confirm, transfer, assign, prompt, mouse, setMouse, places, nodes, toggleFlag, startEdit, cycleView
+        carry, confirm, transfer, assign, prompt, mouse, setMouse, places, nodes, toggleFlag, startEdit, cycleView
     } = ctx
     if (notice !== null)
         setNotice(null)
@@ -877,7 +924,7 @@ export const handleKey = (ctx: BoardCtx, input: string, key: Key): void => {
         handleDialogKey(ctx, dialog, input, key)
         return
     }
-    if (input === "q") {
+    if (input === "q" && !key.shift) {
         exit()
         return
     }
@@ -889,7 +936,7 @@ export const handleKey = (ctx: BoardCtx, input: string, key: Key): void => {
     /*  cycle the views forward (resp. backward with "V", which arrives as "v"
         with the shift modifier under the kitty keyboard protocol)  */
     if (input === "v" || input === "V") {
-        setCarry(null)
+        cancelCarry(ctx)
         cycleView(input === "V" || key.shift)
         return
     }
@@ -897,12 +944,15 @@ export const handleKey = (ctx: BoardCtx, input: string, key: Key): void => {
         handleViewKey(ctx, input, key)
         return
     }
+    /*  view resp. edit the selected task (but not while carrying a task, which refuses all
+        actions on the tasks, see "handleTaskKey")  */
     if (key.return && sel.id !== "") {
-        setDialog({ id: sel.id, tab: 0, first: 0, scrolls: {} })
+        if (carry === null)
+            setDialog({ id: sel.id, tab: 0, first: 0, scrolls: {} })
         return
     }
     if (input === "e") {
-        if (sel.id !== "")
+        if (sel.id !== "" && carry === null)
             startEdit(sel.id)
         return
     }
@@ -915,7 +965,7 @@ export const handleKey = (ctx: BoardCtx, input: string, key: Key): void => {
         toggleFlag(input === "t" ? "titles" : "keys")
         return
     }
-    if (input === "s" && view === "graph") {
+    if (input === "s" && !key.shift && view === "graph") {
         toggleFlag("standalone")
         return
     }

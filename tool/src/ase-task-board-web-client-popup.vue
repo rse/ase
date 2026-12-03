@@ -8,14 +8,14 @@
       task, the assignment of a task, the prompt of a request of a task, and the busy popup  -->
 <template>
     <!--  the confirmation of a task deletion  -->
-    <div v-if="confirmDel !== null" id="confirm" @click.self="confirmDel = null">
+    <div v-if="confirmDel !== null" id="confirm" @click.self="cancelDelete">
         <div class="box">
             <div class="ask">Delete task <span class="cid">{{ confirmDel }}</span>?</div>
             <div class="buttons">
-                <button @click="deleteTask(confirmDel)">delete</button>
-                <button @click="confirmDel = null">cancel</button>
+                <button :class="{ sel: confirmYes }" @click="deleteTask(confirmDel)">delete</button>
+                <button :class="{ sel: !confirmYes }" @click="cancelDelete">cancel</button>
             </div>
-            <div class="keys"><kbd>y</kbd><span class="action">deletes</span><span class="sep">·</span><kbd>ESC</kbd><span class="action">cancels</span></div>
+            <div class="keys"><kbd>y</kbd><span class="action">deletes</span><span class="sep">·</span><kbd>n</kbd>/<kbd>ESC</kbd><span class="action">cancels</span><span class="sep">·</span><kbd>←</kbd>/<kbd>→</kbd>/<kbd>⇥</kbd><span class="action">selects</span><span class="sep">·</span><kbd>⏎</kbd>/<kbd>SPACE</kbd><span class="action">presses</span></div>
         </div>
     </div>
 
@@ -48,10 +48,11 @@
                 </ul>
             </div>
             <div class="buttons">
-                <button @click="submitAssign">assign</button>
-                <button @click="cancelAssign">cancel</button>
+                <button ref="assignOk" @click="submitAssign" @focus="assignButton = true" @blur="assignButton = false">assign</button>
+                <button ref="assignNo" @click="cancelAssign" @focus="assignButton = true" @blur="assignButton = false">cancel</button>
             </div>
-            <div class="keys"><kbd>↑</kbd>/<kbd>↓</kbd><span class="action">pick assignee</span><span class="sep">·</span><kbd>⏎</kbd><span class="action">assign</span><span class="sep">·</span><kbd>ESC</kbd><span class="action">cancel</span></div>
+            <div v-if="assignButton" class="keys"><kbd>⇥</kbd>/<kbd>←</kbd>/<kbd>→</kbd><span class="action">switch field</span><span class="sep">·</span><kbd>⏎</kbd>/<kbd>SPACE</kbd><span class="action">press</span><span class="sep">·</span><kbd>ESC</kbd><span class="action">cancel</span></div>
+            <div v-else class="keys"><kbd>↑</kbd>/<kbd>↓</kbd><span class="action">pick assignee</span><span class="sep">·</span><kbd>⇥</kbd><span class="action">switch field</span><span class="sep">·</span><kbd>⏎</kbd><span class="action">assign</span><span class="sep">·</span><kbd>ESC</kbd><span class="action">cancel</span></div>
         </div>
     </div>
 
@@ -80,7 +81,7 @@
                 <button ref="promptOk" @click="submitPrompt">{{ prompt.name !== null ? "request" : "request edit" }}</button>
                 <button ref="promptNo" @click="cancelPrompt">cancel</button>
             </div>
-            <div class="keys"><kbd>⇥</kbd><span class="action">switch field</span><span class="sep">·</span><template v-if="prompt.name !== null"><kbd>↑</kbd>/<kbd>↓</kbd><span class="action">pick name</span><span class="sep">·</span></template><kbd>⇧⏎</kbd><span class="action">new line</span><span class="sep">·</span><kbd>⏎</kbd><span class="action">{{ prompt.name !== null ? "request" : "request edit" }}</span><span class="sep">·</span><kbd>ESC</kbd><span class="action">cancel</span></div>
+            <div class="keys"><kbd>⇥</kbd><span class="action">switch field</span><span class="sep">·</span><template v-if="prompt.name !== null"><kbd>↑</kbd>/<kbd>↓</kbd><span class="action">pick name</span><span class="sep">·</span></template><kbd>⇧⏎</kbd>/<kbd>⌥⏎</kbd><span class="action">new line</span><span class="sep">·</span><kbd>⏎</kbd><span class="action">{{ prompt.name !== null ? "request" : "request edit" }}</span><span class="sep">·</span><kbd>ESC</kbd><span class="action">cancel</span></div>
         </div>
     </div>
 
@@ -95,12 +96,16 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from "vue"
 import { confirmDel, transfer, assign, prompt, busy, busyTime } from "./ase-task-board-web-client-model"
 import {
-    deleteTask, transferList, cancelTransfer, transferTo,
-    assignEl, assignChoices, assignUnknown, typeAssign, cancelAssign, assignTo, submitAssign,
+    deleteTask, cancelDelete, confirmYes, transferList, cancelTransfer, transferTo,
+    assignEl, assignOk, assignNo, assignChoices, assignUnknown, typeAssign, cancelAssign, assignTo, submitAssign,
     requestNames, requestChoices, pickRequest, typeRequest, focusRequest, promptFocus, promptIgnored,
     promptEl, promptName, promptOk, promptNo, cancelPrompt, submitPrompt
 } from "./ase-task-board-web-client-control"
+
+/*  whether a button of the assign popup has the focus (switching its key hints, like in the terminal board)  */
+const assignButton = ref(false)
 </script>
 
