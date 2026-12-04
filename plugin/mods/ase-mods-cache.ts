@@ -9,16 +9,17 @@
     a label of the footer, a SOFT auto-warm of a big idle cache by a few cheap
     forked pings (the last one recapping the session for the band), a HARD
     auto-warm on request for some hours, the escalation of a cooling resp.
-    cold cache in a band above the prompt, and asking before a prompt is
-    sent into a big cold cache (send, compact first, or cancel). It
-    is configured by the ASE configuration "agent.cache.*", where the HARD
-    auto-warm is operated by the command "/ase-mods-auto-warm". The TTL is
-    detected from the cache writes, measured from the traffic, else taken from
-    the setting "promptCacheTtl" resp. the account.  */
+    cold cache in a band above the prompt (and of a cooling one by a native
+    notification), and asking before a prompt is sent into a big cold cache
+    (send, compact first, or cancel). It is configured by the ASE configuration
+    "agent.cache.*", where the HARD auto-warm is operated by the command
+    "/ase-mods-auto-warm". The TTL, the expiry, and the causes of a cold restart
+    are taken from the prompt cache figures of the engine, else the TTL from the
+    setting "promptCacheTtl" resp. the account.  */
 
 import type {
-    Elements, Frozen, ModelForkResult, ModelUsage, PromptSubmitInput,
-    RenderElement, SessionMeasureInput, SessionUsage, Timer, TurnUsage
+    Elements, Frozen, ModelForkResult, ModelUsage, PromptCacheMissCause, PromptSubmitInput,
+    RenderElement, SessionMeasureInput, SessionPromptCache, SessionUsage, Timer, TurnUsage
 } from "claude-code"
 import { layout, panel }   from "./ase-mods-common"
 import type { BandRender } from "./ase-mods-common"
@@ -41,6 +42,7 @@ export type Controller = {
     usage:      () => Promise<SessionUsage>,
     setting:    () => Promise<unknown>,
     compact:    () => Promise<unknown>,
+    notify:     (text: string) => Promise<unknown>,
     every:      (ms: number, fn: () => void) => Timer
 }
 
@@ -90,6 +92,11 @@ const recapOf = (text: string): Recap | undefined => {
 const totalInput = (u: ModelUsage) =>
     u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens
 
+/*  the readable causes of a cache miss of the engine (e.g. "model changed")  */
+const causesOf = (causes: readonly PromptCacheMissCause[]) =>
+    [ ...new Set(causes.map((cause) => cause.startsWith("ttl_expired_") ? "expired"
+        : cause === "likely_server_side" ? "server side" : cause.replace(/_/g, " "))) ].join(" + ")
+
 /*  format tokens, minutes, and a clock time  */
 const tokens = (n: number) =>
     n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`
@@ -106,11 +113,13 @@ const clock = (ts: number) => {
 
 /*  the settings (from the ASE configuration "agent.cache.*"): the guard against
     cold sends, the least context of a big cache, the pings of a SOFT auto-warm,
-    whether its last ping recaps the session, and the offered hours of a HARD auto-warm  */
-type Settings = { guard: boolean, threshold: number, soft: number, recap: boolean, hard: number[] }
+    whether its last ping recaps the session, the offered hours of a HARD auto-warm,
+    and whether a cooling big cache raises a native notification  */
+type Settings = { guard: boolean, threshold: number, soft: number, recap: boolean, hard: number[], notify: boolean }
 
 /*  the default settings  */
-const DEFAULTS: Frozen<Settings> = { guard: true, threshold: 150000, soft: 4, recap: true, hard: [ 4, 8, 12, 16, 24 ] }
+const DEFAULTS: Frozen<Settings> = {
+    guard: true, threshold: 150000, soft: 4, recap: true, hard: [ 4, 8, 12, 16, 24 ], notify: true }
 
 /*  parse the configured settings, keeping the default of an absent or invalid value  */
 const configure = (cfg: Record<string, string>): Settings => {
@@ -130,6 +139,7 @@ const configure = (cfg: Record<string, string>): Settings => {
     if (hard.length <= 9 && hard.every((s) =>
         /^\d+(?:\.\d+)?$/.test(s) && Number(s) >= 0.1 && Number(s) <= 24))
         settings.hard = hard.map(Number)
+    settings.notify = flag(cfg["agent.cache.notify"], settings.notify)
     return settings
 }
 
@@ -143,8 +153,8 @@ export const modCacheControl = () => {
         HARD until a time, with its pings), whether SOFT already ran while idle (with
         its pings and the recap of its last ping), whether the band stays shown for
         a HARD auto-warm (until the next interaction), why a HARD auto-warm ended
-        early, and whether a compaction left the next ping to write the cache of
-        the compacted conversation  */
+        early, whether a compaction left the next ping to write the cache of
+        the compacted conversation, and whether the cooling cache was notified  */
     const S = {
         id: "", activity: 0, ctx: 0, model: "", uncached: false,
         ttl: TTL_SHORT, ttlSource: "default",
@@ -152,7 +162,7 @@ export const modCacheControl = () => {
         working: false, compacted: false, rebased: false,
         warm: "" as "" | "soft" | "hard", until: 0, pings: 0,
         softUsed: false, softPings: 0, recap: undefined as Recap | undefined,
-        held: false, ended: ""
+        held: false, ended: "", notified: false
     }
 
     /*  the time of the latest event, the heartbeat timer, whether the settings
@@ -188,12 +198,24 @@ export const modCacheControl = () => {
         return [ ...counts ].map(([ cause, n ]) => `${n}× ${cause}`).join(", ")
     }
 
-    /*  take the TTL, while the traffic neither detected nor measured it, from the
-        setting "promptCacheTtl", else from the account: one hour on a Claude
+    /*  take the TTL and the expiry from the prompt cache figures of the engine,
+        where the expiry moves the last activity forward only (as the pings of
+        the auto-warm are forks, which the figures might not reflect)  */
+    const adopt = (pc: SessionPromptCache | undefined) => {
+        if (pc === undefined)
+            return
+        S.ttl       = pc.ttl === "1h" ? TTL_LONG : TTL_SHORT
+        S.ttlSource = "engine"
+        if (pc.expiresAt !== undefined && !S.uncached)
+            S.activity = Math.max(S.activity, pc.expiresAt - S.ttl)
+    }
+
+    /*  take the TTL, while the engine did not report it, from the setting
+        "promptCacheTtl", else from the account: one hour on a Claude
         subscription within its plan usage, else five minutes (usage credits, an
         API key, or a cloud provider)  */
     const baseline = async (k: Controller, usage?: SessionUsage) => {
-        if (S.ttlSource === "detected" || S.ttlSource === "measured")
+        if (S.ttlSource === "engine")
             return
         const setting = await k.setting().catch(() => undefined)
         const windows = (usage ?? await k.usage().catch(() => undefined))?.rateLimits ?? []
@@ -324,13 +346,32 @@ export const modCacheControl = () => {
         return true
     }
 
+    /*  notify the person (who is likely away from the terminal) once per idle
+        period of a big cache cooling down without a coming auto-warm, as the
+        band above the prompt escalates it, while a HARD auto-warm can still help  */
+    const alert = async (k: Controller) => {
+        const st = kind()
+        if (st !== "cooling" && st !== "cold")
+            S.notified = false
+        if (S.notified || !settings.notify || S.working || S.ctx < settings.threshold
+            || !(st === "cooling" && (spent() || (S.warm === "" && !armed()))))
+            return
+        S.notified = true
+        await k.notify(`The prompt cache goes cold in ${minutes(left())}, ` +
+            `then the next prompt rewrites ${tokens(S.ctx)} tokens` +
+            (S.ended !== "" ? ` (the HARD auto-warm ended early, as ${S.ended})` : "") +
+            (left() >= RESCUE + BEAT ? `: keep it warm via "/${COMMAND.name}".` : "."))
+            .catch(() => undefined)
+    }
+
     /*  the periodic step: loading the settings (until the service answered),
-        auto-warming, and redrawing  */
+        auto-warming, notifying, and redrawing  */
     const tick = async (k: Controller) => {
         if (!loaded)
             await load(k)
         now = await k.now()
         await keepWarm(k)
+        await alert(k)
         k.invalidate()
     }
 
@@ -363,6 +404,7 @@ export const modCacheControl = () => {
         S.softPings = 0
         S.recap     = undefined
         S.ended     = ""
+        S.notified  = false
         warmOff()
     }
 
@@ -397,15 +439,16 @@ export const modCacheControl = () => {
         S.recap     = undefined
         S.held      = false
         S.ended     = ""
+        S.notified  = false
         if (S.warm === "soft")
             warmOff()
         k.invalidate()
     }
 
-    /*  track a main-loop request: whether it read or rewrote the cache (and
-        why), with the TTL detected from the usage (or measured from the idle gap),
-        and with the cache kept warm from its start on  */
-    const step = (u: TurnUsage, startedAt: number, at: number) => {
+    /*  track a main-loop request, with the prompt cache figures of the engine read
+        after it (if any): whether it read or rewrote the cache (and why, as told by
+        the engine, else guessed), and with the cache kept warm from its start on  */
+    const step = (u: TurnUsage, startedAt: number, at: number, pc?: SessionPromptCache) => {
         now = at
         const total   = totalInput(u)
         const written = u.cache_creation_input_tokens
@@ -421,49 +464,25 @@ export const modCacheControl = () => {
             S.activity = 0
             return
         }
-
-        /*  the cache writes per TTL (not reported by every engine version)  */
-        const tiers = u as {
-            ephemeral_1h_input_tokens?: number,
-            ephemeral_5m_input_tokens?: number
-        }
-        if ((tiers.ephemeral_1h_input_tokens ?? 0) > 0) {
-            S.ttl       = TTL_LONG
-            S.ttlSource = "detected"
-        }
-        else if ((tiers.ephemeral_5m_input_tokens ?? 0) > 0) {
-            S.ttl       = TTL_SHORT
-            S.ttlSource = "detected"
-        }
         if (S.compacted) {
             S.compacted = false
             S.rebased   = false
         }
         else if (S.activity > 0 && total > 30000 && written / total > 0.5) {
-            /*  measure the short TTL only from a miss of the same model and of a
-                not shrunk prompt, and never against an already measured long TTL  */
-            if (S.ttlSource !== "detected" && !(S.ttlSource === "measured" && S.ttl === TTL_LONG)
-                && u.model === model && total >= 0.7 * S.ctx
-                && gap > TTL_SHORT * 1.1 && gap < S.ttl) {
-                S.ttl       = TTL_SHORT
-                S.ttlSource = "measured"
-            }
-            S.colds.push({ tokens: written, cause: u.model !== model ? "model changed"
-                : gap >= S.ttl ? "expired" : "prefix changed" })
-        }
-        else if (S.activity > 0 && total > 30000 && gap > TTL_SHORT * 1.1
-            && u.cache_read_input_tokens / total > 0.8 && S.ttlSource !== "detected") {
-            S.ttl       = TTL_LONG
-            S.ttlSource = "measured"
+            const causes = pc?.lastMissCauses ?? []
+            S.colds.push({ tokens: written, cause: causes.length > 0 ? causesOf(causes)
+                : u.model !== model ? "model changed" : gap >= S.ttl ? "expired" : "prefix changed" })
         }
         S.ctx      = total
         S.activity = startedAt
+        adopt(pc)
     }
 
     /*  take over the figures of the status line  */
-    const figures = (u: Pick<SessionMeasureInput, "context">) => {
+    const figures = (u: Pick<SessionMeasureInput, "context" | "promptCache">) => {
         if (u.context.tokens)
             S.ctx = u.context.tokens
+        adopt(u.promptCache)
     }
 
     /*  track a main-loop turn completing, reloading the settings (to follow changes)  */

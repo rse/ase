@@ -12,7 +12,9 @@
     any link of them (a plain click in the fullscreen terminal) runs the external
     command of the ASE configuration "agent.open.url", "agent.open.file", resp.
     "agent.open.line" (with "%s" the URL resp. file and "%d" the line), while
-    elsewhere the terminal opens the links itself.  */
+    elsewhere the terminal opens the links itself. With "agent.open.file" set
+    to "native", the file references are left to Claude Code, whose own viewer
+    shows a pressed file path beside the chat.  */
 
 import type { Elements, Frozen, MatchedEvent, RenderElement } from "claude-code"
 
@@ -50,13 +52,16 @@ const DEFAULTS = {
     line: "ase util open \"%s:%d\""
 } as const
 
+/*  the configured commands, where the file command "native" leaves the file references to the engine  */
+type Commands = { url: string, file: string, line: string }
+
 /*  parse the configured commands, keeping the default of an absent or invalid one  */
-const configure = (cfg: Record<string, string>): { url: string, file: string, line: string } => {
+const configure = (cfg: Record<string, string>): Commands => {
     const command = (value: string | undefined, dflt: string, line: boolean) =>
         value !== undefined && value.includes("%s") && (!line || value.includes("%d")) ? value : dflt
     return {
         url:  command(cfg["agent.open.url"],  DEFAULTS.url,  false),
-        file: command(cfg["agent.open.file"], DEFAULTS.file, false),
+        file: cfg["agent.open.file"] === "native" ? "native" : command(cfg["agent.open.file"], DEFAULTS.file, false),
         line: command(cfg["agent.open.line"], DEFAULTS.line, true)
     }
 }
@@ -175,8 +180,17 @@ const WRITTEN = /^(?:\[[^\]]*\]\(\s*<?|<)(?:https?|file):/i
 
 /*  the reference rendering: its state and its operations  */
 export const modRenderRefs = () => {
-    /*  the existence checks of the files, by their absolute paths  */
+    /*  the existence checks of the files, by their absolute paths, and the configured commands  */
     const checks = new Map<string, { at: number, exists: Promise<boolean> }>()
+    let settings: { at: number, commands: Promise<Commands> } | undefined
+
+    /*  load the configured commands (within the time they stay valid)  */
+    const commands = (opener: Pick<Opener, "config">): Promise<Commands> => {
+        const now = Date.now()
+        if (settings === undefined || now - settings.at >= TTL)
+            settings = { at: now, commands: opener.config().catch(() => ({})).then(configure) }
+        return settings.commands
+    }
 
     /*  check whether a file exists (within the time an existence check stays valid)  */
     const exists = (path: string, opener: Pick<Opener, "file">): Promise<boolean> => {
@@ -192,10 +206,12 @@ export const modRenderRefs = () => {
     }
 
     /*  determine the targets of the references: the URL of a URL, resp. the file
-        URL of an existing file (else none), relative to the working directory,
-        else to the project root (as a shell "cd" moves only the former)  */
-    const targets = async (list: Ref[], opener: Pick<Opener, "cwd" | "root" | "home" | "file">): Promise<(string | undefined)[]> => {
-        if (!list.some((ref) => ref.path !== undefined))
+        URL of an existing file (else none, as for all files left to the engine),
+        relative to the working directory, else to the project root (as a shell
+        "cd" moves only the former)  */
+    const targets = async (list: Ref[], opener: Pick<Opener, "config" | "cwd" | "root" | "home" | "file">):
+        Promise<(string | undefined)[]> => {
+        if (!list.some((ref) => ref.path !== undefined) || (await commands(opener)).file === "native")
             return list.map((ref) => ref.url)
         const bases = [ ...new Set([ await opener.cwd(), await opener.root() ]) ]
         const home  = await opener.home()
@@ -214,19 +230,19 @@ export const modRenderRefs = () => {
     /*  open the target of a pressed link through the configured command, and
         tell about a failed command by a toast  */
     const open = async (href: string, opener: Pick<Opener, "config" | "run" | "toast">) => {
-        const commands = configure(await opener.config().catch(() => ({})))
-        const file     = /^file:\/\/(?:localhost)?(\/[^#?]*)(?:\?[^#]*)?(?:#L?([1-9]\d*))?/i.exec(href)
+        const configured = await commands(opener)
+        const file       = /^file:\/\/(?:localhost)?(\/[^#?]*)(?:\?[^#]*)?(?:#L?([1-9]\d*))?/i.exec(href)
         let command: string
         let value:   string
         let line = ""
         if (file !== null) {
             value   = decodeURIComponent(file[1]!)
             line    = file[2] ?? ""
-            command = line !== "" ? commands.line : commands.file
+            command = line !== "" ? configured.line : configured.file === "native" ? DEFAULTS.file : configured.file
         }
         else if (/^https?:/i.test(href)) {
             value   = href
-            command = commands.url
+            command = configured.url
         }
         else
             return

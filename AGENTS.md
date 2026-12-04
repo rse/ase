@@ -104,8 +104,10 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         pings, the last one recapping the session (goal, open point, and next step)
         for the band, a HARD auto-warm on request for some hours, through the band or
         the command `/ase-mods-auto-warm` registered by the module, the escalation of a
-        cooling resp. cold cache in the band above the prompt, and asking before
-        a prompt is sent into a big cold cache, configured by `agent.cache.*`),
+        cooling resp. cold cache in the band above the prompt (and of a cooling one
+        by a native notification), and asking before a prompt is sent into a big
+        cold cache, configured by `agent.cache.*`, with the TTL, expiry, and miss
+        causes taken from the prompt cache figures of Claude Code),
         `ase-mods-render-image.ts` for
         the image and diagram rendering (an SVG/PNG/GIF/JPEG image of the
         tool `ase_mods_render_image`, resp. a Mermaid or D2 diagram of the tool
@@ -132,7 +134,9 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         range (jumping to its first line), in the
         replies and in the outputs of `Bash` redrawn as links, whose press
         in the fullscreen terminal runs the command of `agent.open.url`,
-        `agent.open.file`, resp. `agent.open.line`, defaulting to `ase util open`),
+        `agent.open.file`, resp. `agent.open.line`, defaulting to `ase util open`,
+        where `agent.open.file` set to `native` leaves the files unlinked to the
+        own file viewer of Claude Code),
         and `ase-mods-turn-adjust.ts` for the turn adjusting (the turn of a
         prompt prefixed with `__` run on Haiku, with `$$` on Fable, resp. with
         `++` at maximum resp. with `--` at low effort, the prefix followed by a

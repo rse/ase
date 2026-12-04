@@ -70,6 +70,7 @@ export const projectClassificationPresets: Record<string, Record<string, string>
         "agent.cache.soft":               "4",
         "agent.cache.recap":              "true",
         "agent.cache.hard":               "4,8,12,16,24",
+        "agent.cache.notify":             "true",
         "agent.chat.idle":                "120",
         "agent.open.url":                 "ase util open \"%s\"",
         "agent.open.file":                "ase util open \"%s\"",
@@ -251,10 +252,12 @@ export const configDescriptions: Record<string, string> = {
     "agent.cache.soft":               "The pings of the automatic SOFT auto-warm of a big idle prompt cache (0 disables).",
     "agent.cache.recap":              "Whether the last ping of a SOFT auto-warm recaps the session for the escalation band.",
     "agent.cache.hard":               "The comma-separated hours (0.1-24, at most 9) offered for a HARD auto-warm of a cooling prompt cache.",
+    "agent.cache.notify":             "Whether a big prompt cache cooling down without a coming auto-warm raises a native notification.",
     "agent.chat.idle":                "The minutes without an attached terminal after which a detachable chat ends (0 for never), " +
                                       "but not while Claude is still working on a turn.",
     "agent.open.url":                 "The command opening a pressed URL link of the agent output, with \"%s\" for the URL.",
-    "agent.open.file":                "The command opening a pressed file link of the agent output, with \"%s\" for the file.",
+    "agent.open.file":                "The command opening a pressed file link of the agent output, with \"%s\" for the file, " +
+                                      "or \"native\" for the own file viewer of Claude Code.",
     "agent.open.line":                "The command opening a pressed file link with a line of the agent output, with \"%s\" for the " +
                                       "file and \"%d\" for the line.",
     "telemetry.enabled":             "Whether the AI usage accounting is enabled as a whole.",
@@ -497,7 +500,8 @@ export const configSchema = v.nullish(v.strictObject({
             hard:      v.optional(v.pipe(v.union([ v.number(), v.string() ]), v.check((s) => {
                 const hours = String(s).split(",").map((h) => h.trim())
                 return hours.length <= 9 && hours.every((h) => /^\d+(?:\.\d+)?$/.test(h) && Number(h) >= 0.1 && Number(h) <= 24)
-            }, "expected 1-9 comma-separated hours (0.1-24 each)"), v.metadata({ text: true })))
+            }, "expected 1-9 comma-separated hours (0.1-24 each)"), v.metadata({ text: true }))),
+            notify:    v.optional(v.union([ v.boolean(), v.picklist([ "true", "false" ]) ]))
         })),
         chat:     v.optional(v.strictObject({
             idle:      v.optional(v.pipe(v.union([ v.number(), v.string() ]), v.check((s) =>
@@ -507,8 +511,8 @@ export const configSchema = v.nullish(v.strictObject({
         open:     v.optional(v.strictObject({
             url:       v.optional(v.pipe(v.string(), v.check((s) => s.includes("%s"),
                 "expected a command containing \"%s\""))),
-            file:      v.optional(v.pipe(v.string(), v.check((s) => s.includes("%s"),
-                "expected a command containing \"%s\""))),
+            file:      v.optional(v.pipe(v.string(), v.check((s) => s.includes("%s") || s === "native",
+                "expected a command containing \"%s\", or \"native\""))),
             line:      v.optional(v.pipe(v.string(), v.check((s) => s.includes("%s") && s.includes("%d"),
                 "expected a command containing \"%s\" and \"%d\"")))
         }))

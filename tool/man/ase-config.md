@@ -370,6 +370,11 @@ Agent:
   a meeting), and the pings needed for this depend on the detected
   cache TTL.
 
+- `agent.cache.notify` (`true` or `false`):
+  Whether a big prompt cache, cooling down without a coming
+  auto-warm, raises a native notification once per idle period, in
+  addition to the escalation band (default: `true`).
+
 - `agent.chat.idle` (*minutes*, `user` and `project` scopes only):
   The time without an attached terminal after which a detachable chat
   of `ase-chat`(1) and `ase-task-chat`(1) ends, where `0` lets it run
@@ -381,7 +386,11 @@ Agent:
   the agent output (a plain click in the fullscreen terminal), split into
   words like a shell does (but without any expansion), where `%s` is
   replaced by the URL resp. the absolute path of the file (default:
-  `ase util open "%s"` both).
+  `ase util open "%s"` both). For `agent.open.file`, the value
+  `native` leaves all file references (with or without a line) unlinked
+  to Claude Code, whose own viewer shows a clicked file path beside the
+  chat (in its fullscreen mode, inside a Git repository, and in a
+  terminal of at least 110 columns).
 
 - `agent.open.line` (*command*):
   The command opening a pressed link to a local file at a line in the

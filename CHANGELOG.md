@@ -64,6 +64,25 @@ ChangeLog
     The references of `ase-mods-render-refs.ts` additionally support a line range like
     `<file>:<line>-<line>`, linked as a whole and opened at the first line of the range.
 
+-   IMPROVEMENT [code, docs]: Cache Controller on Engine Cache Figures and Notifications
+    `ase-mods-cache.ts` takes the TTL, expiry, and cold restart causes from the prompt cache figures
+    of Claude Code instead of guessing them, and notifies a big cache cooling down without a coming
+    auto-warm natively once per idle period, switchable via the new key `agent.cache.notify`.
+
+-   IMPROVEMENT [code]: Hint Band and Thumbnails Without Fast Prompt Polling
+    The hint band follows an accepted typeahead completion, a history recall, or an undo through
+    the mod event `prompt.change` instead of polling the prompt every 100 ms, and the thumbnails
+    follow the prompt edits and changes at once, polling only every second as a fallback.
+
+-   IMPROVEMENT [code]: Band Keys via the Mod Event `ui.key`
+    The intent band, synopsis form, and manpage browser take RETURN, the cursor, page, and deletion
+    keys at the prompt via the mod event `ui.key` instead of a prompt held with a backslash, where
+    PgUp/PgDn replace `b`/`f`, and ESCAPE closes them and the manual band (resp. aborts a field).
+
+-   IMPROVEMENT [code, docs]: Native File Viewer for References
+    The new value `native` of `agent.open.file` leaves the file references of
+    `ase-mods-render-refs.ts` unlinked to the own file viewer of Claude Code beside the chat.
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.

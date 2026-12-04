@@ -9,14 +9,14 @@
     arguments already typed, which prefill the form), once suffixed with
     "!!", the SYNOPSIS of its manual page as a form in a master/detail view
     in the band above the prompt, where LEFT/RIGHT steps through its options
-    and arguments (and shows their descriptions, scrolled by "b"/"f"),
+    and arguments (and shows their descriptions, scrolled by PGUP/PGDN),
     SPACE toggles them, RETURN edits their values (with a drop-down box for
     fixed values), RETURN at the end (or "!!" outside a value) takes over
-    the composed command into the prompt, and BACKSPACE cancels.  */
+    the composed command into the prompt, and BACKSPACE or ESCAPE cancels.  */
 
-import type { Elements, Frozen, PromptBox, PromptEditInput, RenderElement } from "claude-code"
+import type { Elements, PromptBox, RenderElement } from "claude-code"
 import { type Engine, type Text, type Key, type BandRender, type BandScroll, type View, PICKED, COMMAND, CODE,
-    held, decode, section, wrap, uniform, flow, frame, paint, layout, wheel, panel } from "./ase-mods-common"
+    held, paged, section, wrap, uniform, flow, frame, paint, layout, wheel, panel } from "./ase-mods-common"
 
 /*  the trigger of a synopsis form inside the prompt (a skill command suffixed
     with "!!", and with its typed options and arguments, if any, separated by
@@ -255,13 +255,18 @@ const togglable = (field: Field): boolean =>
 /*  operate a synopsis form by a key: outside a field, step through the fields
     (LEFT/RIGHT), toggle the focused one (SPACE, if togglable), enter its editing
     (RETURN, except for a flag), apply the form (RETURN at the end), or cancel the
-    form (BACKSPACE); inside a field, choose a fixed value (LEFT/RIGHT/UP/DOWN or
-    its initial letter) and pick it for a list (SPACE), resp. edit the text,
-    and leave the field with (RETURN) or, for fixed values, without (BACKSPACE)
-    taking over the value  */
+    form (BACKSPACE, ESCAPE); inside a field, choose a fixed value (LEFT/RIGHT/UP/DOWN
+    or its initial letter) and pick it for a list (SPACE), resp. edit the text,
+    and leave the field with (RETURN) or without (ESCAPE, and BACKSPACE for fixed
+    values) taking over the value  */
 const operate = (form: Form, key: Key): "apply" | "cancel" | undefined => {
     const field = form.fields[form.pos]
-    if (key.name === "return") {
+    if (key.name === "escape") {
+        if (!form.edit || field === undefined)
+            return "cancel"
+        form.edit = false
+    }
+    else if (key.name === "return") {
         if (field === undefined)
             return "apply"
         if (form.edit) {
@@ -374,13 +379,14 @@ const hints = (form: Form, scrollable: boolean, wheel: boolean): string => {
     if (focused === undefined || !form.edit)
         return `←/→${wheel ? "/wheel" : ""}: select` +
             (focused?.valued === true ? " · ⏎: edit value" : "") +
-            ` · ⌫: cancel+close · ${focused === undefined ? "⏎/!!" : "!!"}: apply+close` +
+            ` · ESC/⌫: cancel+close · ${focused === undefined ? "⏎/!!" : "!!"}: apply+close` +
             " · //: Show Skill Manpage" +
             (focused !== undefined && togglable(focused) ?
                 ` · SPACE: ${focused.enabled ? "deactivate" : "activate"}` : "") +
-            (scrollable ? ` · b/f${wheel ? "/wheel" : ""}: scroll bwd/fwd` : "")
-    return (focused.choices.length > 0 ? `⌫: abort · ⏎: accept · ←/→: choose${focused.list ? " · SPACE: pick" : ""}` :
-        "⏎: accept · ←/→: move · type the value") + (wheel && scrollable ? " · wheel: scroll" : "")
+            (scrollable ? ` · PgUp/PgDn${wheel ? "/wheel" : ""}: scroll` : "")
+    return (focused.choices.length > 0 ? `ESC/⌫: abort · ⏎: accept · ←/→: choose${focused.list ? " · SPACE: pick" : ""}` :
+        "ESC: abort · ⏎: accept · ←/→: move · type the value") +
+        (scrollable ? ` · PgUp/PgDn${wheel ? "/wheel" : ""}: scroll` : "")
 }
 
 /*  the synopsis form: its state and its operations  */
@@ -409,24 +415,21 @@ export const modHelpCompose = () => {
     /*  hold the prompt with the composed command while the synopsis form is shown  */
     const hold = (current: Form): PromptBox => held(compose(current))
 
-    /*  while the synopsis form is shown, every edit is a key of the form, where
-        outside a field "b"/"f" scroll the detail view of the form by a page, "!!"
-        (two "!" in a row) applies the form (as RETURN at its end does), and "//"
-        (two "/" in a row) closes the form with the composed command suffixed
-        with the trigger of the manual band (to switch over to it)  */
-    const edit = (e: Frozen<PromptEditInput>): PromptBox => {
+    /*  while the synopsis form is shown, every key is a key of the form, where
+        PAGEUP/PAGEDOWN scroll the detail view of the form by a page, and outside
+        a field "!!" (two "!" in a row) applies the form (as RETURN at its end
+        does), and "//" (two "/" in a row) closes the form with the composed
+        command suffixed with the trigger of the manual band (to switch over to it)  */
+    const edit = (key: Key): PromptBox => {
         const current   = form!
-        const key       = decode(e)
         const pending   = current.pending
         const repeat    = current.edit ? "" :
             /^([!/])\1$/.exec(key.text)?.[1] ?? (pending !== "" && key.text === pending ? pending : "")
         current.pending = !current.edit && repeat === "" && /^[!/]$/.test(key.text) ? key.text : ""
         if (current.pending !== "")
             return hold(current)
-        if (!current.edit && (key.text === "b" || key.text === "f")) {
-            current.scroll = Math.max(0, current.scroll + (key.text === "b" ? -1 : 1) * current.page)
+        if (paged(key, current))
             return hold(current)
-        }
         if (repeat === "/") {
             form = undefined
             const text = `${compose(current)} //`
@@ -488,15 +491,14 @@ export const modHelpCompose = () => {
 
     /*  operate the synopsis form by RETURN at the prompt (closing the form
         once applied or cancelled) and determine the prompt to refill (the held
-        prompt while the form stays shown, but without its space after the
-        cursor, else with a single trailing space only, as the refill places
-        the cursor at its end)  */
+        prompt while the form stays shown, else with a single trailing space
+        only, as the refill places the cursor at its end)  */
     const submit = (): string => {
         const current = form!
         const result  = operate(current, { name: "return", text: "", step: 0, erase: 0 })
         if (result !== undefined)
             form = undefined
-        return form !== undefined ? hold(current).text.trimEnd() : `${compose(current)} `
+        return form !== undefined ? hold(current).text : `${compose(current)} `
     }
 
     /*  draw the synopsis form into the band above the prompt (terminal only)  */

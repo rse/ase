@@ -16,7 +16,8 @@
 import type { Elements, RenderElement } from "claude-code"
 import type { Engine, BandRender } from "./ase-mods-common"
 
-/*  the interval of polling the prompt (as a pasting raises no edit), the
+/*  the interval of polling the prompt (as a fallback only, as its edits and
+    changes poll it at once, but an image paste might raise neither), the
     decreasing largest pixel widths and heights tried for a thumbnail until its
     base64 PNG fits the byte budget (as tmux discards an escape sequence beyond
     its "input-buffer-size" of 1 MiB, leaving a blank box), the image formats of
@@ -25,7 +26,7 @@ import type { Engine, BandRender } from "./ase-mods-common"
     thumbnails, the share of the terminal height taken by the thumbnails resp.
     by an enlarged one, the enlargement factor, the delays of sending a drawn
     thumbnail again, and the interval of sending the drawn ones again in turn  */
-const POLL     = 200
+const POLL     = 1000
 const PIXELS   = [ 640, 480, 320, 240, 160 ]
 const BUDGET   = 512 * 1024
 const FORMATS  = /\.(?:png|jpe?g|gif)$/i
@@ -259,14 +260,21 @@ export const modRenderThumbnail = () => {
         await engine.blit({ requestId, key, source: { png: thumb.png }, ...box })
     }
 
+    /*  poll the prompt at once (once started), on an edit or a change of it  */
+    let poller: (() => void) | undefined
+    const poke = (): void => {
+        poller?.()
+    }
+
     /*  start polling the prompt and sending the drawn pictures again in turn  */
     const start = (engine: Pick<Engine, "every" | "prompt" | "invalidate" | "session" | "entries" |
         "exists" | "run" | "tmpdir" | "rasterize" | "bytes" | "blit">): void => {
-        engine.every(POLL, () => {
+        poller = () => {
             poll(engine).catch(() => {
                 /*  ignore a prompt or image cache which is not accessible  */
             })
-        })
+        }
+        engine.every(POLL, poller)
         engine.every(REFRESH, () => {
             refresh(engine).catch(() => {
                 /*  ignore a failed sending, as the picture is drawn already  */
@@ -406,6 +414,6 @@ export const modRenderThumbnail = () => {
         ] })
     }
 
-    return { start, reset, render }
+    return { start, poke, reset, render }
 }
 

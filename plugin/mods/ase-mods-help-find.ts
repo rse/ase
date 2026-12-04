@@ -10,14 +10,14 @@
     the skill "ase-help-intent", but over the session context), and showing
     the proposed skills in a master/detail view in the band above the
     prompt, where LEFT/RIGHT (or the wheel over the skills) selects a skill,
-    UP/DOWN and "b"/"f" (or the wheel over the details) scroll its details,
+    UP/DOWN and PGUP/PGDN (or the wheel over the details) scroll its details,
     RETURN picks its command into the prompt, SPACE picks it into the synopsis
-    form, and "!!", BACKSPACE, or any other key restores the prompt as typed
+    form, and "!!", ESCAPE, BACKSPACE, or any other key restores the prompt as typed
     without the trigger.  */
 
-import type { Elements, Frozen, PromptBox, PromptEditInput, RenderElement } from "claude-code"
-import { type Engine, type Char, type BandRender, type BandScroll, type View, PICKED, CODE,
-    held, decode, section, wrap, uniform, flow, frame, layout, wheel, panel } from "./ase-mods-common"
+import type { Elements, PromptBox, RenderElement } from "claude-code"
+import { type Engine, type Char, type Key, type BandRender, type BandScroll, type View, PICKED, CODE,
+    held, section, wrap, uniform, flow, frame, layout, wheel, panel } from "./ase-mods-common"
 
 /*  the trigger of an intent inside the prompt (suffixed with a blank and "!!",
     so the doubled exclamation mark of a sentence is no trigger), the skill of
@@ -197,21 +197,19 @@ export const modHelpFind = () => {
         return typed
     }
 
-    /*  while the intent band is shown, every edit is a key of the band (with the
+    /*  while the intent band is shown, every key is a key of the band (with the
         prompt held): LEFT/RIGHT select a proposal, UP/DOWN scroll its details by
-        a line and "b"/"f" by a page (as the engine consumes PAGEUP/PAGEDOWN),
-        RETURN (arriving as a typed newline in the held prompt) operates the band
-        as at the prompt, SPACE closes the band with the command of the selected
-        proposal suffixed with the trigger of the synopsis form, "//" (two "/"
-        in a row) closes the band with the prompt as typed suffixed with the
-        trigger of the manpage browser (both to switch over to the other band),
-        and "!!" (two "!" in a row), a deletion (like BACKSPACE), or any
-        other key closes the band and restores the prompt as typed without the
-        trigger (onto whose end the edit of a typed text is still to be applied)  */
-    const edit = (e: Frozen<PromptEditInput>): PromptBox | string => {
+        a line and PAGEUP/PAGEDOWN by a page,
+        RETURN operates the band as at the prompt, SPACE closes the band with the
+        command of the selected proposal suffixed with the trigger of the synopsis
+        form, "//" (two "/" in a row) closes the band with the prompt as typed
+        suffixed with the trigger of the manpage browser (both to switch over to
+        the other band), and "!!" (two "!" in a row), ESCAPE, a deletion (like
+        BACKSPACE), or any other key closes the band and restores the prompt as typed
+        without the trigger (onto whose end the edit of a typed text is still to be applied)  */
+    const edit = (key: Key): PromptBox | string => {
         const current = intent!
         const { draft, typed, state, proposals } = current
-        const key       = decode(e)
         const pending   = current.pending
         current.pending = /^[!/]$/.test(key.text) && key.text !== pending ? key.text : ""
         if (current.pending !== "")
@@ -231,7 +229,7 @@ export const modHelpFind = () => {
             return { text, cursor: text.length }
         }
         const roll = key.name === "up" ? -1 : key.name === "down" ? 1 :
-            key.text === "b" ? -current.page : key.text === "f" ? current.page : 0
+            key.name === "pageup" ? -current.page : key.name === "pagedown" ? current.page : 0
         const step = roll !== 0 ? 0 : key.step
         if (state === "done" && (roll !== 0 || step !== 0)) {
             if (step !== 0) {
@@ -360,15 +358,14 @@ export const modHelpFind = () => {
     /*  operate the intent band by RETURN at the prompt: pick the selected
         proposal (closing the band), if any, resp. close a failed band, and
         determine the prompt to refill (the held prompt while the band stays
-        shown, but without its space after the cursor, as the refill places
-        the cursor at its end)  */
+        shown, as the refill places the cursor at its end, too)  */
     const submit = (): string => {
         const current  = intent!
         const proposal = current.state === "done" ? current.proposals[current.select] : undefined
         if (proposal !== undefined || current.state === "fail")
             reset()
         return proposal !== undefined ? `${proposal.command} ` :
-            intent !== undefined ? held(current.draft).text.trimEnd() : `${current.draft} `
+            intent !== undefined ? held(current.draft).text : `${current.draft} `
     }
 
     /*  draw the intent into the band above the prompt (terminal only): a master view
@@ -414,9 +411,9 @@ export const modHelpFind = () => {
             (the intent itself stays visible in the prompt)  */
         return panel(ui, geometry, current, {
             title: TITLE,
-            hints: current.state === "done" ? "⌫/!!: cancel+close · ⏎: apply+close · SPACE: compose · ←/→: select · b/f: scroll" +
+            hints: current.state === "done" ? "ESC/⌫/!!: cancel+close · ⏎: apply+close · SPACE: compose · ←/→: select · ↑/↓/PgUp/PgDn: scroll" +
                 (geometry.overflow ? " · wheel: select/scroll" : "") + " · //: Browse Skill Manpages" :
-                "⌫/!!/any key: cancel+close · //: Browse Skill Manpages",
+                "ESC/⌫/!!/any key: cancel+close · //: Browse Skill Manpages",
             rows:  (i) => {
                 if (proposal === undefined)
                     return Text({ dimColor: true, wrap: "truncate-end", children: hint[i] ?? " " })

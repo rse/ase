@@ -21,8 +21,8 @@
     this is the only module touching the engine, and it binds the engine
     services needed by the other modules as plain functions.  */
 
-import type { Register, PromptBox, Timer, EngineInterface } from "claude-code"
-import { type Band, type Engine, TRIGGER } from "./ase-mods-common"
+import type { Register, PromptBox, EngineInterface } from "claude-code"
+import { type Band, type Engine, TRIGGER, decode, pressed } from "./ase-mods-common"
 import { modGrill, TOOL as DETAILS } from "./ase-mods-task-grill"
 import { modEvaluate }        from "./ase-mods-meta-evaluate"
 import { modHelpFind }        from "./ase-mods-help-find"
@@ -59,6 +59,7 @@ const controller = ($: EngineInterface): Controller => ({
     usage:      () => $.session.usage(),
     setting:    () => $.settings.read({ key: "promptCacheTtl" }),
     compact:    () => $.session.compact({}),
+    notify:     (text) => $.ui.notify(text, { title: "ASE: Prompt Cache" }),
     every:      (ms, fn) => $.clock.every(ms, fn)
 })
 
@@ -186,7 +187,8 @@ export const register: Register = (on, options) => {
         const startedAt = await $.clock.now()
         const result    = yield* next(adjust.step(e))
         if (e.agentId === undefined && result.usage !== null)
-            cache.step(result.usage, startedAt, await $.clock.now())
+            cache.step(result.usage, startedAt, await $.clock.now(),
+                (await $.session.usage().catch(() => undefined))?.promptCache)
         return result
     })
     on("agent.spawn", async ($, e, next) => {
@@ -314,12 +316,6 @@ export const register: Register = (on, options) => {
     /*  the generation of the latest submission (ending any older refilling of the prompt)  */
     let submissions = 0
 
-    /*  the partial slash command inside the prompt, and the poller of the prompt
-        for the hint band while one is typed (as a completion of the typeahead
-        raises no edit)  */
-    const partial = /^\/\S*$/
-    let poller: Timer | undefined
-
     /*  handle the still unsubmitted prompt of the user: while the intent band,
         the synopsis form, or the manpage browser is shown, every edit is a key of
         it, else act on the typed trigger suffix at the end of the prompt only
@@ -348,7 +344,7 @@ export const register: Register = (on, options) => {
             }) ?? await browse.open(box, { read, dirs }) ?? box
         let box: PromptBox
         if (band !== undefined) {
-            const result = band.edit(e)
+            const result = band.edit(decode(e))
             box = typeof result !== "string" ? result :
                 await next({ ...e, text: result, cursor: result.length, start: result.length, end: result.length })
 
@@ -370,25 +366,13 @@ export const register: Register = (on, options) => {
         if (shown() !== undefined)
             manual.reset()
         const hinted = await hint.track(box.text, { read, tuning: tuning($) })
-        if (poller === undefined && partial.test(box.text)) {
-            const stop  = () => {
-                timer.cancel()
-                poller = undefined
-            }
-            const timer = $.clock.every(100, () => {
-                $.prompt.read().then(async ({ text }) => {
-                    if (!partial.test(text))
-                        stop()
-                    if (shown() === undefined && await hint.track(text, { read, tuning: tuning($) }))
-                        $.ui.invalidate("ui.render")
-                }).catch(stop)
-            })
-            poller = timer
-        }
         const adjusted = adjust.track(box.text)
         if (shown() !== undefined || grill.track(box.text) || band !== undefined || paged || manual.active() || hinted
             || adjusted)
             $.ui.invalidate("ui.render")
+
+        /*  poll the prompt for its pasted images once the edit landed in it  */
+        $.clock.after(20, () => thumb.poke())
         return adjust.decorate(box)
     }).catch(($, e, next) => {
         /*  close a failed intent band resp. synopsis form and restore the prompt
@@ -397,6 +381,62 @@ export const register: Register = (on, options) => {
         const text = cancel()
         $.ui.invalidate("ui.render")
         return text !== undefined ? { text, cursor: text.length } : next(e)
+    })
+
+    /*  track the skill command of the hint band also on a change of the prompt
+        without an edit (like an accepted completion of the typeahead, a recalled
+        history entry, or an undo), while no other band is shown, and poll the
+        prompt for its pasted images  */
+    on("prompt.change", async ($, e, next) => {
+        const result = await next(e)
+        thumb.poke()
+        const read   = (file: string) => $.fs.read(`${$.plugin.root}/${file}`)
+        if (shown() === undefined && await hint.track(e.text, { read, tuning: tuning($) }))
+            $.ui.invalidate("ui.render")
+        return result
+    })
+
+    /*  while the intent band, the synopsis form, or the manpage browser is shown,
+        take the plain keys pressed at the prompt which the editor would take as a
+        move, a deletion (both raising no edit at either end of the prompt), a
+        scrolling of the transcript, resp. a submission, and operate the band by
+        them, refilling the prompt without waiting for it (as the key goes on to
+        the editor after 50 ms), else let the manual band take ESCAPE and the page
+        keys, with the keys spelled literally (so the engine raises no wait for
+        any other key)  */
+    on("ui.key", { component: "Prompt", key: [ "return", "escape", "left", "right", "up", "down",
+        "pageup", "pagedown", "backspace", "delete" ] }, ($, e, next) => {
+        if (e.ctrl === true || e.meta === true || e.shift === true)
+            return next(e)
+        const band = shown()
+        if (band === undefined) {
+            if (!manual.press(pressed(e.key)))
+                return next(e)
+            $.ui.invalidate("ui.render")
+            return {}
+        }
+        const result = band.edit(pressed(e.key))
+        const box    = typeof result === "string" ? { text: result, cursor: result.length } : result
+        $.ui.invalidate("ui.render")
+        $.prompt.fill({ text: box.text, cursor: box.cursor }).then((filled) => {
+            if (shown() === undefined) {
+                grill.refresh(filled.text)
+                $.ui.invalidate("ui.render")
+            }
+        }).catch(() => {
+            /*  ignore a prompt which is no longer accessible  */
+        })
+        return {}
+    }).catch(($, e, next) => {
+        /*  close a failed intent band resp. synopsis form, restore the prompt
+            resp. the command as typed, and let the key pass  */
+        const text = cancel()
+        $.ui.invalidate("ui.render")
+        if (text !== undefined)
+            $.prompt.fill({ text }).catch(() => {
+                /*  ignore a prompt which is no longer accessible  */
+            })
+        return next(e)
     })
 
     /*  operate the synopsis form resp. the intent band, else scroll the manual
@@ -416,7 +456,7 @@ export const register: Register = (on, options) => {
         once the prompt is submitted  */
     on("prompt.submit", async ($, e, next) => {
         /*  while the intent band or the synopsis form is shown, RETURN at the prompt
-            (which usually arrives as an edit of the held prompt instead, so this is
+            (which usually arrives as a pressed key of the band instead, so this is
             the fallback only) is a key of it, entering nothing and refilling the
             prompt (immediately, and again whenever the submission cleared it or
             restored the submitted prompt, as a duplicate of or next to the refilled

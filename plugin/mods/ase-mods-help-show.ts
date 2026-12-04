@@ -8,14 +8,14 @@
     Manual band, toggling for a skill command (bare or with its options and
     arguments already typed), once suffixed with a blank and "//", the entire
     manual page of the skill in the band above the prompt (scrolled by the
-    wheel), while the "//" is removed again from the prompt, so the command
-    can be typed on, and the band also closes once the prompt no longer starts
-    with the skill command, the synopsis form opens, or the prompt is
-    submitted.  */
+    wheel and PGUP/PGDN), while the "//" is removed again from the prompt, so
+    the command can be typed on, and the band also closes by ESCAPE, once the
+    prompt no longer starts with the skill command, the synopsis form opens,
+    or the prompt is submitted.  */
 
 import type { Elements, PromptBox, RenderElement } from "claude-code"
-import { type Engine, type Char, type BandRender, type BandScroll, type View,
-    uniform, flow, layout, wheel, panel } from "./ase-mods-common"
+import { type Engine, type Char, type Key, type BandRender, type BandScroll, type View,
+    uniform, flow, layout, wheel, paged, panel } from "./ase-mods-common"
 
 /*  the trigger of a manual band inside the prompt (a skill command suffixed
     with a blank and "//", with its typed options and arguments, if any,
@@ -124,6 +124,19 @@ export const modHelpShow = () => {
         return true
     }
 
+    /*  operate the manual band by a key pressed at the prompt: close it by
+        ESCAPE, resp. scroll its manual page by a page with PAGEUP/PAGEDOWN
+        (and tell whether the band took the key)  */
+    const press = (key: Key): boolean => {
+        if (shown === undefined)
+            return false
+        if (key.name === "escape") {
+            shown = undefined
+            return true
+        }
+        return paged(key, shown)
+    }
+
     /*  draw the manual page into the band above the prompt (terminal only),
         yielding to a survey  */
     const render = (e: BandRender, ui: Elements["terminal"]): RenderElement | undefined => {
@@ -132,11 +145,11 @@ export const modHelpShow = () => {
         const geometry = layout(e, 0, HEIGHT)
         return panel(ui, geometry, shown, {
             title: TITLE,
-            hints: (geometry.overflow ? "wheel or CTRL+x + TAB + ↑/↓/PgUp/PgDn: scroll · " : "") +
-                "//: close · !!: Compose Skill Command · (keep typing the command)",
+            hints: `PgUp/PgDn${geometry.overflow ? "/wheel" : ""}: scroll · ` +
+                "ESC or //: close · !!: Compose Skill Command · (keep typing the command)",
             lines: wrapped(shown, geometry.span - 3)
         })
     }
 
-    return { active, reset, toggle, track, scroll, render }
+    return { active, reset, toggle, track, scroll, press, render }
 }

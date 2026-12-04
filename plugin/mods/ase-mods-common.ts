@@ -91,27 +91,31 @@ export type Band = {
     active: () => boolean,
     reset:  () => void,
     cancel: () => string | undefined,
-    edit:   (e: Frozen<PromptEditInput>) => PromptBox | string,
+    edit:   (key: Key) => PromptBox | string,
     scroll: (e: BandScroll) => boolean,
     submit: () => string,
     render: (e: BandRender, ui: Elements["terminal"]) => RenderElement | undefined
 }
 
 /*  hold the prompt while the band above the prompt is shown: the text with a
-    trailing space and backslash before the cursor and another space after it
-    (so, as a move or deletion at either end of the prompt raises no edit, moves
-    and deletions in both directions stay possible, and, as RETURN after a
-    backslash inserts a newline instead of submitting the prompt, RETURN
-    arrives as an edit, too, which keeps the cursor inside the prompt)  */
+    trailing space and the cursor at its end (so the typeahead of a slash
+    command stays closed, as its keys go to the band instead)  */
 export const held = (text: string): PromptBox =>
-    ({ text: `${text} \\ `, cursor: text.length + 2 })
+    ({ text: `${text} `, cursor: text.length + 1 })
 
 /*  a key pressed in the band above the prompt: its name, its typed text, its
     cursor step (-1 left, +1 right), and its deletion (-1 backward, +1 forward)  */
 export type Key = { name: string, text: string, step: number, erase: number }
 
-/*  decode an edit of the held prompt into a key, where RETURN arrives as a
-    typed newline, and cursor moves and deletions are told by their splice  */
+/*  translate a key pressed at the prompt (like RETURN, ESCAPE, a cursor,
+    page, or deletion key) into a key of the band  */
+export const pressed = (name: string): Key =>
+    ({ name, text: "", step: name === "left" ? -1 : name === "right" ? 1 : 0,
+        erase: name === "backspace" ? -1 : name === "delete" ? 1 : 0 })
+
+/*  decode an edit of the held prompt into a key (for the keys the band did
+    not take as pressed, like typed text), where RETURN arrives as a typed
+    newline, and cursor moves and deletions are told by their splice  */
 export const decode = (e: Frozen<PromptEditInput>): Key => {
     const name   = e.inputText === "\n" ? "return" : e.key?.key ?? ""
     const erased = e.inputText === "" && e.end > e.start
@@ -438,6 +442,15 @@ export const wheel = (e: BandScroll, view: View, step?: (by: number) => void): v
         step(Math.sign(e.by))
     else
         view.scroll = Math.max(0, view.scroll + paging(e, view.page))
+}
+
+/*  scroll the detail view of a view by a page with PAGEUP/PAGEDOWN
+    (and tell whether the key was one of them)  */
+export const paged = (key: Key, view: View): boolean => {
+    const by = key.name === "pageup" ? -1 : key.name === "pagedown" ? 1 : 0
+    if (by !== 0)
+        view.scroll = Math.max(0, view.scroll + by * view.page)
+    return by !== 0
 }
 
 /*  draw the band above the prompt: inside the self-drawn frame (with the title

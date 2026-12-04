@@ -34,7 +34,7 @@ The recognized keys are grouped under `project.*` (`project.id`, `project.name`,
 `project.task.effort.{scale,factor,file,line,iteration}`, `project.relay.{url,token,crt,key}`,
 `project.service.{port,auth}`, the `project.artifact.`*kind*`.{basedir,files}` globs, and
 `project.artifact.spec.schema`), `agent.*` (`agent.persona`, `agent.guidance`,
-`agent.diagram.{format,theme,tone}`, and `agent.cache.{guard,threshold,soft,hard}`),
+`agent.diagram.{format,theme,tone}`, and `agent.cache.{guard,threshold,soft,recap,hard,notify}`),
 `telemetry.*` (`telemetry.{enabled,implicit}`, `telemetry.service.{port,token,interval,idle}`,
 and `telemetry.prices.{ai,hr}`), and `board.*` (`board.{tui,web}.color.{dim,normal,accent,signal}`,
 `board.{tui,web}.editor.keymap`, and `board.web.theme`); see `ase man config` for details.
