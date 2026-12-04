@@ -160,7 +160,10 @@ Context:
   The context usage (`context_window.used_percentage`) as a progress
   bar of 20 cells (`█` filled, `░` empty) plus the percentage and, if
   known, the current context tokens (as for `%C`), e.g.,
-  `████████░░░░░░░░░░░░ 42% (84.2k)`, with icon `◔`.
+  `████████░░░░░░░░░░░░ 42% (84.2k)`, with icon `◔`. Under Claude Code
+  (since 2.1.336), the percentage counts against the auto-compact window
+  (as `/context` does), so a full bar means the next auto-compaction,
+  while `%C` keeps counting against the full context window.
 
 - `%C`:
   The current and the maximum context tokens, e.g., `334.0k/1.0M`, with

@@ -83,6 +83,10 @@ ChangeLog
     The new value `native` of `agent.open.file` leaves the file references of
     `ase-mods-render-refs.ts` unlinked to the own file viewer of Claude Code beside the chat.
 
+-   IMPROVEMENT [docs]: Context Percentage of the Statusline
+    The manual page of `ase statusline` tells that `%c` counts against the auto-compact window
+    under Claude Code since 2.1.336, while `%C` keeps counting against the full context window.
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.
