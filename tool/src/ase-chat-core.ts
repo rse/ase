@@ -305,6 +305,10 @@ export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: numb
     const { cli, args, cwd, env } = await chatPrepare({
         tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable: true
     })
+
+    /*  Claude in the task board terminals runs without the "CLAUDEX_FLAGS" of the user  */
+    if (tool === "claude")
+        delete env.CLAUDEX_FLAGS
     const cfg = new Config("config", configSchema, log)
     cfg.read()
     return {
