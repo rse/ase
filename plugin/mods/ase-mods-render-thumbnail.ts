@@ -23,8 +23,8 @@ import type { Engine, BandRender } from "./ase-mods-common"
     "ase_rasterize" (others are converted by "sips" on macOS first), the
     failed rasterizings of an image until it is given up, the number of kept
     thumbnails, the share of the terminal height taken by the thumbnails resp.
-    by an enlarged one, the enlargement factor, and the delays of sending a
-    drawn thumbnail again  */
+    by an enlarged one, the enlargement factor, the delays of sending a drawn
+    thumbnail again, and the interval of sending the drawn ones again in turn  */
 const POLL     = 200
 const PIXELS   = [ 640, 480, 320, 240, 160 ]
 const BUDGET   = 512 * 1024
@@ -34,7 +34,8 @@ const KEEP     = 32
 const BAND     = 0.25
 const BAND_BIG = 0.5
 const ZOOM     = 2
-const RESEND   = [ 250, 1000 ]
+const RESEND   = [ 250, 1000, 3000 ]
+const REFRESH  = 2000
 
 /*  the geometry of a tile: the rows of its picture, its largest and smallest
     columns, the height of a cell relative to its width, the size assumed for an
@@ -116,7 +117,8 @@ export const modRenderThumbnail = () => {
         tiles (or "undefined" while one is still searched), the signature of the
         shown tiles, the shown tiles, the thumbnails and failed rasterizings by
         image file, the cell boxes of the pictures sent again by element key,
-        the image number at the cursor, and whether a polling is still running  */
+        the image number at the cursor, whether a polling is still running, and
+        the last drawn pictures with the index of the one sent again next  */
     let folder: { session: string, path: string } | undefined
     let root:   string | undefined
     let key:    string | undefined = ""
@@ -127,6 +129,8 @@ export const modRenderThumbnail = () => {
     const failures = new Map<string, number>()
     const resent   = new Map<string, string>()
     let busy = false
+    let mounted: { requestId: string, key: string, thumb: Thumb, box: Cells }[] = []
+    let turn = 0
 
     /*  locate the image cache "<tmp>/claude-<uid>/<project>/<session>/images" of
         the session (by its id, as the project directory is named after a
@@ -244,22 +248,39 @@ export const modRenderThumbnail = () => {
         }
     }
 
-    /*  start polling the prompt  */
+    /*  send the drawn pictures again in turn, one per interval, as tmux silently
+        discards an image transmission while its output is backlogged or a redraw
+        is pending, which leaves a blank box at any later time  */
+    const refresh = async (engine: Pick<Engine, "blit">): Promise<void> => {
+        if (mounted.length === 0)
+            return
+        turn = turn % mounted.length
+        const { requestId, key, thumb, box } = mounted[turn++]!
+        await engine.blit({ requestId, key, source: { png: thumb.png }, ...box })
+    }
+
+    /*  start polling the prompt and sending the drawn pictures again in turn  */
     const start = (engine: Pick<Engine, "every" | "prompt" | "invalidate" | "session" | "entries" |
-        "exists" | "run" | "tmpdir" | "rasterize" | "bytes">): void => {
+        "exists" | "run" | "tmpdir" | "rasterize" | "bytes" | "blit">): void => {
         engine.every(POLL, () => {
             poll(engine).catch(() => {
                 /*  ignore a prompt or image cache which is not accessible  */
+            })
+        })
+        engine.every(REFRESH, () => {
+            refresh(engine).catch(() => {
+                /*  ignore a failed sending, as the picture is drawn already  */
             })
         })
     }
 
     /*  drop the tiles once the prompt is submitted  */
     const reset = (): void => {
-        key    = ""
-        drawn  = ""
-        tiles  = []
-        active = undefined
+        key     = ""
+        drawn   = ""
+        tiles   = []
+        active  = undefined
+        mounted = []
         resent.clear()
     }
 
@@ -272,6 +293,7 @@ export const modRenderThumbnail = () => {
         while hovered (as a hover can only reveal, but never re-layout)  */
     const render = (e: BandRender, ui: Elements["terminal"], below: RenderElement,
         engine: Pick<Engine, "sleep" | "blit">): RenderElement => {
+        mounted = []
         if (tiles.length === 0 || e.props.hasSurvey)
             return below
         const screen  = e.viewport?.rows ?? e.props.maxRows
@@ -350,18 +372,21 @@ export const modRenderThumbnail = () => {
         })
 
         /*  send each drawn picture again shortly after its first drawing in a
-            cell box (while still drawn), as the terminal sporadically misses its
-            transmission and then shows a blank box, while a blit always sends  */
+            cell box resp. among a changed set of tiles (while still drawn), as
+            the terminal sporadically misses its transmission and then shows a
+            blank box, while a blit always sends  */
         const requestId = e.requestId
+        const set       = tiles.map((tile) => tile.n).join(",")
+        mounted = pictures.map((picture) => ({ requestId, ...picture }))
         for (const { key, thumb, box } of pictures) {
-            const size = `${box.columns}x${box.rows}`
-            if (resent.get(key) === size)
+            const stamp = `${box.columns}x${box.rows}@${set}`
+            if (resent.get(key) === stamp)
                 continue
-            resent.set(key, size)
+            resent.set(key, stamp)
             const resend = async () => {
                 for (const ms of RESEND) {
                     await engine.sleep(ms)
-                    if (resent.get(key) !== size || !tiles.some((tile) => tile.thumb === thumb))
+                    if (resent.get(key) !== stamp || !tiles.some((tile) => tile.thumb === thumb))
                         break
                     await engine.blit({ requestId, key, source: { png: thumb.png }, ...box })
                 }
