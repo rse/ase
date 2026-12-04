@@ -624,6 +624,7 @@ export default class ServiceCommand {
             await server.start()
             Service.persistPort(ctx.svc, ctx.port, ctx.auth !== "none" ? ctx.token : null)
             this.log.write("info", `service: listening on port ${ctx.port}`)
+            process.title = `ase service (port: ${ctx.port})`
             usage.start()
         }
         catch (err: unknown) {
