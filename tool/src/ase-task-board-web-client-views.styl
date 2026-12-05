@@ -55,6 +55,23 @@
     .amaster
         flex: 0 0 260px
 
+    /*  the status line of the fleet above the agent cards (a row to be extended flush right),
+        with its error in the signal color on a line of its own  */
+    .astatus
+        display: flex
+        flex-wrap: wrap
+        align-items: center
+        margin-bottom: 8px
+        color: var(--c-mute)
+        font-size: 0.8125rem
+        font-weight: bold
+        b
+            color: var(--c-text)
+        .aerr
+            flex-basis: 100%
+    .aerr
+        color: var(--c-signal)
+
     /*  the right side: the pane of the operation and the two equally wide panes of the selected agent above its log  */
     .aright
         flex: 1
@@ -159,6 +176,10 @@
                 color: var(--c-signal)
         &.busy.sel
             background: var(--c-signal-ground)
+
+        /*  an inactive agent is dimmed  */
+        &.off
+            opacity: 0.6
     .aname
         margin-bottom: 3px
         padding-right: 1.4em
@@ -195,6 +216,20 @@
         background: var(--c-text)
     .aicon
         margin-right: 4px
+
+    /*  the state of the agent (running, restarting, configured, stopping, or inactive) behind its
+        name  */
+    .astate
+        margin-left: 8px
+        padding: 0 4px
+        border: 1px solid currentColor
+        border-radius: 3px
+        font-size: 0.75rem
+        font-weight: normal
+        &.configured, &.restarting, &.inactive
+            color: var(--c-mute)
+        &.stopping
+            color: var(--c-signal)
     .acard.busy .abadge
         background: var(--c-accent)
     .acard.sel .abadge

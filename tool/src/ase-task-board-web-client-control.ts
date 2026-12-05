@@ -12,7 +12,7 @@ import {
     type Board, type Card, type Group, type Sel, type Surface,
     api, groupItems, rowLanes, relocate, setHeights, lanePreview, stopSnap, laneGeometry, snapLane,
     board, actionError, view, graph, task, sel, grow, editing, confirmDel, transfer, assign, prompt, watched,
-    tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl, agentList, agentSel, logEl, showFlowAgent,
+    tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl, agentList, agentCards, agentCard, logEl, showFlowAgent,
     surface, growable, grown, openTask, closeTask, clearDiff, selectTab, selectAgent, toggle, cycleView, stepStatsRange,
     notify, notifyStop, notifyClear, popupOpen
 } from "./ase-task-board-web-client-model"
@@ -634,13 +634,13 @@ const laneStep = (b: Board, s: Sel, surf: Surface, back: boolean): Sel | undefin
 /*  the pixels of a line of the agent log, scrolled by Shift with the arrows  */
 const LOG_LINE = 20
 
-/*  in the agents view, the arrows select an agent of the master list, while Shift with the
+/*  in the agents view, the arrows select an agent card of the master list, while Shift with the
     arrows (by a line), PgUp/PgDn, and Home/End scroll the agent log of the detail view  */
 const onAgentsKey = (ev: KeyboardEvent) => {
     if (ev.target instanceof HTMLInputElement || ev.ctrlKey || ev.metaKey || ev.altKey)
         return
-    const list = agentList.value
-    const idx  = list.findIndex((a) => a.id === agentSel.value?.id)
+    const list = agentCards.value
+    const idx  = list.findIndex((c) => c.id === agentCard.value?.id)
     const el   = logEl.value
     if (el !== null && (ev.key === "ArrowUp" || ev.key === "ArrowDown") && ev.shiftKey)
         el.scrollBy({ top: ev.key === "ArrowUp" ? -LOG_LINE : LOG_LINE })
