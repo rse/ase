@@ -213,7 +213,7 @@ export default class TaskCommand {
                 "agents ignoring the prompts of their requests, like the estimator agent)")
             .argument("<id>", "Task identifier")
             .argument("<name>", "Request name")
-            .argument("[<prompt...>]", "Prompt of the request")
+            .argument("[<prompt>...]", "Prompt of the request")
             .action(async (id: string, name: string, prompt: string[]) => {
                 await requestsOf(name).request(this.log, id, prompt.join(" "))
                 this.log.write("info", `task: requested "${name}" of "${id}"`)
