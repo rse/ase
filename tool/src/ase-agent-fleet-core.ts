@@ -1,0 +1,320 @@
+/*
+**  Agentic Software Engineering (ASE)
+**  Copyright (c) 2025-2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+import path                              from "node:path"
+import fs                                from "node:fs"
+
+import YAML, { isScalar }                from "yaml"
+
+import type Log                          from "./ase-lib-log.js"
+import { isLocal }                       from "./ase-lib-server-cli.js"
+import { Config }                        from "./ase-config-core.js"
+import { configSchema }                  from "./ase-config-schema.js"
+import { parseRelayURL, redactURL }      from "./ase-agent-relay-client.js"
+import { relayTls }                      from "./ase-agent-relay-server-cli.js"
+import { flattenDefinition, followupTokens } from "./ase-agent-definition-loader.js"
+import type { ResolvedDefinition }       from "./ase-agent-definition-core.js"
+import type { DefinedAgent }             from "./ase-agent-runtime-engine.js"
+import { processDir, readState, stateAlive, validateName } from "./ase-agent-process.js"
+import type { ProcessState }             from "./ase-agent-process.js"
+
+/*  the available agent kinds, each with the creation of a fresh agent  */
+export type AgentKinds = Map<string, () => DefinedAgent>
+
+/*  the options of the section "fleet" (those of "ase agent fleet start"), of the section
+    "relay" (those of "ase agent relay start"), and of the section "default" (shared by all
+    agents, and applied to an agent only if it supports them)  */
+const fleetKeys   = [ "foreground" ]
+const relayKeys   = [ "address", "port", "token", "cors", "tls-cert", "tls-key" ]
+const defaultKeys = [ "tool", "model", "parallel", "timeout", "budget", "repo", "tempdir", "agent-relay" ]
+
+/*  the options not allowed in the section of an agent, as the fleet decides on them  */
+const deniedKeys = [ "name", "one-shot", "foreground", "help" ]
+
+/*  the agent relay of a fleet: its "ase agent relay start" options, the token to pass to
+    it through the environment (or null to leave its resolution to the agent relay), and
+    whether the agents skip the verification of its certificate  */
+type FleetRelay = {
+    args:     string[]
+    token:    string | null
+    insecure: boolean
+}
+
+/*  the validated configuration of a fleet: whether it runs in the foreground, its
+    agent relay (or null without one), and the names, kinds, and options of its agents  */
+export type FleetPlan = {
+    foreground: boolean
+    relay:      FleetRelay | null
+    agents:     { name: string, kind: string, args: string[] }[]
+}
+
+/*  the process state of a running fleet: its configuration file, whether all its members
+    completed their initial startup, and the kind, process id (null while awaiting its
+    restart), start time of its process (once known, else empty), and number of restarts
+    of each member  */
+export type FleetState = ProcessState & {
+    config:  string
+    ready:   boolean
+    members: Record<string, { kind: string, pid: number | null, start?: string, restarts: number }>
+}
+
+/*  a configuration section of options  */
+type Section = Record<string, unknown>
+const isSection = (value: unknown): value is Section =>
+    value !== null && typeof value === "object" && !Array.isArray(value)
+
+/*  whether an option is given in a configuration section (where "false" or an empty value omits it)  */
+const given = (values: Section, key: string): boolean =>
+    values[key] !== undefined && values[key] !== null && values[key] !== false
+
+/*  the command-line arguments of the options of a configuration section, given by
+    their long option names, where "true" enables a flag, "false" or an empty value
+    omits an option, a list of values repeats an option, the map "params" repeats
+    the option "--params <name>=<value>" per parameter, and the list "followup" of
+    follow-up objects gives the options "--followup-<field>" per field  */
+const sectionArgs = (section: string, values: Section): string[] =>
+    Object.entries(values).flatMap(([ key, value ]) => {
+        if (!/^[a-z][a-z0-9-]*$/.test(key))
+            throw new Error(`fleet: section "${section}": invalid option name "${key}"`)
+        if (value === false || value === null)
+            return []
+        if (value === true)
+            return [ `--${key}` ]
+        if (key === "followup")
+            return followupTokens(value, `fleet: section "${section}"`, "").flatMap((token) => {
+                const i = token.indexOf("=")
+                return [ `--followup-${token.slice(0, i)}`, token.slice(i + 1) ]
+            })
+        if (key === "params" && isSection(value))
+            return Object.entries(value).flatMap(([ name, item ]) => {
+                if (item === null || item === undefined)
+                    return []
+                if (typeof item !== "string" && typeof item !== "number" && typeof item !== "boolean")
+                    throw new Error(`fleet: section "${section}": invalid value of parameter "${name}"`)
+                return [ `--${key}`, `${name}=${String(item)}` ]
+            })
+        return (Array.isArray(value) ? value : [ value ]).flatMap((item: unknown) => {
+            if (typeof item !== "string" && typeof item !== "number")
+                throw new Error(`fleet: section "${section}": invalid value of option "${key}"`)
+            return [ `--${key}`, String(item) ]
+        })
+    })
+
+/*  the resolved agent of a configuration section: its kind, its command-line arguments,
+    and its resolved definition  */
+type ResolvedAgent = {
+    kind: string
+    args: string[]
+    def:  ResolvedDefinition
+}
+
+/*  the agent relay of a fleet by the options <values> of its section "relay"
+    (completed in place by the configured agent relay)  */
+const relayPlan = (log: Log, values: Section): FleetRelay => {
+    /*  read the configured agent relay URL and token  */
+    const cfg = new Config("config", configSchema, log)
+    cfg.read()
+    const scoped = (key: string): string | null => {
+        const entry = cfg.getScoped(key)
+        return entry !== undefined ? String(isScalar(entry.value) ? entry.value.value : entry.value) : null
+    }
+
+    /*  let the options "address", "port", and "token" not given fall back to those of
+        the configured "project.relay.url" (if it addresses this host), so the agent
+        relay serves exactly the URL the task boards follow (where a deviating option
+        is warned about), and let it decide on HTTP or HTTPS  */
+    let token: string | null = null
+    let insecure = false
+    let secure: boolean | null = null
+    const configured = scoped("project.relay.url")
+    if (configured !== null) {
+        const label = redactURL(configured)
+        const spec  = parseRelayURL(configured)
+        const host  = spec.url.hostname.replace(/^\[|\]$/g, "")
+        if (!isLocal(host))
+            log.write("warning", `fleet: configured "project.relay.url" "${label}" ` +
+                "addresses no local address -- not adopted by the agent relay of the fleet " +
+                "(the task boards following it will not see the agents of the fleet)")
+        else {
+            const deviates = (key: string) =>
+                log.write("warning", `fleet: section "relay": option "${key}" deviates ` +
+                    `from the configured "project.relay.url" "${label}" ` +
+                    "(the task boards following it will not see the agents of the fleet)")
+            if (!given(values, "address"))
+                values.address = host
+            else if (![ host, "0.0.0.0", "::" ].includes(String(values.address)))
+                deviates("address")
+            if (!given(values, "port"))
+                values.port = spec.url.port
+            else if (String(values.port) !== spec.url.port)
+                deviates("port")
+            if (!given(values, "token")) {
+                const env = process.env.ASE_AGENT_RELAY_TOKEN
+                token = spec.embedded ?? (env !== undefined && env !== "" ? env : scoped("project.relay.token"))
+            }
+            if (!spec.secure && given(values, "tls-cert"))
+                deviates("tls-cert")
+            insecure = spec.insecure
+            secure   = spec.secure
+        }
+    }
+
+    /*  let the options "tls-cert" and "tls-key" not given fall back to the configured
+        "project.relay.crt" and "project.relay.key" (as the agent relay itself would),
+        where an adopted "project.relay.url" selecting HTTPS requires both  */
+    const tls = relayTls(cfg)
+    if (!given(values, "tls-cert") && tls.cert !== null)
+        values["tls-cert"] = tls.cert
+    if (!given(values, "tls-key") && tls.key !== null)
+        values["tls-key"] = tls.key
+    if (secure === true && (!given(values, "tls-cert") || !given(values, "tls-key")))
+        throw new Error("fleet: configured \"project.relay.url\" selects HTTPS, but no TLS certificate and key " +
+            "(set the options \"tls-cert\" and \"tls-key\" of the section \"relay\", " +
+            "or \"project.relay.crt\" and \"project.relay.key\")")
+    return { args: sectionArgs("relay", values), token, insecure }
+}
+
+/*  resolve the agent of the section <name> of the configuration file <file> with the options
+    <value> of the section (including its optional "kind"), where <defaults> are the options of
+    the section "default" and <relay> tells whether the section "relay" exists: validate
+    its options by parsing them with the "start" command of a fresh agent, and resolve its definition  */
+const resolveAgent = async (kinds: AgentKinds, file: string, name: string, value: unknown,
+    defaults: Section, relay: boolean): Promise<ResolvedAgent> => {
+    if (value !== null && value !== undefined && !isSection(value))
+        throw new Error(`fleet: section "${name}" carries no options`)
+    const names = [ ...kinds.keys() ]
+    const { kind = name, ...options } = isSection(value) ? value : {}
+    if (typeof kind !== "string" || !kinds.has(kind))
+        throw new Error(`fleet: section "${name}": unknown agent kind "${String(kind)}" ` +
+            `(expected ${names.map((k) => `"${k}"`).join(", ")})`)
+    validateName(name, kind, names)
+
+    /*  the options of the definition of an agent can be nested by group, and the
+        definition file of an ad-hoc agent (but not a built-in definition) and the
+        working copy of the agent tool are relative to the configuration file  */
+    const values = flattenDefinition(options, `fleet: section "${name}"`)
+    if (typeof values.definition === "string" && !values.definition.startsWith("builtin:"))
+        values.definition = path.resolve(path.dirname(file), values.definition)
+    if (typeof values.cwd === "string")
+        values.cwd = path.resolve(path.dirname(file), values.cwd)
+    for (const key of [ ...deniedKeys, ...(relay ? [ "agent-relay" ] : []) ])
+        if (given(values, key))
+            throw new Error(`fleet: section "${name}": option "${key}" not allowed in a fleet` +
+                (key === "agent-relay" ? " with the section \"relay\"" : ""))
+    const agent  = kinds.get(kind)!()
+    const cmd    = agent.command()
+    const known  = new Set(cmd.options.map((option) => option.long))
+    const shared = Object.fromEntries(Object.entries(defaults).filter(([ key ]) => known.has(`--${key}`)))
+    const args   = [ ...sectionArgs("default", shared), ...sectionArgs(name, values),
+        ...(name !== kind ? [ "--name", name ] : []) ]
+    cmd.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+    try {
+        cmd.parse(args, { from: "user" })
+    }
+    catch (err: unknown) {
+        throw new Error(`fleet: section "${name}": ` +
+            `${(err instanceof Error ? err.message : String(err)).replace(/^error: /, "")}`, { cause: err })
+    }
+
+    /*  the resolved definition of the agent, validating it  */
+    let def: ResolvedDefinition
+    try {
+        def = await agent.definition(cmd.opts(), name)
+    }
+    catch (err: unknown) {
+        throw new Error(`fleet: section "${name}": ` +
+            `${(err instanceof Error ? err.message : String(err)).replace(/^agent: /, "")}`, { cause: err })
+    }
+    return { kind, args, def }
+}
+
+/*  load and validate the configuration file (or the configuration <text> of it), where the
+    options of each agent are validated by parsing them with the "start" command of a fresh agent  */
+export const loadFleet = async (log: Log, kinds: AgentKinds, file: string, text?: string): Promise<FleetPlan> => {
+    let data: unknown
+    try {
+        data = YAML.parse(text ?? fs.readFileSync(file, "utf8"))
+    }
+    catch (err: unknown) {
+        throw new Error(`fleet: cannot read configuration "${file}": ` +
+            `${err instanceof Error ? err.message : String(err)}`, { cause: err })
+    }
+    if (!isSection(data))
+        throw new Error(`fleet: configuration "${file}" carries no sections`)
+    const section = (name: string, keys?: string[]): Section => {
+        const value = data[name]
+        if (value === null || value === undefined)
+            return {}
+        if (!isSection(value))
+            throw new Error(`fleet: section "${name}" carries no options`)
+        for (const key of Object.keys(value))
+            if (keys !== undefined && !keys.includes(key))
+                throw new Error(`fleet: section "${name}": unsupported option "${key}" ` +
+                    `(expected ${keys.map((k) => `"${k}"`).join(", ")})`)
+        return value
+    }
+
+    /*  the options of the fleet itself  */
+    const fleet = section("fleet", fleetKeys)
+    const foreground = fleet.foreground ?? false
+    if (typeof foreground !== "boolean")
+        throw new Error("fleet: section \"fleet\": invalid value of option \"foreground\" (expected a boolean)")
+
+    /*  the default options of the agents  */
+    const defaults = section("default", defaultKeys)
+
+    /*  the options of the agent relay  */
+    let relay: FleetRelay | null = null
+    if (Object.hasOwn(data, "relay")) {
+        const values = { ...section("relay", relayKeys) }
+        if (given(defaults, "agent-relay"))
+            throw new Error("fleet: section \"default\": option \"agent-relay\" not allowed with the section \"relay\"")
+
+        relay = relayPlan(log, values)
+    }
+
+    /*  the agents, named by their sections  */
+    const agents: FleetPlan["agents"] = []
+    const serial = new Map<string, string>()
+    for (const name of Object.keys(data)) {
+        if (name === "fleet" || name === "relay" || name === "default")
+            continue
+        const { kind, args, def } = await resolveAgent(kinds, file, name, data[name], defaults, relay !== null)
+        agents.push({ name, kind, args })
+
+        /*  the tag of an agent processing tasks serially only  */
+        const tag   = def.serial ? def.tag.name : ""
+        const other = serial.get(tag)
+        if (tag !== "" && other !== undefined)
+            throw new Error(`fleet: sections "${other}" and "${name}" both process the tasks of tag ` +
+                `"${tag}" serially only -- cannot run both`)
+        if (tag !== "")
+            serial.set(tag, name)
+    }
+    if (agents.length === 0)
+        throw new Error(`fleet: configuration "${file}" defines no agents`)
+
+    /*  an agent of a built-in kind processing tasks serially only cannot be run multiple
+        times (even with different tags, e.g. as merging into the same target branches)  */
+    for (const [ kind, create ] of kinds) {
+        const count = agents.filter((agent) => agent.kind === kind).length
+        if (count > 1 && create().serialOnly)
+            throw new Error(`fleet: ${kind} processes tasks serially only -- cannot run ${count} agents of it`)
+    }
+    return { foreground, relay, agents }
+}
+
+/*  the process state file of the fleet, and the default configuration file of the project  */
+export const fleetStateFile = (): string =>
+    path.join(processDir(), "fleet.yaml")
+export const fleetFile = (): string =>
+    path.join(path.dirname(processDir()), "fleet.yaml")
+
+/*  the state of the fleet if it is running, else null  */
+export const fleetStatus = async (): Promise<FleetState | null> => {
+    const state = readState<FleetState>(fleetStateFile())
+    return state !== null && await stateAlive(state) ? state : null
+}
