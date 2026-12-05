@@ -9,6 +9,7 @@ import fs                                from "node:fs"
 import os                                from "node:os"
 
 import YAML, { isScalar }                from "yaml"
+import writeFileAtomic                   from "write-file-atomic"
 
 import type Log                          from "./ase-lib-log.js"
 import type { LogLevel }                 from "./ase-lib-log.js"
@@ -350,6 +351,9 @@ export const fleetStatus = async (): Promise<FleetState | null> => {
     return state !== null && await stateAlive(state) ? state : null
 }
 
+/*  the sections of a configuration file, which are no agents  */
+const reserved = [ "fleet", "relay", "default" ]
+
 /*  an inactive agent section of a configuration file: a commented-out section (as written by
     "ase agent fleet init"), given by its name, its lines from <from> up to <to> (exclusive),
     and its options  */
@@ -490,11 +494,16 @@ const describe = async (kinds: AgentKinds, file: string, name: string, section: 
     }
 }
 
-/*  the state of the configuration of the fleet of the project (computed again on every change, so
-    the messages of its resolution are logged at the debug level only)  */
-export const fleetState = async (log: Log): Promise<FleetView> => {
+/*  a logger writing every message of <log> at the debug level only (the board computes the
+    configuration of the fleet again on every change, so its messages must not be repeated)  */
+const quietly = (log: Log): Log => {
     const write = (_level: LogLevel, msg: string) => log.write("debug", msg)
-    const quiet = Object.assign(Object.create(log) as Log, { write })
+    return Object.assign(Object.create(log) as Log, { write })
+}
+
+/*  the state of the configuration of the fleet of the project  */
+export const fleetState = async (log: Log): Promise<FleetView> => {
+    const quiet   = quietly(log)
     const kinds   = agentKindsDiscovered(quiet)
     const running = await fleetStatus()
     const file    = fleetFile()
@@ -515,7 +524,6 @@ export const fleetState = async (log: Log): Promise<FleetView> => {
         }
     const defaults = isSection(root.default) ? root.default : {}
     const relay    = Object.hasOwn(root, "relay")
-    const reserved = [ "fleet", "relay", "default" ]
     const active   = Object.keys(root).filter((name) => !reserved.includes(name))
     const entries  = [
         ...active.map((name) => ({ name, section: "active" as const, options: root[name] })),
@@ -539,4 +547,106 @@ export const fleetState = async (log: Log): Promise<FleetView> => {
     const mtime   = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs
     const changed = loaded !== undefined && mtime !== undefined && mtime > loaded
     return { file, exists, error, running: running !== null, changed, host: os.hostname(), members, agents }
+}
+
+/*  activate (resp. with <active> false deactivate) the agent section <name> in the configuration
+    <text>, preserving every comment: deactivating comments out the block of the section (its line
+    "<name>:" and the following lines up to the next one starting at column 0, without its trailing
+    blank lines, where a blank line within it becomes a bare "#" or "#" plus its spaces), activating
+    uncomments the block of the inactive section by removing one leading "#" per line (so both are
+    lossless), or appends a section of the agent kind <name> not configured yet (with a comment of
+    its <title>), where the line break of the text is kept, and a section deactivated is refused
+    unless it is one inactive section starting exactly at its line (given the agent <kinds>)  */
+export const toggleSection = (kinds: AgentKinds, text: string, name: string, active: boolean, title = ""): string => {
+    const eol   = text.includes("\r\n") ? "\r\n" : "\n"
+    const lines = text.split(/\r?\n/)
+    if (active) {
+        const inactive = inactiveSections(lines, kinds).find((section) => section.name === name)
+        if (inactive === undefined) {
+            const body    = text === "" || text.endsWith("\n") ? text : `${text}${eol}`
+            const comment = title !== "" ? `#   ${title}${eol}` : ""
+            return `${body}${body !== "" ? eol : ""}${comment}${name}:${eol}    parallel:       1${eol}`
+        }
+        for (let i = inactive.from; i < inactive.to; i++)
+            lines[i] = lines[i].slice(1)
+        return lines.join(eol)
+    }
+    const from = lines.findIndex((line) => line.startsWith(`${name}:`) && /^(\s|$)/.test(line.slice(name.length + 1)))
+    if (from < 0)
+        throw new Error(`fleet: no active section "${name}"`)
+    let to = from + 1
+    while (to < lines.length && !/^\S/.test(lines[to]))
+        to++
+    while (lines[to - 1].trim() === "")
+        to--
+    for (let i = from; i < to; i++)
+        lines[i] = `#${lines[i]}`
+    if (!inactiveSections(lines, kinds).some((section) => section.name === name && section.from === from))
+        throw new Error(`fleet: section "${name}" cannot be deactivated ` +
+            "(only a block section followed by a blank line can)")
+    return lines.join(eol)
+}
+
+/*  a refused change of the fleet configuration, with its reason: an unknown agent, a conflict
+    with the current configuration, or an invalid resulting configuration  */
+export class FleetRefusal extends Error {
+    constructor (public reason: "unknown" | "conflict" | "invalid", message: string) {
+        super(message)
+    }
+}
+
+/*  the changes of the fleet configuration (and the start of the fleet) run one after the other,
+    as each reads, checks, and writes it (resp. starts the fleet)  */
+let changing: Promise<void> = Promise.resolve()
+export const exclusively = <T>(change: () => Promise<T>): Promise<T> => {
+    const run = changing.then(change)
+    changing  = run.then(() => {}, () => {})
+    return run
+}
+
+/*  activate (resp. with <active> false deactivate) the agent <name> in the configuration of the
+    fleet (see "toggleSection"), but only if the changed configuration is valid and unchanged
+    otherwise meanwhile, else refusing the change  */
+export const setAgentActive = (log: Log, name: string, active: boolean): Promise<void> => {
+    return exclusively(async () => {
+        const quiet  = quietly(log)
+        const kinds  = agentKindsDiscovered(quiet)
+        const file   = fleetFile()
+        const text   = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""
+        let data: unknown
+        try {
+            data = YAML.parse(text)
+        }
+        catch (err: unknown) {
+            throw new FleetRefusal("invalid", `fleet: cannot read configuration "${file}": ` +
+                `${err instanceof Error ? err.message : String(err)}`)
+        }
+        if (reserved.includes(name))
+            throw new FleetRefusal("unknown", `fleet: no agent "${name}"`)
+        const section  = isSection(data) && Object.hasOwn(data, name)
+        const inactive = inactiveSections(text.split(/\r?\n/), kinds).filter((s) => s.name === name)
+        if (section === active)
+            return
+        if (inactive.length > (active ? 1 : 0))
+            throw new FleetRefusal("conflict", `fleet: agent "${name}" has multiple commented-out sections`)
+        if (active && inactive.length === 0 && (name === "adhoc" || !kinds.has(name)))
+            throw new FleetRefusal("unknown", `fleet: no agent "${name}"`)
+
+        /*  the title of an agent kind not configured yet, for the comment of its new section  */
+        const title = active && inactive.length === 0 ?
+            await resolveAgent(kinds, file, name, {}, {}, false, false)
+                .then((agent) => agent.def?.title ?? "", () => "") : ""
+        let changed: string
+        try {
+            changed = toggleSection(kinds, text, name, active, title)
+            await loadFleet(quiet, kinds, file, { text: changed, code: false })
+        }
+        catch (err: unknown) {
+            throw new FleetRefusal("invalid", err instanceof Error ? err.message : String(err))
+        }
+        if ((fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "") !== text)
+            throw new FleetRefusal("conflict", "fleet: configuration changed meanwhile")
+        fs.mkdirSync(path.dirname(file), { recursive: true })
+        await writeFileAtomic(file, changed)
+    })
 }
