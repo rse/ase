@@ -299,6 +299,14 @@ const sectionArgs = (section: string, values: Section): string[] =>
         })
     })
 
+/*  the resolved agent of a configuration section: its kind, its command-line arguments,
+    and its resolved definition  */
+type ResolvedAgent = {
+    kind: string
+    args: string[]
+    def:  ResolvedDefinition
+}
+
 /*  CLI command group "ase agent fleet", managing a fleet of agents (and optionally the
     agent relay they report to) of a configuration file through a supervising process,
     which runs each member as its own child process and restarts it whenever it exits  */
@@ -378,6 +386,59 @@ export default class AgentFleetCommand extends DaemonCommand {
         return { args: sectionArgs("relay", values), token, insecure }
     }
 
+    /*  resolve the agent of the section <name> of the configuration file <file> with the options
+        <value> of the section (including its optional "kind"), where <defaults> are the options of
+        the section "default" and <relay> tells whether the section "relay" exists: validate
+        its options by parsing them with the "start" command of a fresh agent, and resolve its definition  */
+    private async resolveAgent (file: string, name: string, value: unknown, defaults: Section, relay: boolean): Promise<ResolvedAgent> {
+        if (value !== null && value !== undefined && !isSection(value))
+            throw new Error(`fleet: section "${name}" carries no options`)
+        const kinds = [ ...this.kinds.keys() ]
+        const { kind = name, ...options } = isSection(value) ? value : {}
+        if (typeof kind !== "string" || !this.kinds.has(kind))
+            throw new Error(`fleet: section "${name}": unknown agent kind "${String(kind)}" ` +
+                `(expected ${kinds.map((k) => `"${k}"`).join(", ")})`)
+        validateName(name, kind, kinds)
+
+        /*  the options of the definition of an agent can be nested by group, and the
+            definition file of an ad-hoc agent (but not a built-in definition) and the
+            working copy of the agent tool are relative to the configuration file  */
+        const values = flattenDefinition(options, `fleet: section "${name}"`)
+        if (typeof values.definition === "string" && !values.definition.startsWith("builtin:"))
+            values.definition = path.resolve(path.dirname(file), values.definition)
+        if (typeof values.cwd === "string")
+            values.cwd = path.resolve(path.dirname(file), values.cwd)
+        for (const key of [ ...deniedKeys, ...(relay ? [ "agent-relay" ] : []) ])
+            if (given(values, key))
+                throw new Error(`fleet: section "${name}": option "${key}" not allowed in a fleet` +
+                    (key === "agent-relay" ? " with the section \"relay\"" : ""))
+        const agent  = this.kinds.get(kind)!()
+        const cmd    = agent.command()
+        const known  = new Set(cmd.options.map((option) => option.long))
+        const shared = Object.fromEntries(Object.entries(defaults).filter(([ key ]) => known.has(`--${key}`)))
+        const args   = [ ...sectionArgs("default", shared), ...sectionArgs(name, values),
+            ...(name !== kind ? [ "--name", name ] : []) ]
+        cmd.configureOutput({ writeOut: () => {}, writeErr: () => {} })
+        try {
+            cmd.parse(args, { from: "user" })
+        }
+        catch (err: unknown) {
+            throw new Error(`fleet: section "${name}": ` +
+                `${(err instanceof Error ? err.message : String(err)).replace(/^error: /, "")}`, { cause: err })
+        }
+
+        /*  the resolved definition of the agent, validating it  */
+        let def: ResolvedDefinition
+        try {
+            def = await agent.definition(cmd.opts(), name)
+        }
+        catch (err: unknown) {
+            throw new Error(`fleet: section "${name}": ` +
+                `${(err instanceof Error ? err.message : String(err)).replace(/^agent: /, "")}`, { cause: err })
+        }
+        return { kind, args, def }
+    }
+
     /*  load and validate the configuration file (or the configuration <text> of it), where the
         options of each agent are validated by parsing them with the "start" command of a fresh agent  */
     private async load (file: string, text?: string): Promise<FleetPlan> {
@@ -430,49 +491,8 @@ export default class AgentFleetCommand extends DaemonCommand {
         for (const name of Object.keys(data)) {
             if (name === "fleet" || name === "relay" || name === "default")
                 continue
-            const { kind = name, ...options } = section(name)
-            if (typeof kind !== "string" || !this.kinds.has(kind))
-                throw new Error(`fleet: section "${name}": unknown agent kind "${String(kind)}" ` +
-                    `(expected ${kinds.map((k) => `"${k}"`).join(", ")})`)
-            validateName(name, kind, kinds)
-
-            /*  the options of the definition of an agent can be nested by group, and the
-                definition file of an ad-hoc agent (but not a built-in definition) and the
-                working copy of the agent tool are relative to the configuration file  */
-            const values = flattenDefinition(options, `fleet: section "${name}"`)
-            if (typeof values.definition === "string" && !values.definition.startsWith("builtin:"))
-                values.definition = path.resolve(path.dirname(file), values.definition)
-            if (typeof values.cwd === "string")
-                values.cwd = path.resolve(path.dirname(file), values.cwd)
-            for (const key of [ ...deniedKeys, ...(relay !== null ? [ "agent-relay" ] : []) ])
-                if (given(values, key))
-                    throw new Error(`fleet: section "${name}": option "${key}" not allowed in a fleet` +
-                        (key === "agent-relay" ? " with the section \"relay\"" : ""))
-            const agent  = this.kinds.get(kind)!()
-            const cmd    = agent.command()
-            const known  = new Set(cmd.options.map((option) => option.long))
-            const shared = Object.fromEntries(Object.entries(defaults).filter(([ key ]) => known.has(`--${key}`)))
-            const args   = [ ...sectionArgs("default", shared), ...sectionArgs(name, values),
-                ...(name !== kind ? [ "--name", name ] : []) ]
-            cmd.configureOutput({ writeOut: () => {}, writeErr: () => {} })
-            try {
-                cmd.parse(args, { from: "user" })
-            }
-            catch (err: unknown) {
-                throw new Error(`fleet: section "${name}": ` +
-                    `${(err instanceof Error ? err.message : String(err)).replace(/^error: /, "")}`, { cause: err })
-            }
+            const { kind, args, def } = await this.resolveAgent(file, name, data[name], defaults, relay !== null)
             agents.push({ name, kind, args })
-
-            /*  the resolved definition of the agent, validating it  */
-            let def: ResolvedDefinition
-            try {
-                def = await agent.definition(cmd.opts(), name)
-            }
-            catch (err: unknown) {
-                throw new Error(`fleet: section "${name}": ` +
-                    `${(err instanceof Error ? err.message : String(err)).replace(/^agent: /, "")}`, { cause: err })
-            }
 
             /*  the tag of an agent processing tasks serially only  */
             const tag   = def.serial ? def.tag.name : ""
