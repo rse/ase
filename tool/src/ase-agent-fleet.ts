@@ -852,6 +852,14 @@ export default class AgentFleetCommand extends DaemonCommand {
         return this.supervise(file, plan)
     }
 
+    /*  check flow: validate the configuration file like on start, without starting anything  */
+    private async doCheck (opts: { config?: string }): Promise<number> {
+        const file = path.resolve(opts.config ?? path.join(path.dirname(processDir()), "fleet.yaml"))
+        await this.load(file)
+        this.log.write("info", `${this.label}: configuration "${file}" valid`)
+        return 0
+    }
+
     /*  status flow: report whether the fleet is running, and the state of its members  */
     private async doStatus (): Promise<number> {
         const state = readState<FleetState>(path.join(processDir(), "fleet.yaml"))
@@ -888,7 +896,7 @@ export default class AgentFleetCommand extends DaemonCommand {
     }
 
     /*  register the CLI sub-command group and its commands
-        "init", "start", "status", "log", "stop", and "restart" below the CLI command <parent>  */
+        "init", "check", "start", "status", "log", "stop", and "restart" below the CLI command <parent>  */
     register (parent: Command): void {
         const group = this.group(parent)
 
@@ -907,6 +915,15 @@ export default class AgentFleetCommand extends DaemonCommand {
             .option("--force", "overwrite an already existing configuration file")
             .action(async (opts: { config?: string, tool?: string, lifecycle?: string, force?: boolean }) => {
                 process.exitCode = await this.doInit(opts)
+            })
+
+        /*  register CLI sub-command "check"  */
+        group
+            .command("check")
+            .description("Validate the configuration file like on start, without starting anything")
+            .option("-c, --config <file>", "YAML configuration file to check (default: \".ase/fleet.yaml\")")
+            .action(async (opts: { config?: string }) => {
+                process.exitCode = await this.doCheck(opts)
             })
 
         /*  register CLI sub-command "start"  */

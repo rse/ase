@@ -552,10 +552,11 @@ Beyond `ase setup`, the CLI provides:
     -   `ase agent relay`: the per-user agent relay server, passing the
         live presence of the agents to the task boards
 
-    -   `ase agent fleet start|status|log|stop|restart`: a fleet of agents (and of
-        the relay) of a YAML configuration (initially created via `ase
-        agent fleet init`), run through a supervising process, restarting
-        every exited member with an exponential backoff
+    -   `ase agent fleet check|start|status|log|stop|restart`: a fleet of
+        agents (and of the relay) of a YAML configuration (initially
+        created via `ase agent fleet init`, validated via `check`), run
+        through a supervising process, restarting every exited member with
+        an exponential backoff
 
 -   `ase artifact`: the artifact kind resolution
 
