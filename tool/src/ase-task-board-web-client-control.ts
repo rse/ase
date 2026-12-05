@@ -9,9 +9,9 @@
 import { ref, computed, nextTick, watch } from "vue"
 import Mousetrap                          from "mousetrap"
 import {
-    type Board, type Card, type Group, type Sel, type Surface,
+    type Board, type Card, type Confirm, type Group, type Sel, type Surface,
     api, groupItems, rowLanes, relocate, setHeights, lanePreview, stopSnap, laneGeometry, snapLane,
-    board, actionError, view, graph, task, sel, grow, editing, confirmDel, transfer, assign, prompt, newChat, watched,
+    board, actionError, view, graph, task, sel, grow, editing, confirm, transfer, assign, prompt, newChat, watched,
     tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl,
     agentList, agentCards, agentCard, fleetValid, logEl, showFlowAgent,
     surface, growable, grown, openTask, closeTask, clearDiff, selectTab, selectAgent, toggle, cycleView, stepStatsRange,
@@ -28,8 +28,7 @@ import { requestNameInvalid }             from "./ase-task-request-name"
 /*  delete a task (after its confirmation), closing its task dialog
     (the task viewer stays open and notices the vanished task on its reload),
     and forgetting its draft  */
-export const deleteTask = async (id: string) => {
-    confirmDel.value = null
+const deleteTask = async (id: string) => {
     const res = await api<{ ok: boolean }>(`/task-board/api/task/${encodeURIComponent(id)}`, { method: "DELETE" })
     if (res.error !== undefined && res.error !== `no task "${id}"`) {
         actionError.value = `deleting task "${id}" failed: ${res.error}`
@@ -48,16 +47,26 @@ export const deleteTask = async (id: string) => {
         closeTask()
 }
 
-/*  open the confirmation of a task deletion (with its cancel button selected), resp. cancel it  */
+/*  open the confirmation <ask> (with its cancel button selected), resp. run its action after
+    closing it, or cancel it, noting what <cancelled>  */
 export const confirmYes = ref(false)
-const confirmDelete = (id: string) => {
+const askConfirm = (ask: Confirm) => {
     confirmYes.value = false
-    confirmDel.value = id
+    confirm.value    = ask
 }
-export const cancelDelete = () => {
-    if (confirmDel.value !== null)
-        notify(`deleting task "${confirmDel.value}" cancelled`)
-    confirmDel.value = null
+export const runConfirm = () => {
+    const run = confirm.value?.run
+    confirm.value = null
+    run?.()
+}
+export const cancelConfirm = () => {
+    if (confirm.value !== null)
+        notify(confirm.value.cancelled)
+    confirm.value = null
+}
+const confirmDelete = (id: string) => {
+    const cancelled = `deleting task "${id}" cancelled`
+    askConfirm({ ask: "Delete task", id, yes: "delete", cancelled, run: () => deleteTask(id) })
 }
 
 /*  the current state of a task and the states reachable from it (from its actual status, if it
@@ -163,7 +172,7 @@ const openAssign = async (id: string) => {
         name = (res.plan.keys.find(([ k ]) => k === "Assignee")?.[1] ?? "").trim()
 
         /*  never open the popup over another one opened meanwhile  */
-        if (confirmDel.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null)
+        if (confirm.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null)
             return
     }
     assign.value = { id, name, typed: "" }
@@ -246,7 +255,7 @@ const openPrompt = async (id: string) => {
         text ??= res.prompt
 
         /*  never open the popup over another one opened meanwhile  */
-        if (confirmDel.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null)
+        if (confirm.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null)
             return
     }
     prompt.value = { id, text, name: null }
@@ -925,16 +934,17 @@ const onBoardKey = (ev: KeyboardEvent) => {
     ev.preventDefault()
 }
 
-/*  answer the confirmation of a task deletion: "y" deletes, ESC or "n" cancels, the left/right
-    arrows and TAB/Shift+TAB switch the selected button, and RETURN or SPACE presses it, like in the
-    terminal board (with every key consumed, which also suppresses the single-key bindings)  */
-const onConfirmKey = (ev: KeyboardEvent, id: string) => {
+/*  answer a confirmation (of a task deletion, resp. a fleet start): "y" confirms, ESC or "n"
+    cancels, the left/right arrows and TAB/Shift+TAB switch the selected button, and RETURN or
+    SPACE presses it, like in the terminal board (with every key consumed, which also suppresses
+    the single-key bindings)  */
+const onConfirmKey = (ev: KeyboardEvent) => {
     const press = ev.key === "Enter" || ev.key === " "
     const plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey
     if ((plain && ev.key === "y") || (press && confirmYes.value))
-        deleteTask(id)
+        runConfirm()
     else if (ev.key === "Escape" || (plain && ev.key === "n") || press)
-        cancelDelete()
+        cancelConfirm()
     else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Tab")
         confirmYes.value = !confirmYes.value
     ev.preventDefault()
@@ -1120,10 +1130,10 @@ const onKeyStart = (ev: KeyboardEvent) => {
         editorKeys.add(ev)
 }
 
-/*  dispatch a key to the deletion confirmation, the transfer popup, the assign popup, the prompt
-    popup, the new chat popup, the task plan editor, the task dialog, or the board (except within
-    the chat, except a key which meanwhile stopped the task plan editor, and except RETURN and SPACE
-    on a focused button, like the view toggle of the header, which else would trigger two actions)  */
+/*  dispatch a key to the confirmation, the transfer popup, the assign popup, the prompt popup, the
+    new chat popup, the task plan editor, the task dialog, or the board (except within the chat,
+    except a key which meanwhile stopped the task plan editor, and except RETURN and SPACE on a
+    focused button, like the view toggle of the header, which else would trigger two actions)  */
 const onKey = (ev: KeyboardEvent) => {
     if (inChat(ev.target) || (editing.value === null && editorKeys.has(ev)))
         return
@@ -1132,8 +1142,8 @@ const onKey = (ev: KeyboardEvent) => {
         like in the terminal board  */
     if (editing.value === null && ![ "Shift", "Control", "Alt", "Meta" ].includes(ev.key))
         notifyClear()
-    if (confirmDel.value !== null)
-        onConfirmKey(ev, confirmDel.value)
+    if (confirm.value !== null)
+        onConfirmKey(ev)
     else if (transfer.value !== null)
         onTransferKey(ev, transfer.value)
     else if (assign.value !== null)
