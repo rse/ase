@@ -55,8 +55,8 @@
     .amaster
         flex: 0 0 260px
 
-    /*  the status line of the fleet above the agent cards (a row to be extended flush right),
-        with its error in the signal color on a line of its own  */
+    /*  the status line of the fleet above the agent cards (a row to be extended flush right, with
+        its buttons apart), with its error in the signal color on a line of its own  */
     .astatus
         display: flex
         flex-wrap: wrap
@@ -67,6 +67,8 @@
         font-weight: bold
         b
             color: var(--c-text)
+        .dbtn + .dbtn
+            margin-left: 6px
         .aerr
             flex-basis: 100%
     .aerr

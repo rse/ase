@@ -987,8 +987,9 @@ export const watchAgents = (log: Log, onChange: (state: AgentsState | null) => v
 
 /*  watch the fleet configuration, the agent definitions of the project, and the process state of
     the fleet (all within ".ase", also once their files and directories appear) and invoke the
-    callback with the state of the fleet initially and on each change (debounced), where a failure
-    is logged at the debug level only; returns a function to stop watching  */
+    callback with the state of the fleet initially and on each change (debounced, also of its start
+    by the board, see "setLaunch"), where a failure is logged at the debug level only; returns a
+    function to stop watching  */
 export const watchFleet = (log: Log, onChange: (view: FleetView) => void): (() => void) => {
     let watcher: FSWatcher | null = null
     let timer:   ReturnType<typeof setTimeout> | null = null
@@ -1018,15 +1019,17 @@ export const watchFleet = (log: Log, onChange: (view: FleetView) => void): (() =
             chain = chain.then(report)
         }, 150)
     }
+    let unlisten = () => {}
     const start = async (): Promise<void> => {
-        const { fleetFile, fleetStateFile } = await import("./ase-agent-fleet-core.js")
+        const { fleetFile, fleetStateFile, onLaunchChange } = await import("./ase-agent-fleet-core.js")
+        if (stopped)
+            return
+        unlisten = onLaunchChange(schedule)
         const config = fleetFile()
         const state  = fleetStateFile()
         const dir    = path.dirname(config)
         const defs   = path.join(dir, "agents")
         const wanted = new Set([ dir, config, path.dirname(state), state, defs ])
-        if (stopped)
-            return
         watcher = watch(dir, {
             ignoreInitial: true,
             depth:         2,
@@ -1043,6 +1046,7 @@ export const watchFleet = (log: Log, onChange: (view: FleetView) => void): (() =
     })
     return () => {
         stopped = true
+        unlisten()
         if (timer !== null)
             clearTimeout(timer)
         watcher?.close().catch(() => {})
