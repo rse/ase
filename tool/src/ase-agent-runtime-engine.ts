@@ -75,9 +75,9 @@ export abstract class DefinedAgent extends Agent {
         return { kind: this.kind, mode: who, runKind: def.tag.name.replace(/^ase-agent-/, "tag-"), role: who, suffix: who }
     }
 
-    /*  the resolved definition of the agent named <name> of the given options  */
-    async definition (own: Partial<AgentOpts>, name: string): Promise<ResolvedDefinition> {
-        return (await this.resolve(own, name)).def
+    /*  the resolved definition and the identity of the agent named <name> of the given options  */
+    async definition (own: Partial<AgentOpts>, name: string): Promise<{ def: ResolvedDefinition, identity: Identity }> {
+        return this.resolve(own, name)
     }
 
     /*  validate the definition of the given options  */
@@ -175,6 +175,11 @@ export class AgentOfDefinition extends DefinedAgent {
     /*  the "--repo" and "--tempdir" options are registered (but ignored with "--workdir project"),
         as the definition is not loaded before the start of the agent  */
     protected readonly worktree = true
+
+    /*  the definition file of the agent  */
+    get file (): string {
+        return this.spec.file
+    }
 
     constructor (log: Log, private spec: DefinitionKind, shadows: boolean) {
         super(log)
