@@ -539,8 +539,16 @@ name:
 An agent running on another host or outside of the fleet has a card of
 its own, showing just `running`, as have agents of the same name on
 different hosts. The running and configured agents are listed first,
-then the stopping and the inactive ones. The panes `Process` and
-`Accounting` show `not running` for an agent not running.
+then the stopping and the inactive ones. The framed pane `Fleet
+Section` above `Process` and `Accounting` shows the section of the
+selected agent in the configuration: its `kind:`, `mode:`, `section:`,
+`parallel:`, and `model:` (`default` if not given), its parameters, and
+its `prompt:` and `followup:` prompts with the skill and the arguments,
+each followed by the argument hint of the skill, and the error of the
+agent, if any, in the signal color. A definition in a TypeScript or
+JavaScript file is not run by the board, so the pane notes that it is
+checked at the fleet start only. The panes `Process` and `Accounting`
+show `not running` for an agent not running.
 
 ### Agent Graph View
 
