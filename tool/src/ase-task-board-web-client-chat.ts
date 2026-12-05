@@ -8,7 +8,7 @@ import { ref, watch } from "vue"
 import type { GhosttyTheme, ResttyFontInput, ResttyShaderStage, Restty, PtyTransport } from "restty"
 
 import {
-    api, openTask, task, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen,
+    api, openTask, task, view, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen,
     SHARE_MIN, SHARE_MAX, SPLIT_DEFAULT
 } from "./ase-task-board-web-client-model"
 import { chatButtons, chatButtonSend }          from "./ase-task-chat-buttons"
@@ -16,11 +16,14 @@ import type { ChatButton }                      from "./ase-task-chat-buttons"
 
 /*  the task whose task dialog shows the chat about it (as opening another task must not start
     its chat), cleared on closing the task dialog resp. switching it to another task (as opening
-    it again must not start the chat either, like in the terminal board), whether the chat has
-    the focus (and hence all keys), and whether its agent tool ended with a failure  */
+    it again must not start the chat either, like in the terminal board), whether the agents view
+    shows the fleet chat (cleared on leaving it), whether the chat has the focus (and hence all
+    keys), and whether its agent tool ended with a failure  */
 export const chatTask    = ref<string | null>(null)
+export const chatFleet   = ref(false)
 export const chatFocused = ref(false)
 export const chatEnded   = ref(false)
+const FLEET_LABEL        = "fleet chat"
 const chatGone = (label: string) => chatEnded.value ?
     `${label} closed` : `${label} suspended (it keeps running)`
 const taskLabel = (id: string) => `chat about task "${id}"`
@@ -32,6 +35,12 @@ watch(() => task.value?.id, (shown, prev) => {
             notify(actionNote.value !== null ? `${actionNote.value}; ${gone}` : gone)
         }
         chatTask.value = null
+    }
+})
+watch(view, (shown) => {
+    if (shown !== "agents" && chatFleet.value) {
+        chatFleet.value = false
+        notify(chatGone(FLEET_LABEL))
     }
 })
 
@@ -70,13 +79,22 @@ export const toggleChat = (id: string): void => {
     }
 }
 
-/*  the chat a Chat component attaches to: its start route, label (naming it in the notes), and buttons
-    of the button bar, how to toggle it, and how to hide it (answering whether it was shown)  */
+/*  show the fleet chat in the agents view, resp. hide it again  */
+export const toggleFleetChat = (): void => {
+    chatFleet.value = !chatFleet.value
+    if (!chatFleet.value)
+        notify(chatGone(FLEET_LABEL))
+}
+
+/*  the chat a Chat component attaches to: its start route, label (naming it in the notes), buttons
+    of the button bar, whether the bar has the button placing it, how to toggle it, and how to
+    hide it (answering whether it was shown)  */
 export type ChatTarget = {
-    route: string, label: string, buttons: ChatButton[], toggle: () => void, close: () => boolean
+    route: string, label: string, buttons: ChatButton[], place: boolean, toggle: () => void,
+    close: () => boolean
 }
 export const taskChat = (id: string): ChatTarget => ({
-    route: `/task-chat/${encodeURIComponent(id)}`, label: taskLabel(id), buttons: chatButtons,
+    route: `/task-chat/${encodeURIComponent(id)}`, label: taskLabel(id), buttons: chatButtons, place: true,
     toggle: () => toggleChat(id),
     close: () => {
         const shown = chatTask.value === id
@@ -85,6 +103,16 @@ export const taskChat = (id: string): ChatTarget => ({
         return shown
     }
 })
+export const fleetChat: ChatTarget = {
+    route: "/fleet-chat", label: FLEET_LABEL, place: false,
+    buttons: chatButtons.filter((button) => button.label === "SUSPEND" || button.label === "EXIT"),
+    toggle: toggleFleetChat,
+    close: () => {
+        const shown = chatFleet.value
+        chatFleet.value = false
+        return shown
+    }
+}
 
 /*  the terminal size a chat starts with, until the emulator tells its own  */
 const COLS_INIT = 80

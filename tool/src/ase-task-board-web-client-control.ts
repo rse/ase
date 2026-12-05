@@ -21,7 +21,7 @@ import {
     startEdit, startNew, onEditorKey, focusEdit, forgetDraft
 } from "./ase-task-board-web-client-editor"
 import {
-    toggleChat, placeChat, chatTask, stepSplit, focusChat
+    toggleChat, toggleFleetChat, placeChat, chatTask, chatFleet, stepSplit, focusChat
 } from "./ase-task-board-web-client-chat"
 import { requestNameInvalid }             from "./ase-task-request-name"
 
@@ -660,8 +660,8 @@ export const setAgentActive = async (name: string, active: boolean) => {
 }
 
 /*  in the agents view, the arrows select an agent card of the master list, "a" activates resp.
-    deactivates its agent (if configured), while Shift with the arrows (by a line), PgUp/PgDn, and
-    Home/End scroll the agent log of the detail view  */
+    deactivates its agent (if configured), "x" shows or hides the fleet chat, while Shift with the
+    arrows (by a line), PgUp/PgDn, and Home/End scroll the agent log of the detail view  */
 const onAgentsKey = (ev: KeyboardEvent) => {
     if (ev.target instanceof HTMLInputElement || ev.ctrlKey || ev.metaKey || ev.altKey)
         return
@@ -674,6 +674,8 @@ const onAgentsKey = (ev: KeyboardEvent) => {
         selectAgent(list[Math.max(0, Math.min(list.length - 1, idx + (ev.key === "ArrowUp" ? -1 : 1)))].id)
     else if (ev.key === "a" && fleetValid.value && agentCard.value !== null && agentCard.value.entry !== null)
         setAgentActive(agentCard.value.name, agentCard.value.entry.section !== "active")
+    else if (ev.key === "x")
+        toggleFleetChat()
     else if (el !== null && (ev.key === "PageUp" || ev.key === "PageDown"))
         el.scrollBy({ top: (ev.key === "PageUp" ? -1 : 1) * Math.round(el.clientHeight * 0.9) })
     else if (el !== null && (ev.key === "Home" || ev.key === "End"))
@@ -1077,9 +1079,20 @@ const inChat = (target: EventTarget | null): boolean =>
 /*  hide (suspend) the chat of the task dialog with Alt+X, resp. grow or shrink it with
     Alt+"+"/"-" (also with "=" for "+", as "+" is shifted on some keyboard layouts), only while
     the chat has the keys, like the terminal board (in the capture phase, before the terminal
-    emulator sees the key, and by its code resp. by the characters Option types on macOS)  */
+    emulator sees the key, and by its code resp. by the characters Option types on macOS),
+    where Alt+X shows or hides the fleet chat anywhere in the agents view  */
 const onChatKey = (ev: KeyboardEvent) => {
-    if (task.value === null || popupOpen.value || !ev.altKey || ev.ctrlKey || ev.metaKey || !inChat(ev.target))
+    if (popupOpen.value || !ev.altKey || ev.ctrlKey || ev.metaKey)
+        return
+    if (task.value === null) {
+        if (view.value === "agents" && ev.code === "KeyX") {
+            ev.preventDefault()
+            ev.stopImmediatePropagation()
+            toggleFleetChat()
+        }
+        return
+    }
+    if (!inChat(ev.target))
         return
     const grow = [ "+", "=", "±", "≠" ].includes(ev.key) || ev.code === "NumpadAdd" ? 1 :
         [ "-", "–" ].includes(ev.key) || ev.code === "NumpadSubtract" ? -1 : 0
@@ -1093,12 +1106,14 @@ const onChatKey = (ev: KeyboardEvent) => {
         toggleChat(task.value.id)
 }
 
-/*  move the keys between the task dialog (resp. its task plan editor) and the shown chat with
-    Alt+Y, like the terminal board (in the capture phase, before the terminal emulator resp. the
-    editor sees the key, and by its character, not its code, as the code follows the US layout,
-    which differs for "Y" on QWERTZ, and with the "¥" Option+Y types on macOS)  */
+/*  move the keys between the task dialog (resp. its task plan editor) resp. the agents view and the
+    shown chat with Alt+Y, like the terminal board (in the capture phase, before the terminal
+    emulator resp. the editor sees the key, and by its character, not its code, as the code
+    follows the US layout, which differs for "Y" on QWERTZ, and with the "¥" Option+Y types on
+    macOS)  */
 const onFocusKey = (ev: KeyboardEvent) => {
-    if (task.value === null || chatTask.value !== task.value.id
+    const fleet = task.value === null && view.value === "agents" && chatFleet.value
+    if ((!fleet && (task.value === null || chatTask.value !== task.value.id))
         || !ev.altKey || ev.ctrlKey || ev.metaKey || ![ "y", "Y", "¥" ].includes(ev.key))
         return
     ev.preventDefault()

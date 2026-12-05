@@ -548,6 +548,19 @@ file untouched. Like the chats, it requires the authentication of the
 service (see `ase-service`(1)). A change applies at the next start of
 the fleet.
 
+### Fleet Chat in the Agent Logs View (web board only)
+
+The button `❯ fleet chat` in the line `fleet:` (or `x`, resp. `Alt`+`X`
+in the view) shows the *fleet chat* in place of the `Recent Log
+Entries`, and hides it again, like the button `✕` in its button bar and
+leaving the view. It is a chat of the agent tool, shared and kept
+running like the task chat and under the same conditions (see **Task
+Chat**). Claude starts with instructions to edit the fleet
+configuration, the agent definitions, and the project skills, and to
+validate each change with `ase agent fleet check`, while the other agent
+tools start without them. The button bar offers `SUSPEND`, `EXIT`, and
+`✕`. A change applies at the next start of the fleet.
+
 ### Agent Graph View
 
 With an agent relay, the boards additionally show, after the agent logs
@@ -703,6 +716,10 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
   where scrolling down to its bottom follows it again.
 - `a`: Activate resp. deactivate the selected agent, if it has a section
   (web board only). See **Fleet in the Agent Logs View**.
+- `x`, `Alt`+`X`: Show or hide the fleet chat (web board only). See
+  **Fleet Chat in the Agent Logs View**.
+- `Alt`+`Y`: Move the focus between the view and the shown fleet chat
+  (web board only). See **Fleet Chat in the Agent Logs View**.
 
 ### Agent Graph View
 

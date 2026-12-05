@@ -75,6 +75,7 @@ import {
     rowLanes, reload, login, startService, stopService, flowSel, flowAgents, viewLabels, viewCycleHint, watched, watchError, type AgentFlow, type View
 } from "./ase-task-board-web-client-model"
 import { stopEdit }                  from "./ase-task-board-web-client-editor"
+import { chatFleet, chatFocused }    from "./ase-task-board-web-client-chat"
 import { controlStart, controlStop } from "./ase-task-board-web-client-control"
 
 /*  the number of open and of all tasks, for the header  */
@@ -152,7 +153,10 @@ const hints     = computed(() => {
     const folded = surface.value.collapsed.includes(group?.title ?? "")
     const entry  = fleetValid.value ? agentCard.value?.entry ?? undefined : undefined
     const rowMin = board.value !== null && rowLanes(board.value, surface.value, sel.value.l).every((s) => surface.value.minimized.includes(s))
-    return grown.value ? [ [
+    return view.value === "agents" && chatFleet.value && chatFocused.value ? [ [
+        { key: "Alt+Y",         action: "switch focus" },
+        { key: "Alt+X",         action: "suspend chat" }
+    ] ] : grown.value ? [ [
         { key: "↑/↓/←/→",       action: "select task" },
         { key: "⇈/⇊/⇱/⇲",       action: "page/first/last task" },
         { key: "⏎",             action: "view task" },
@@ -230,6 +234,7 @@ const hints     = computed(() => {
         { key: "↑/↓/Left-Click", action: "select agent" },
         ...(entry === undefined ? [] :
             [ { key: "a",       action: `${entry.section === "active" ? "deactivate" : "activate"} agent` } ]),
+        { key: "x/Alt+X",       action: `${chatFleet.value ? "hide" : "show"} fleet chat` },
         { key: "⇈/⇊/⇱/⇲",       action: "page/top/bottom agent log" },
         { key: "⇧↑/⇧↓/Wheel",   action: "scroll agent log" }
     ], [

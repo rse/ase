@@ -17,7 +17,7 @@
                 :title="button.keys === null ? 'suspend chat (x, Alt+X)' : `send ${JSON.stringify(button.keys)}`"
                 @mousedown.prevent @click="press(button)">{{ button.label }}</button>
             <span class="cgap"></span>
-            <button class="dbtn" :title="surface.beside ? 'place chat below (X)' : 'place chat beside (X)'"
+            <button v-if="target.place" class="dbtn" :title="surface.beside ? 'place chat below (X)' : 'place chat beside (X)'"
                 @mousedown.prevent @click="chatPlace()">{{ surface.beside ? "⬓" : "◧" }}</button>
             <button class="dbtn" title="close chat (x, Alt+X)" @click="target.toggle()">✕</button>
         </div>

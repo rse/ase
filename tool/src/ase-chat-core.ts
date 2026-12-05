@@ -28,6 +28,7 @@ import { ptyTermEnv }        from "./ase-pty-process.js"
 import type { PtySpec }      from "./ase-pty-process.js"
 import type { PtyClient }    from "./ase-pty-client.js"
 import type { ChatButton }   from "./ase-task-chat-buttons.js"
+import { Meta }              from "./ase-util-meta.js"
 
 /*  the options of a chat: the agent tool, the name of the session ("" for a new, unnamed one),
     the forced start of a new session under the name, the task id ("" for none), the additional
@@ -53,8 +54,9 @@ export const parseIdle = (value: string): number => {
     return Number(value)
 }
 
-/*  validate the name of a session given by the user (where the names of the sessions of
-    the task chats are "task:<task-id>", which hence never clash with them)  */
+/*  validate the name of a session given by the user (where the names of the sessions of the
+    task chats are "task:<task-id>", and of the fleet chat "board:fleet", which hence never
+    clash with them)  */
 export const validateSessionName = (name: string): void => {
     if (!/^[A-Za-z0-9#][A-Za-z0-9#_-]*$/.test(name))
         throw new Error(`chat: invalid session name "${name}" (expected [A-Za-z0-9#][A-Za-z0-9#_-]*)`)
@@ -323,6 +325,18 @@ const chatBoardStart = async (log: Log, opts: ChatOptions, cols: number, rows: n
 export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: number, rows: number): Promise<PtySpec> => {
     Task.validateId(id)
     const opts = { tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable: true }
+    return chatBoardStart(log, opts, cols, rows)
+}
+
+/*  the named session of the fleet chat (and so, with "chatKey", its pseudo-terminal session)  */
+export const FLEET_SESSION = "board:fleet"
+
+/*  the start of the detachable fleet chat by the ASE service itself (see "chatBoardStart"), in the
+    session above without a task, told to edit the fleet by the meta file "ase-chat-fleet.md" as
+    an appended system prompt, which only Claude takes (the other tools start without it)  */
+export const chatFleetStart = async (log: Log, tool: Tool, cols: number, rows: number): Promise<PtySpec> => {
+    const args = tool === "claude" ? [ "--append-system-prompt", Meta.read("chat-fleet") ] : []
+    const opts = { tool, session: FLEET_SESSION, fresh: false, task: "", args, detachable: true }
     return chatBoardStart(log, opts, cols, rows)
 }
 

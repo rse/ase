@@ -34,7 +34,7 @@ import type { Tool }             from "./ase-setup-common.js"
 import { SIZE_MAX }              from "./ase-pty-process.js"
 import type { PtySpec }          from "./ase-pty-process.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
-import { chatKey, chatTaskStart } from "./ase-chat-core.js"
+import { chatKey, chatTaskStart, chatFleetStart, FLEET_SESSION } from "./ase-chat-core.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
 import pkg                       from "../package.json" with { type: "json" }
 
@@ -1083,7 +1083,8 @@ const chatFonts = new Map<string, { data: Buffer, hash: string } | null>([
 
 /*  register the routes of the task chat of the web board: its fonts, and the start of the
     detachable chat about a task in the pseudo-terminal sessions of the service (the same one as
-    of "ase task chat --detachable", see "chatTaskStart"), unless it runs already, with the requested
+    of "ase task chat --detachable", see "chatTaskStart"), resp. of the fleet chat (see
+    "chatFleetStart"), unless it runs already, with the requested
     agent tool (else the one of "$ASE_TOOL" of the service, else "claude"), at the terminal size of
     the requesting client, answering the WebSocket path of attaching to it with its capability (as
     the browser sends no headers on the handshake)  */
@@ -1159,6 +1160,15 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
                 return h.response({ error: `chat: invalid task id "${id}"` }).code(400)
             return start(request, h, `task:${id}`, (tool, cols, rows) => chatTaskStart(log, id, tool, cols, rows))
         }
+    })
+
+    /*  the start of the fleet chat  */
+    server.route({
+        method:  "POST",
+        path:    "/fleet-chat",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: (request, h) =>
+            start(request, h, FLEET_SESSION, (tool, cols, rows) => chatFleetStart(log, tool, cols, rows))
     })
 }
 

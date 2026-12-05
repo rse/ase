@@ -37,6 +37,8 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         `ase util meta <name>`: the constitution, tenets, persona, dialog,
         control flow, getopt, and skill output conventions
         (`ase-{constitution,tenets,persona,dialog,control,getopt,skill}.md`),
+        the instructions of the fleet chat of the web board
+        (`ase-chat-fleet.md`),
         the common steps shared by groups of skills (`ase-common-*.md`),
         and the artifact formats
         (`ase-format-{meta,task,spec,changelog,agents}.md`), where the
@@ -163,9 +165,10 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         of each agent tool, for Codex created upfront through its app
         server, and the run of a detachable chat in a pseudo-terminal
         session of the service), where `task-chat` uses the named sessions
-        `task:<id>`, and `tool/src/ase-task-chat-buttons.ts`: the buttons of
-        the bar above the terminal of a task chat, sending keystrokes, shared
-        by the web board client and the terminal board
+        `task:<id>` (and the web board also starts the fleet chat in the
+        session `board:fleet`), and `tool/src/ase-task-chat-buttons.ts`: the
+        buttons of the bar above the terminal of a task chat, sending
+        keystrokes, shared by the web board client and the terminal board
 
     -   `tool/src/ase-pty-*.ts`: the detachable pseudo-terminal sessions
         of the service: `pty-process` for the sessions of arbitrary programs

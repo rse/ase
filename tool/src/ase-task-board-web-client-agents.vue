@@ -14,7 +14,8 @@
       id, user name and id, and working directory, cut at its start) and its accounting (uptime, age
       of its heartbeat, and total and last usage of the agent tool), and below them the detail view
       "agent log" with the recent processing log of the selected agent (with the task ids inverse),
-      with its lines broken and following its bottom unless scrolled up  -->
+      with its lines broken and following its bottom unless scrolled up, which the fleet chat takes
+      the place of while shown (opened by the button of the status line of the fleet)  -->
 <template>
     <div v-show="view === 'agents'" id="agents">
         <section class="amaster">
@@ -24,6 +25,7 @@
                 <span class="sep">·</span><span><b>{{ fleetActive }}</b> of <b>{{ fleetConfigured }}</b> agents active</span>
                 <template v-if="fleet.changed"><span class="sep">·</span><span>configuration changed since start</span></template>
                 <span class="spacer"></span>
+                <button class="dbtn" title="chat to create new agents and skills (x)" @mousedown.prevent @click="toggleFleetChat()">❯ fleet chat</button>
                 <div v-if="fleet.error !== null" class="aerr">{{ fleet.error }}</div>
             </div>
             <div class="alist">
@@ -74,7 +76,10 @@
                     </div>
                 </section>
             </div>
-            <section class="adetail">
+            <section v-if="chatFleet" class="adetail achat">
+                <Chat :target="fleetChat" />
+            </section>
+            <section v-else class="adetail">
                 <div class="atitle">Recent Log Entries</div>
                 <div ref="logEl" class="alog" @scroll="onLogScroll">
                     <AgentLog />
@@ -93,6 +98,8 @@ import {
     agentDuration, selectAgent, beatOf
 } from "./ase-task-board-web-client-model"
 import { setAgentActive } from "./ase-task-board-web-client-control"
+import { chatFleet, fleetChat, toggleFleetChat } from "./ase-task-board-web-client-chat"
+import Chat from "./ase-task-board-web-client-chat.vue"
 
 /*  the text shown without any agents, and the one shown instead of the details of an agent not
     running  */
@@ -276,7 +283,8 @@ const onLogScroll = () => {
 }
 
 /*  keep the agent log scrolled to its bottom on every change while following it  */
-watch(() => [ agentSel.value?.id, agentLogs.value.get(agentSel.value?.id ?? ""), view.value ], async () => {
+watch(() => [ agentSel.value?.id, agentLogs.value.get(agentSel.value?.id ?? ""), view.value,
+    chatFleet.value ], async () => {
     await nextTick()
     const el = logEl.value
     if (el !== null && logStick.value)
