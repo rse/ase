@@ -9,7 +9,10 @@ import fs                        from "node:fs"
 import crypto                    from "node:crypto"
 import { PassThrough }           from "node:stream"
 import { fileURLToPath }         from "node:url"
+import { stripVTControlCharacters } from "node:util"
+import { spawn }                 from "node:child_process"
 
+import { execa }                 from "execa"
 import type Hapi                 from "@hapi/hapi"
 import type { Marked }           from "marked"
 
@@ -35,7 +38,7 @@ import { SIZE_MAX }              from "./ase-pty-process.js"
 import type { PtySpec }          from "./ase-pty-process.js"
 import { PTY_KEY_RE }            from "./ase-pty-server.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
-import { chatKey, chatTaskStart, chatBoardChatStart, validateSessionName } from "./ase-chat-core.js"
+import { chatKey, chatTaskStart, chatBoardChatStart, validateSessionName, sessionEnv } from "./ase-chat-core.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
 import pkg                       from "../package.json" with { type: "json" }
 
@@ -1220,17 +1223,37 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
     })
 }
 
-/*  the refusal of the fleet routes without authentication of the service, and the HTTP status of
-    the reasons of the refusal of a change of the fleet configuration  */
+/*  the refusal of the fleet routes without authentication of the service, the HTTP status of the
+    reasons of the refusal of a change resp. start of the fleet, the upper bound of the fleet CLI
+    of a start resp. restart, above its own budgets (stopping the running fleet for 5 minutes at
+    most, and starting the new one), and the one of its check  */
 const FLEET_DENIED = "fleet: changing the fleet requires the authentication of the ASE service " +
     "(\"project.service.auth\" other than \"none\")"
 const FLEET_STATUS = { unknown: 404, conflict: 409, invalid: 422 } as const
+const FLEET_CLI_MS = 6 * 60 * 1000
+const FLEET_CHECK_MS = 60 * 1000
+
+/*  run the CLI with the arguments <args> in the project directory, in the environment of an agent
+    tool session, for at most <timeout> milliseconds, with its output piped back, and the error of
+    its failure: the last "[ERROR]" line of its own output (before the tail of a log file it
+    appends), without its log prefix  */
+const cliEntry = () => fileURLToPath(new URL("./ase.js", import.meta.url))
+const cliRun = (args: string[], timeout: number) =>
+    execa(process.execPath, [ cliEntry(), ...args ], {
+        cwd: Task.projectRoot(), env: sessionEnv(), extendEnv: false, stdin: "ignore", reject: false, timeout
+    })
+const cliError = (result: { stderr: string, shortMessage?: string }): string => {
+    const own    = stripVTControlCharacters(result.stderr).split(/^---- .+ \(tail\) ----$/m)[0]
+    const errors = own.split("\n").filter((line) => line.includes("[ERROR]"))
+    return errors.at(-1)?.replace(/^.*?\[ERROR\]:\s*/, "") ?? result.shortMessage ?? "failed"
+}
 
 /*  register the fleet routes of the web board: the activation of an agent, by (un)commenting its
-    section of the fleet configuration (see "setAgentActive"), refused (like the pseudo-terminal
-    sessions, see "registerPtyRoutes") unless the service authenticates, as every local user could
-    else choose the programs the fleet runs, answering 404 for an unknown agent, 409 for a
-    conflicting change, and 422 for an invalid configuration (with its error)  */
+    section of the fleet configuration (see "setAgentActive"), and the start resp. restart of the
+    fleet (see "fleetStart"), both refused (like the pseudo-terminal sessions, see
+    "registerPtyRoutes") unless the service authenticates, as every local user could else choose
+    the programs the fleet runs, answering 404 for an unknown agent, 409 for a conflicting change
+    resp. start, and 422 for an invalid configuration (with its error)  */
 const registerFleetRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): void => {
     server.route({
         method:  "POST",
@@ -1258,6 +1281,99 @@ const registerFleetRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): vo
                 throw err
             }
             return h.response({ ok: true })
+        })
+    })
+
+    /*  the start resp. restart of the fleet by its CLI (as in a terminal), one at a time, where a
+        start is awaited until the fleet is ready (answering the error of its failure), while a
+        restart (which can take long, as busy agents finish) is run detached and answered at once,
+        after checking the definitions in code (which only the CLI loads) before it stops the
+        fleet, and with the board following the state of the fleet  */
+    server.route({
+        method:  "POST",
+        path:    "/task-board/api/fleet/start",
+        options: {
+            payload: { parse: true, allow: "application/json" },
+            timeout: { socket: FLEET_CLI_MS + 30 * 1000 }
+        },
+        handler: guarded(async (request, h) => {
+            const payload: unknown = request.payload
+            const action = typeof payload === "object" && payload !== null && "action" in payload ?
+                payload.action : undefined
+            if (!auth.authenticated)
+                return h.response({ error: FLEET_DENIED }).code(403)
+            if (action !== "start" && action !== "restart")
+                return h.response({ error: "invalid fleet start request" }).code(400)
+
+            /*  imported dynamically, as the fleet core pulls in the agent runtime (see
+                "watchFleet")  */
+            const { fleetStart, exclusively, setLaunch, fleetRestartLog, FleetRefusal } =
+                await import("./ase-agent-fleet-core.js")
+            try {
+                return await exclusively(async () => {
+                    const { file, inCode } = await fleetStart(log, action)
+                    const args = [ "agent", "fleet", action, "-c", file ]
+                    if (action === "restart") {
+                        if (inCode) {
+                            const check = await cliRun([ "agent", "fleet", "check", "-c", file ], FLEET_CHECK_MS)
+                            if (check.failed)
+                                throw new FleetRefusal("invalid", cliError(check))
+                        }
+
+                        /*  the restart runs detached, with its output going into a file (and not
+                            into pipes of the service, which can stop meanwhile, and would kill
+                            it)  */
+                        const outFile = fleetRestartLog()
+                        const cwd     = Task.projectRoot()
+                        const output  = fs.openSync(outFile, "w")
+                        let child: ReturnType<typeof spawn>
+                        try {
+                            child = spawn(process.execPath, [ cliEntry(), ...args ], {
+                                cwd, env: sessionEnv(), detached: true, stdio: [ "ignore", output, output ]
+                            })
+                        }
+                        finally {
+                            fs.closeSync(output)
+                        }
+                        setLaunch({ restarting: true })
+                        const limit = setTimeout(() => child.kill("SIGTERM"), FLEET_CLI_MS)
+                        let ended   = false
+                        const done  = (message: string | null) => {
+                            if (ended)
+                                return
+                            ended = true
+                            clearTimeout(limit)
+                            if (message !== null)
+                                log.write("warning", `board: restart of the fleet failed: ${message}`)
+                            setLaunch({
+                                restarting: false,
+                                failure:    message !== null ? `restarting the fleet failed: ${message}` : null
+                            })
+                        }
+                        child.on("error", (err) => done(err.message))
+                        child.on("exit", (code, signal) => {
+                            const stderr = fs.existsSync(outFile) ? fs.readFileSync(outFile, "utf8") : ""
+                            done(code === 0 ? null : cliError({ stderr, shortMessage: signal ?? `exit code ${code}` }))
+                        })
+                        child.unref()
+                        return h.response({ ok: true })
+                    }
+                    const result = await cliRun(args, FLEET_CLI_MS)
+                    if (!result.failed) {
+                        setLaunch({ failure: null })
+                        return h.response({ ok: true })
+                    }
+                    const message = cliError(result)
+                    log.write("warning", `board: start of the fleet failed: ${message}`)
+                    setLaunch({ failure: `starting the fleet failed: ${message}` })
+                    return h.response({ error: message }).code(500)
+                })
+            }
+            catch (err: unknown) {
+                if (err instanceof FleetRefusal)
+                    return h.response({ error: err.message }).code(FLEET_STATUS[err.reason])
+                throw err
+            }
         })
     })
 }
