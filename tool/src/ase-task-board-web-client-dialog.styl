@@ -693,8 +693,9 @@
         &:hover
             opacity: 0.8
 
-/*  the icon buttons of the header of the task dialog and of the bar of a chat,
-    each in a small rounded box with a grey border  */
+/*  the icon buttons of the header of the task dialog and of the bar of a chat, and the buttons of
+    the status line of the fleet, each in a small rounded box with a grey border (muted while "off",
+    but still clickable)  */
 .dbtn
     min-width: 24px
     padding: 1px 5px
@@ -711,6 +712,9 @@
     &:disabled
         opacity: 0.35
         cursor: default
+    &.off, &.off:hover
+        border-color: var(--c-mute)
+        color: var(--c-mute)
 
 /*  on touch devices: the key hints of the task dialog as buttons (see the key hints of the footer, and while
     nothing is left of them, without their bar), the larger icon buttons and popup buttons, and the popups
