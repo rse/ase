@@ -136,6 +136,20 @@
         flex: 1
         min-width: 0
         min-height: 0
+
+    /*  the pane of the section of the selected agent in the fleet configuration, spanning both
+        columns, with its wrapped values (a prompt with the argument hint of its skill beneath, and
+        an error)  */
+    .afleet
+        grid-column: 1 / -1
+        .awrap
+            white-space: normal
+            overflow-wrap: anywhere
+        .ahint
+            display: block
+            color: var(--c-mute)
+            font-size: 0.8125rem
+            font-weight: normal
     .alist
         flex: 1
         min-height: 0
