@@ -19,7 +19,7 @@ import { userId }                from "./ase-service-otel-common.js"
 import { Config }                from "./ase-config-core.js"
 import { configSchema, webColorDefaults, webColorNames } from "./ase-config-schema.js"
 import { paletteColors }         from "./ase-task-board-tui-style.js"
-import { buildBoard, boardToWire, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents } from "./ase-task-board-core.js"
+import { buildBoard, boardToWire, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents, watchFleet } from "./ase-task-board-core.js"
 import { diffHunks, diffMarkdown, diffMarksToHTML } from "./ase-task-board-diff.js"
 import { layoutGraph, drawGraphSVG } from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, drawFlowSVG } from "./ase-task-board-flow.js"
@@ -404,6 +404,20 @@ const pushedAgents = (): { presence: string, logs: AgentsLogs } => ({
     presence: pushedPresence,
     logs:     Object.fromEntries([ ...pushedLogs ].map(([ id, lines ]) => [ id, { reset: true, lines } ]))
 })
+
+/*  the state of the fleet configuration, as pushed to the web boards (once known), and its
+    watcher, running alongside the change watcher  */
+let pushedFleet = ""
+let stopFleet: (() => void) | null = null
+
+/*  push the state of the fleet configuration to all event stream clients, if it changed  */
+const pushFleet = (view: unknown): void => {
+    const data = JSON.stringify(view)
+    if (data !== pushedFleet) {
+        pushedFleet = data
+        emitRaw("fleet", data)
+    }
+}
 
 /*  the kind and connection state of the task store, as reported by the change watcher  */
 let storeState: StoreState | null = null
@@ -959,10 +973,10 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
         handler: (_request, h) => h.response({ ok: true, build: BOARD_BUILD })
     })
 
-    /*  the change event stream: the watcher (which also notices changes
-        of the lifecycle mode) and the agents watcher run only while at least one client
-        is connected, and every client gets the task store state and the agents on connect
-        and on each change  */
+    /*  the change event stream: the watcher (which also notices changes of the lifecycle
+        mode), the agents watcher, and the fleet watcher run only while at least one client is
+        connected, and every client gets the task store state, the agents, and the fleet state
+        on connect and on each change  */
     server.route({
         method:  "GET",
         path:    "/task-board/events",
@@ -989,13 +1003,16 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                         log.write("warning", `board: stopping watcher failed: ${err instanceof Error ? err.message : String(err)}`)
                     })
                     stopAgents?.()
+                    stopFleet?.()
                     if (agentsTimer !== null)
                         clearTimeout(agentsTimer)
                     stopWatch   = null
                     stopAgents  = null
+                    stopFleet   = null
                     agentsTimer = null
                     storeState  = null
                     agentsState = null
+                    pushedFleet = ""
                 }
             }
 
@@ -1013,6 +1030,7 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                     pushedPresence = ""
                     pushedLogs     = new Map()
                     stopAgents     = watchAgents(log, scheduleAgents)
+                    stopFleet      = watchFleet(log, pushFleet)
                 }
                 catch (err: unknown) {
                     release()
@@ -1029,6 +1047,10 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                     stream.write(`event: agents\ndata: ${presence}\n\n`)
                     stream.write(`event: logs\ndata: ${JSON.stringify(logs)}\n\n`)
                 }
+
+                /*  the fleet state once pushed (else the pending first push reaches this client, too)  */
+                if (pushedFleet !== "")
+                    stream.write(`event: fleet\ndata: ${pushedFleet}\n\n`)
             }
             request.raw.res.on("close", release)
             stream.write(": connected\n\n")

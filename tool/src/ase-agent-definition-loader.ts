@@ -341,6 +341,28 @@ export const loadDefinition = async (spec: string, chain: string[] = []): Promis
     return loaded
 }
 
+/*  whether loading the definition <spec> (see "loadDefinition") runs code, i.e., whether it or one
+    of its base definitions is a TypeScript or JavaScript file (where an unreadable or invalid
+    definition is not, as its loading fails without running any)  */
+export const definitionInCode = (spec: string, chain: string[] = []): boolean => {
+    if (spec.startsWith("builtin:"))
+        return false
+    const file = path.resolve(spec)
+    if (/\.(?:[cm]?js|m?ts)$/i.test(file))
+        return true
+    if (!/\.ya?ml$/i.test(file) || chain.includes(file))
+        return false
+    try {
+        const data: unknown = YAML.parse(fs.readFileSync(file, "utf8"))
+        const base = typeof data === "object" && data !== null && "definition" in data ? data.definition : undefined
+        return typeof base === "string" && definitionInCode(base.startsWith("builtin:") ? base :
+            path.resolve(path.dirname(file), base), [ ...chain, file ])
+    }
+    catch (_err) {
+        return false
+    }
+}
+
 /*  load the definition file <file>: a YAML, TypeScript, or JavaScript file (see "loadDefinition")  */
 const loadDefinitionFile = async (file: string): Promise<LoadedDefinition> => {
     let data: unknown
