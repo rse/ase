@@ -5,28 +5,39 @@
 -->
 
 <!--  the agents view: the master list "agents" of the agents as cards (name and state, kind and
-      mode of operation, and the ids of the tasks it is busy with, else "none (waiting)"), and on the
-      right the pane of the operation of the selected agent (its name inversely with the agent icon,
-      its title in bold, and its description),
-      below it two equally wide panes of the selected agent: its process (host, process id, user
-      name and id, and working directory, cut at its start) and its accounting (uptime, age of its
-      heartbeat, and total and last usage of the agent tool), and below them the
-      detail view "agent log" with the recent processing log of the selected agent (with the task ids
-      inverse), with its lines broken and following its bottom unless scrolled up  -->
+      mode of operation, and the ids of the tasks it is busy with, else "none (waiting)"), below the
+      status line of the fleet, including the agents of the fleet configuration not running, and on
+      the right the pane of the operation of the selected agent (its name inversely with the agent
+      icon, its title in bold, and its description), below it two equally wide panes of the selected
+      agent: its process (host, process id, user name and id, and working directory, cut at its
+      start) and its accounting (uptime, age of its heartbeat, and total and last usage of the agent
+      tool), and below them the detail view "agent log" with the recent processing log of the
+      selected agent (with the task ids inverse), with its lines broken and following its bottom
+      unless scrolled up  -->
 <template>
     <div v-show="view === 'agents'" id="agents">
         <section class="amaster">
             <div class="atitle">Agents</div>
+            <div v-if="fleet !== null" class="astatus">
+                <span>fleet: <b>{{ fleet.running ? "running" : "not running" }}</b></span>
+                <span class="sep">·</span><span><b>{{ fleetActive }}</b> of <b>{{ fleetConfigured }}</b> agents active</span>
+                <template v-if="fleet.changed"><span class="sep">·</span><span>configuration changed since start</span></template>
+                <span class="spacer"></span>
+                <div v-if="fleet.error !== null" class="aerr">{{ fleet.error }}</div>
+            </div>
             <div class="alist">
-                <div v-if="agentList.length === 0" class="aempty" :class="{ off: agents !== null && !agents.connected }">{{ agentsEmpty }}</div>
-                <div v-for="a in agentList" :key="a.id" class="acard" :class="{ sel: a.id === agentSel?.id, busy: a.state === 'busy' }"
-                    @click="selectAgent(a.id)">
-                    <div class="aname"><span class="abadge"><span class="aicon">⚉</span> {{ a.name }}</span></div>
-                    <span class="abeat">{{ beatOf(a.id) ? "♥" : "♡" }}</span>
+                <div v-if="agentCards.length === 0" class="aempty" :class="{ off: agents !== null && !agents.connected }">{{ agentsEmpty }}</div>
+                <div v-for="c in agentCards" :key="c.id" class="acard" :class="{ sel: c.id === agentCard?.id, busy: c.agent?.state === 'busy', off: c.state === 'inactive' }"
+                    @click="selectAgent(c.id)">
+                    <div class="aname">
+                        <span class="abadge"><span class="aicon">⚉</span> {{ c.name }}</span>
+                        <span v-if="fleetExists" class="astate" :class="c.state" :title="agentStates[c.state]">{{ c.state }}</span>
+                    </div>
+                    <span v-if="c.agent !== null" class="abeat">{{ beatOf(c.agent.id) ? "♥" : "♡" }}</span>
                     <div class="afields">
-                        <span>kind:</span><b class="aval">{{ a.kind }}</b>
-                        <span>mode:</span><b class="aval">{{ typeof a.mode === "string" && a.mode !== "" ? a.mode : "none" }}</b>
-                        <span>task:</span><span class="aval atasks"><b v-if="a.tasks.length === 0">none (waiting)</b><span v-for="id in a.tasks" :key="id" class="atask">≡ {{ id }}</span></span>
+                        <span>kind:</span><b class="aval">{{ c.kind }}</b>
+                        <span>mode:</span><b class="aval">{{ cardMode(c) }}</b>
+                        <span>task:</span><span class="aval atasks"><b v-if="(c.agent?.tasks.length ?? 0) === 0">{{ c.agent !== null ? "none (waiting)" : "none" }}</b><span v-for="id in c.agent?.tasks ?? []" :key="id" class="atask">≡ {{ id }}</span></span>
                     </div>
                 </div>
             </div>
@@ -34,16 +45,16 @@
         <div class="aright">
             <section class="aop">
                 <div class="atitle">Operation</div>
-                <div v-if="agentSel === null" class="aempty" :class="{ off: agents !== null && !agents.connected }">{{ agentsEmpty }}</div>
+                <div v-if="agentCard === null" class="aempty" :class="{ off: agents !== null && !agents.connected }">{{ agentsEmpty }}</div>
                 <div v-else class="aoptext">
-                    <div class="aophead"><span class="abadge"><span class="aicon">⚉</span> {{ agentSel.name }}</span><b v-if="agentSel.title">{{ agentSel.title }}</b><span v-else-if="!agentSel.description" class="aempty">(no operation title and description)</span></div>
-                    <div v-if="agentSel.description" class="aopdesc">{{ agentSel.description }}</div>
+                    <div class="aophead"><span class="abadge"><span class="aicon">⚉</span> {{ agentCard.name }}</span><b v-if="(agentOp?.title ?? '') !== ''">{{ agentOp?.title }}</b><span v-else-if="(agentOp?.description ?? '') === ''" class="aempty">(no operation title and description)</span></div>
+                    <div v-if="(agentOp?.description ?? '') !== ''" class="aopdesc">{{ agentOp?.description }}</div>
                 </div>
             </section>
             <div class="ainfos">
                 <section v-for="p in panes" :key="p.title" class="ainfo">
                     <div class="atitle">{{ p.title }}</div>
-                    <div v-if="agentSel === null" class="aempty" :class="{ off: agents !== null && !agents.connected }">{{ agentsEmpty }}</div>
+                    <div v-if="agentSel === null" class="aempty" :class="{ off: agents !== null && !agents.connected }">{{ paneEmpty }}</div>
                     <div v-else class="afields">
                         <template v-for="f in p.fields" :key="f.name"><span>{{ f.name }}</span><b class="aval" :class="{ astart: f.start }" :title="f.value"><span dir="ltr">{{ f.value }}</span></b></template>
                     </div>
@@ -63,14 +74,27 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, defineComponent, h } from "vue"
 import {
-    type Agent, type AgentLine, type AgentUsage,
-    view, agents, agentLogs, agentList, agentSel, logEl, logStick, agentNow,
+    type Agent, type AgentLine, type AgentUsage, type AgentCard,
+    view, agents, agentsKnown, agentLogs, agentCards, agentCard, agentSel, agentOp, agentStates, fleet, fleetExists, logEl, logStick, agentNow,
     agentDuration, selectAgent, beatOf
 } from "./ase-task-board-web-client-model"
 
-/*  the text shown without any agents  */
-const agentsEmpty = computed(() => agents.value === null || !agents.value.connected ?
-    "agent relay unreachable — reconnecting …" : "no agents running")
+/*  the text shown without any agents, and the one shown instead of the details of an agent not
+    running  */
+const agentsEmpty = computed(() => agents.value !== null && !agents.value.connected ?
+    "agent relay unreachable — reconnecting …" : agentsKnown.value ? "no agents" : "loading agents …")
+const paneEmpty   = computed(() => agentCard.value !== null ? "not running" : agentsEmpty.value)
+
+/*  the numbers of the agents active and of all agents configured in the fleet configuration  */
+const fleetActive     = computed(() => fleet.value?.agents.filter((e) => e.section === "active").length ?? 0)
+const fleetConfigured = computed(() => fleet.value?.agents.filter((e) => e.section !== "none").length ?? 0)
+
+/*  the mode of an agent card (as announced by its running agent, else as resolved from its
+    configuration, "in code" for a definition in code, which the board does not resolve)  */
+const cardMode = (card: AgentCard) => {
+    const mode = card.agent?.mode ?? card.entry?.mode ?? ""
+    return mode !== "" ? mode : card.entry?.code === true ? "in code" : "none"
+}
 
 /*  the uptime of an agent (the duration since its start, measured up to its latest heartbeat)  */
 const agentUptime = (agent: Agent) =>
@@ -136,7 +160,8 @@ const AgentLog = defineComponent({
         return () => {
             const agent = agentSel.value
             if (agent === null)
-                return h("div", { class: [ "aempty", { off: agents.value !== null && !agents.value.connected } ] }, agentsEmpty.value)
+                return h("div", { class: [ "aempty", { off: agents.value !== null && !agents.value.connected } ] },
+                    paneEmpty.value)
             const lines = agentLogs.value.get(agent.id) ?? []
             if (lines.length === 0)
                 return h("div", { class: "aempty" }, "(no processing log lines yet)")
