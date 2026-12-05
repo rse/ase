@@ -507,12 +507,12 @@ the configuration and of the fleet. The board manages this file only: a
 fleet run with another configuration file is shown as running, but never
 as changed.
 
-The line `fleet:` above the cards shows whether the fleet runs, how many
-of its configured agents are active (e.g., `5 of 9 agents active`),
-whether the configuration changed since the fleet loaded it (as a change
-applies at the next fleet start), and the error of the configuration, if
-invalid, in the signal color. Each card shows its state besides its
-name:
+The line `fleet:` above the cards shows whether the fleet runs (or
+restarts), how many of its configured agents are active (e.g., `5 of 9
+agents active`), whether `fleet.yaml` was modified since the fleet
+loaded it (as a change applies at the next fleet start), and the error
+of the configuration, if invalid (then without the count), in the signal
+color. Each card shows its state besides its name:
 
 - `running`: the agent runs.
 - `restarting`: the agent is a member of the running fleet, which
@@ -547,6 +547,20 @@ resulting configuration is valid, else it shows the error and leaves the
 file untouched. Like the chats, it requires the authentication of the
 service (see `ase-service`(1)). A change applies at the next start of
 the fleet.
+
+The button `start fleet` resp. `restart fleet` in the line `fleet:` (or
+`F`) starts the fleet with the configuration file, resp. restarts the
+running one, after a confirmation naming the busy agents of a restart. A
+start waits until the fleet is ready and shows the error of a failure,
+while a restart, which can take long, is run in the background and
+followed in the line `fleet:`, which shows `restarting` meanwhile, where
+every further start or restart is refused. The failure of the last start
+or restart stays in the line in the signal color until the next one
+succeeds. An invalid configuration is refused at once with its error
+(the button is muted), and so are a restart of a fleet run with another
+configuration file and a configuration running the fleet in the
+foreground. Like the chats, it requires the authentication of the
+service (see `ase-service`(1)).
 
 ### Fleet Chat in the Agent Logs View (web board only)
 
@@ -718,6 +732,8 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
   (web board only). See **Fleet in the Agent Logs View**.
 - `x`, `Alt`+`X`: Show or hide the fleet chat (web board only). See
   **Fleet Chat in the Agent Logs View**.
+- `F`: Start the fleet, resp. restart the running fleet, after a
+  confirmation (web board only). See **Fleet in the Agent Logs View**.
 - `Alt`+`Y`: Move the focus between the view and the shown fleet chat
   (web board only). See **Fleet Chat in the Agent Logs View**.
 
@@ -822,9 +838,11 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 
 ### Deletion Confirmation
 
-- `y`: Delete the task.
+- `y`: Delete the task (resp. start or restart the fleet, in the web
+  board).
 - `n`, `ESC`: Cancel (also a click outside of the popup).
-- `←`/`→`, `Tab`: Switch between the `delete` and `cancel` buttons.
+- `←`/`→`, `Tab`: Switch between the `delete` (resp. `start` or
+  `restart`) and `cancel` buttons.
 - `⏎`, `SPACE`: Press the selected button (default: `cancel`; also a
   click onto a button).
 

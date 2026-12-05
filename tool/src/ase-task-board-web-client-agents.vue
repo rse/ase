@@ -15,18 +15,29 @@
       of its heartbeat, and total and last usage of the agent tool), and below them the detail view
       "agent log" with the recent processing log of the selected agent (with the task ids inverse),
       with its lines broken and following its bottom unless scrolled up, which the fleet chat takes
-      the place of while shown (opened by the button of the status line of the fleet)  -->
+      the place of while shown (opened by the button of the status line of the fleet, where the
+      other button starts resp. restarts the fleet)  -->
 <template>
     <div v-show="view === 'agents'" id="agents">
         <section class="amaster">
             <div class="atitle">Agents</div>
             <div v-if="fleet !== null" class="astatus">
-                <span>fleet: <b>{{ fleet.running ? "running" : "not running" }}</b></span>
-                <span class="sep">·</span><span><b>{{ fleetActive }}</b> of <b>{{ fleetConfigured }}</b> agents active</span>
-                <template v-if="fleet.changed"><span class="sep">·</span><span>configuration changed since start</span></template>
+                <span>fleet: <b>{{ fleet.restarting ? "restarting" : fleet.running ? "running" : "not running" }}</b></span>
+                <template v-if="fleet.error === null">
+                    <span class="sep">·</span>
+                    <span><b>{{ fleetActive }}</b> of <b>{{ fleetConfigured }}</b> agents active</span>
+                </template>
+                <template v-if="fleet.changed">
+                    <span class="sep">·</span><span>fleet.yaml modified since start</span>
+                </template>
                 <span class="spacer"></span>
-                <button class="dbtn" title="chat to create new agents and skills (x)" @mousedown.prevent @click="toggleFleetChat()">❯ fleet chat</button>
+                <button v-if="fleet.exists" class="dbtn" :class="{ off: fleet.error !== null || fleet.restarting }"
+                    :title="`${fleet.running ? 'restart' : 'start'} the fleet (F)`" @mousedown.prevent
+                    @click="confirmFleetStart()">{{ fleet.running ? "restart" : "start" }} fleet</button>
+                <button class="dbtn" title="chat to create new agents and skills (x)" @mousedown.prevent
+                    @click="toggleFleetChat()">❯ fleet chat</button>
                 <div v-if="fleet.error !== null" class="aerr">{{ fleet.error }}</div>
+                <div v-if="fleet.failure !== null" class="aerr">{{ fleet.failure }}</div>
             </div>
             <div class="alist">
                 <div v-if="agentCards.length === 0" class="aempty" :class="{ off: agents !== null && !agents.connected }">{{ agentsEmpty }}</div>
@@ -97,7 +108,7 @@ import {
     view, agents, agentsKnown, agentLogs, agentCards, agentCard, agentSel, agentOp, agentStates, fleet, fleetExists, fleetValid, logEl, logStick, agentNow,
     agentDuration, selectAgent, beatOf
 } from "./ase-task-board-web-client-model"
-import { setAgentActive } from "./ase-task-board-web-client-control"
+import { setAgentActive, confirmFleetStart } from "./ase-task-board-web-client-control"
 import { chatFleet, fleetChat, toggleFleetChat } from "./ase-task-board-web-client-chat"
 import Chat from "./ase-task-board-web-client-chat.vue"
 

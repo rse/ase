@@ -219,15 +219,20 @@ const ENV_DROP = [
     "CODEX_THREAD_ID", "CODEX_SESSION_ID"
 ]
 
-/*  the environment of the agent tool of a chat: the own one without the variables above, with
-    the task <task> (if not empty) as the active task of its session (see "ase hook session-start")  */
-const chatEnv = (task: string): Record<string, string> => {
+/*  the own environment without the variables above (also used to start the fleet from the web
+    board)  */
+export const sessionEnv = (): Record<string, string> => {
     const env: Record<string, string> = {}
     for (const [ key, value ] of Object.entries(process.env))
         if (value !== undefined && !ENV_DROP.includes(key) && !key.startsWith("ASE_SERVICE_"))
             env[key] = value
-    return task !== "" ? { ...env, ASE_TASK_ID: task } : env
+    return env
 }
+
+/*  the environment of the agent tool of a chat: the own one without the variables above, with the
+    task <task> (if not empty) as the active task of its session (see "ase hook session-start")  */
+const chatEnv = (task: string): Record<string, string> =>
+    task !== "" ? { ...sessionEnv(), ASE_TASK_ID: task } : sessionEnv()
 
 /*  the invocation of the agent tool of a chat: its program, arguments, working directory,
     and environment  */

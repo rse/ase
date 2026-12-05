@@ -102,7 +102,8 @@ export type FleetAgent  = {
 }
 export type Fleet      = {
     file: string, exists: boolean, error: string | null, running: boolean, changed: boolean,
-    host: string, members: Record<string, number | null>, agents: FleetAgent[]
+    host: string, members: Record<string, number | null>, agents: FleetAgent[], restarting: boolean,
+    failure: string | null
 }
 
 /*  the key bindings of the task plan editor (see "board.web.editor.keymap")  */
@@ -204,6 +205,8 @@ const busyLabel = (url: string, opts?: RequestInit): BusyLabel => {
         const { id, status } = JSON.parse(opts.body) as { id: string, status: string }
         return { text: "moving task", id, suffix: `to ${status}` }
     }
+    if (url.endsWith("/api/fleet/start"))
+        return { text: `${fleet.value?.running === true ? "restarting" : "starting"} fleet` }
     const agent = /\/api\/fleet\/agent\/([^/?]+)$/.exec(url)?.[1]
     if (agent !== undefined)
         return { text: `saving fleet section of agent "${decodeURIComponent(agent)}"` }

@@ -13,7 +13,7 @@ import {
     api, groupItems, rowLanes, relocate, setHeights, lanePreview, stopSnap, laneGeometry, snapLane,
     board, actionError, view, graph, task, sel, grow, editing, confirm, transfer, assign, prompt, watched,
     tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl,
-    agentList, agentCards, agentCard, fleetValid, logEl, showFlowAgent,
+    agentList, agentCards, agentCard, fleet, fleetValid, logEl, showFlowAgent,
     surface, growable, grown, openTask, closeTask, clearDiff, selectTab, selectAgent, toggle, cycleView, stepStatsRange,
     notify, notifyStop, notifyClear, popupOpen
 } from "./ase-task-board-web-client-model"
@@ -659,9 +659,45 @@ export const setAgentActive = async (name: string, active: boolean) => {
             "deactivated (not started at the next fleet start)"}`)
 }
 
+/*  start resp. restart the fleet (the service then pushes the changed fleet)  */
+const startFleet = async (action: "start" | "restart") => {
+    const res = await api<{ ok: boolean }>("/task-board/api/fleet/start", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ action })
+    })
+    if (res.error !== undefined)
+        actionError.value = `${action}ing the fleet failed: ${res.error}`
+    else
+        notify(action === "start" ? "fleet started" : "fleet restarting")
+}
+
+/*  ask for the confirmation of a start of the fleet, resp. of a restart of the running fleet
+    (naming its busy agents), where an invalid configuration is refused at once with its error  */
+export const confirmFleetStart = () => {
+    if (fleet.value === null || !fleet.value.exists)
+        return
+    const action = fleet.value.running ? "restart" : "start"
+    if (fleet.value.error !== null || fleet.value.restarting) {
+        actionError.value = `${action}ing the fleet failed: ` +
+            (fleet.value.error ?? "fleet: a restart of the fleet is in progress")
+        return
+    }
+    const busy = agentCards.value.filter((c) => c.agent?.state === "busy").map((c) => c.name)
+    const note = `${busy.length} ${busy.length === 1 ? "agent" : "agents"} busy: ${busy.join(", ")}`
+    askConfirm({
+        ask:       `${action === "restart" ? "Restart" : "Start"} fleet`,
+        note:      busy.length > 0 ? note : undefined,
+        yes:       action,
+        cancelled: `${action}ing the fleet cancelled`,
+        run:       () => startFleet(action)
+    })
+}
+
 /*  in the agents view, the arrows select an agent card of the master list, "a" activates resp.
-    deactivates its agent (if configured), "x" shows or hides the fleet chat, while Shift with the
-    arrows (by a line), PgUp/PgDn, and Home/End scroll the agent log of the detail view  */
+    deactivates its agent (if configured), "x" shows or hides the fleet chat, "F" starts resp.
+    restarts the fleet, while Shift with the arrows (by a line), PgUp/PgDn, and Home/End scroll the
+    agent log of the detail view  */
 const onAgentsKey = (ev: KeyboardEvent) => {
     if (ev.target instanceof HTMLInputElement || ev.ctrlKey || ev.metaKey || ev.altKey)
         return
@@ -676,6 +712,8 @@ const onAgentsKey = (ev: KeyboardEvent) => {
         setAgentActive(agentCard.value.name, agentCard.value.entry.section !== "active")
     else if (ev.key === "x")
         toggleFleetChat()
+    else if (ev.key === "F")
+        confirmFleetStart()
     else if (el !== null && (ev.key === "PageUp" || ev.key === "PageDown"))
         el.scrollBy({ top: (ev.key === "PageUp" ? -1 : 1) * Math.round(el.clientHeight * 0.9) })
     else if (el !== null && (ev.key === "Home" || ev.key === "End"))
