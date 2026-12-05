@@ -82,7 +82,7 @@
                     <div v-if="editing === null && planPos !== null" class="dpos">[ {{ planPos }} ]</div>
                 </div>
                 <div v-if="chatTask === task.id" class="dsplit" title="resize chat" @pointerdown="splitDown"></div>
-                <Chat v-if="chatTask === task.id" :id="task.id" :key="task.id" />
+                <Chat v-if="chatTask === task.id" :key="task.id" :target="taskChat(task.id)" />
             </div>
 
             <!--  the footer: the key hints (those of the task dialog itself toggled by "?")  -->
@@ -108,7 +108,7 @@ import {
 import {
     editorEl, startEdit, saveEdit, stopEdit, leaveEdit, discardEdit, restoreDraft, dropDraft
 } from "./ase-task-board-web-client-editor"
-import { chatTask, chatFocused, toggleChat } from "./ase-task-board-web-client-chat"
+import { chatTask, chatFocused, toggleChat, taskChat } from "./ase-task-board-web-client-chat"
 
 /*  the document of the selected tab, themed only when it changes, as a theme
     change adjusts the root element of the shown one and must not reload it  */
