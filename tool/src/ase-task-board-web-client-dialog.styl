@@ -616,8 +616,9 @@
         &:hover
             opacity: 0.8
 
-/*  the icon buttons of the header of the task dialog and of the bar of a chat,
-    each in a small rounded box with a grey border  */
+/*  the icon buttons of the header of the task dialog and of the bar of a chat, and the buttons of
+    the status line of the fleet, each in a small rounded box with a grey border (muted while "off",
+    but still clickable)  */
 .dbtn
     min-width: 24px
     padding: 1px 5px
@@ -631,6 +632,9 @@
     &:hover
         border-color: var(--c-signal)
         color: var(--c-signal)
+    &.off
+        border-color: var(--c-mute)
+        color: var(--c-mute)
 
 /*  the task id references to the predecessors and successors, filled
     like the task id boxes: accent for active, dim for done, else default  */

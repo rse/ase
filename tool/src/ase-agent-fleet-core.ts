@@ -55,7 +55,7 @@ type FleetRelay = {
 export type FleetPlan = {
     foreground: boolean
     relay:      FleetRelay | null
-    agents:     { name: string, kind: string, args: string[] }[]
+    agents:     { name: string, kind: string, args: string[], inCode: boolean }[]
 }
 
 /*  the process state of a running fleet: its configuration file, when it loaded it (in ms since the
@@ -315,7 +315,7 @@ const planFleet = async (log: Log, kinds: AgentKinds, file: string, data: Sectio
         if (name === "fleet" || name === "relay" || name === "default")
             continue
         const { kind, args, def } = await resolveAgent(kinds, file, name, data[name], defaults, relay !== null, code)
-        agents.push({ name, kind, args })
+        agents.push({ name, kind, args, inCode: def === null })
 
         /*  the tag of an agent processing tasks serially only  */
         const tag   = def?.serial === true ? def.tag.name : ""
@@ -432,6 +432,8 @@ export type FleetView = {
     host:    string
     members: Record<string, number | null>
     agents:  FleetAgent[]
+    restarting: boolean
+    failure: string | null
 }
 
 /*  the argument hint of the skill <name> (optionally prefixed with its plugin "ase:") run by an
@@ -546,7 +548,10 @@ export const fleetState = async (log: Log): Promise<FleetView> => {
     const loaded  = running?.config === file ? running.loaded : undefined
     const mtime   = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs
     const changed = loaded !== undefined && mtime !== undefined && mtime > loaded
-    return { file, exists, error, running: running !== null, changed, host: os.hostname(), members, agents }
+    return {
+        file, exists, error, running: running !== null, changed, host: os.hostname(), members, agents,
+        restarting: launch.restarting, failure: launch.failure
+    }
 }
 
 /*  activate (resp. with <active> false deactivate) the agent section <name> in the configuration
@@ -587,8 +592,9 @@ export const toggleSection = (kinds: AgentKinds, text: string, name: string, act
     return lines.join(eol)
 }
 
-/*  a refused change of the fleet configuration, with its reason: an unknown agent, a conflict
-    with the current configuration, or an invalid resulting configuration  */
+/*  a refused change of the fleet configuration resp. start of the fleet, with its reason: an
+    unknown agent, a conflict with the current configuration resp. state, or an invalid
+    configuration  */
 export class FleetRefusal extends Error {
     constructor (public reason: "unknown" | "conflict" | "invalid", message: string) {
         super(message)
@@ -649,4 +655,58 @@ export const setAgentActive = (log: Log, name: string, active: boolean): Promise
         fs.mkdirSync(path.dirname(file), { recursive: true })
         await writeFileAtomic(file, changed)
     })
+}
+
+/*  the state of the start of the fleet by the board: whether a restart is in progress (which runs
+    in the background), and the failure of the last start or restart (until the next one
+    succeeds), changes of which are reported to the listeners (the watchers of the fleet)  */
+const launch: { restarting: boolean, failure: string | null } = { restarting: false, failure: null }
+const launchListeners = new Set<() => void>()
+export const setLaunch = (change: Partial<typeof launch>): void => {
+    Object.assign(launch, change)
+    for (const listener of launchListeners)
+        listener()
+}
+export const onLaunchChange = (listener: () => void): (() => void) => {
+    launchListeners.add(listener)
+    return () => { launchListeners.delete(listener) }
+}
+
+/*  the file the output of the restart of the fleet by the board goes to (as the restart must not
+    write into pipes of the service, which can stop meanwhile)  */
+export const fleetRestartLog = (): string => {
+    fs.mkdirSync(processDir(), { recursive: true })
+    return path.join(processDir(), "fleet-restart.log")
+}
+
+/*  prepare the <action> "start" resp. "restart" of the fleet with the configuration file of the
+    project (see "fleetFile"), and return that file and whether an agent has a definition in code
+    (which is checked by the start only), refusing an action not matching the state of the fleet
+    (as a start leaves a running fleet alone), a fleet run with another configuration file (which
+    the board does not manage), a configuration running the fleet in the foreground (which would
+    run in the request), a restart in progress, and an invalid configuration  */
+export const fleetStart = async (log: Log, action: "start" | "restart"):
+Promise<{ file: string, inCode: boolean }> => {
+    const file    = fleetFile()
+    const running = await fleetStatus()
+    if (launch.restarting)
+        throw new FleetRefusal("conflict", "fleet: a restart of the fleet is in progress")
+    if ((running !== null) !== (action === "restart"))
+        throw new FleetRefusal("conflict",
+            `fleet: cannot ${action} the fleet while it ${running !== null ? "runs" : "does not run"}`)
+    if (running !== null && running.config !== file)
+        throw new FleetRefusal("conflict", "fleet: the running fleet uses the configuration file " +
+            `"${running.config}", which the board does not manage`)
+    let plan: FleetPlan
+    try {
+        const quiet = quietly(log)
+        plan = await loadFleet(quiet, agentKindsDiscovered(quiet), file, { code: false })
+    }
+    catch (err: unknown) {
+        throw new FleetRefusal("invalid", err instanceof Error ? err.message : String(err))
+    }
+    if (plan.foreground)
+        throw new FleetRefusal("conflict",
+            "fleet: the configuration runs the fleet in the foreground (start it in a terminal)")
+    return { file, inCode: plan.agents.some((agent) => agent.inCode) }
 }

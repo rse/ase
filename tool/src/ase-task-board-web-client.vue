@@ -77,7 +77,8 @@ import BoardChats                               from "./ase-task-board-web-clien
 import TaskDialog                               from "./ase-task-board-web-client-dialog.vue"
 import BoardPopup                               from "./ase-task-board-web-client-popup.vue"
 import {
-    board, actionError, actionNote, view, sel, drag, scroll, filter, filterEl, agents, agentCard, agentOp, fleetExists, fleetValid, chatsEnabled, online, store, stats, statsRanges,
+    board, actionError, actionNote, view, sel, drag, scroll, filter, filterEl, agents, agentCard, agentOp, fleet,
+    fleetExists, fleetValid, chatsEnabled, online, store, stats, statsRanges,
     surface, titles, grown, agentLabel, setView, viewOrder, clearFilter, scrollBy, updateScroll, updateTabScroll,
     rowLanes, reload, login, startService, stopService, flowSel, flowAgents, viewLabels, viewCycleHint, watched, watchError, type AgentFlow, type View
 } from "./ase-task-board-web-client-model"
@@ -245,6 +246,8 @@ const hints     = computed(() => {
         { key: "↑/↓/Left-Click", action: "select agent" },
         ...(entry === undefined ? [] :
             [ { key: "a",       action: `${entry.section === "active" ? "deactivate" : "activate"} agent` } ]),
+        ...(!fleetExists.value ? [] :
+            [ { key: "F",       action: `${fleet.value?.running === true ? "restart" : "start"} fleet` } ]),
         { key: "⇈/⇊/⇱/⇲",       action: "page/top/bottom agent log" },
         { key: "⇧↑/⇧↓/Wheel",   action: "scroll agent log" }
     ], [
