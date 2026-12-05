@@ -28,6 +28,7 @@ import { ptyTermEnv }        from "./ase-pty-process.js"
 import type { PtySpec }      from "./ase-pty-process.js"
 import type { PtyClient }    from "./ase-pty-client.js"
 import type { ChatButton }   from "./ase-task-chat-buttons.js"
+import { Meta }              from "./ase-util-meta.js"
 
 /*  the options of a chat: the agent tool, the name of the session ("" for a new, unnamed one),
     the forced start of a new session under the name, the task id ("" for none), the additional
@@ -53,8 +54,9 @@ export const parseIdle = (value: string): number => {
     return Number(value)
 }
 
-/*  validate the name of a session given by the user (where the names of the sessions of
-    the task chats are "task:<task-id>", which hence never clash with them)  */
+/*  validate the name of a session given by the user (where the names of the sessions of the
+    task chats are "task:<task-id>", and of the fleet chat "board:fleet", which hence never
+    clash with them)  */
 export const validateSessionName = (name: string): void => {
     if (!/^[A-Za-z0-9#][A-Za-z0-9#_-]*$/.test(name))
         throw new Error(`chat: invalid session name "${name}" (expected [A-Za-z0-9#][A-Za-z0-9#_-]*)`)
@@ -217,15 +219,20 @@ const ENV_DROP = [
     "CODEX_THREAD_ID", "CODEX_SESSION_ID"
 ]
 
-/*  the environment of the agent tool of a chat: the own one without the variables above, with
-    the task <task> (if not empty) as the active task of its session (see "ase hook session-start")  */
-const chatEnv = (task: string): Record<string, string> => {
+/*  the own environment without the variables above (also used to start the fleet from the web
+    board)  */
+export const sessionEnv = (): Record<string, string> => {
     const env: Record<string, string> = {}
     for (const [ key, value ] of Object.entries(process.env))
         if (value !== undefined && !ENV_DROP.includes(key) && !key.startsWith("ASE_SERVICE_"))
             env[key] = value
-    return task !== "" ? { ...env, ASE_TASK_ID: task } : env
+    return env
 }
+
+/*  the environment of the agent tool of a chat: the own one without the variables above, with the
+    task <task> (if not empty) as the active task of its session (see "ase hook session-start")  */
+const chatEnv = (task: string): Record<string, string> =>
+    task !== "" ? { ...sessionEnv(), ASE_TASK_ID: task } : sessionEnv()
 
 /*  the invocation of the agent tool of a chat: its program, arguments, working directory,
     and environment  */
@@ -294,32 +301,48 @@ export const chatBusyScan = (state: ChatBusy, data: Buffer): void => {
 export const chatKey = (tool: Tool, session: string): string =>
     `chat:${tool}:${session}`
 
-/*  the start of the detachable chat about the task <id> by the ASE service itself (for the web
-    board, see "ase-task-board-web-server"), in the same session as "ase task chat --detachable",
-    in a terminal with all colors (as all clients, terminals and browsers, are emulating xterm),
-    in the fixed light color theme of Claude, as the web board shows the chat on a light
-    background, and identified as Ghostty, which its emulator is built on (so the inline images
-    of ASE use the Kitty Graphics Protocol, which the emulator renders)  */
-export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: number, rows: number): Promise<PtySpec> => {
-    Task.validateId(id)
-    const { cli, args, cwd, env } = await chatPrepare({
-        tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable: true
-    })
+/*  the start of a detachable chat (see <opts>) by the ASE service itself (for the web board, see
+    "ase-task-board-web-server"), in a terminal with all colors (as all clients, terminals and
+    browsers, are emulating xterm), in the fixed light color theme of Claude, as the web board shows
+    the chat on a light background, and identified as Ghostty, which its emulator is built on (so
+    the inline images of ASE use the Kitty Graphics Protocol, which the emulator renders)  */
+const chatBoardStart = async (log: Log, opts: ChatOptions, cols: number, rows: number): Promise<PtySpec> => {
+    const { cli, args, cwd, env } = await chatPrepare(opts)
 
     /*  Claude in the task board terminals runs without the "CLAUDEX_FLAGS" of the user  */
-    if (tool === "claude")
+    if (opts.tool === "claude")
         delete env.CLAUDEX_FLAGS
     const cfg = new Config("config", configSchema, log)
     cfg.read()
     return {
         file: cli,
-        args: [ ...args, ...(tool === "claude" ? [ "--settings", JSON.stringify({ theme: "light" }) ] : []) ],
+        args: [ ...args, ...(opts.tool === "claude" ? [ "--settings", JSON.stringify({ theme: "light" }) ] : []) ],
         cwd,
         env:  { ...ptyTermEnv(env), TERM_PROGRAM: "ghostty" },
         cols,
         rows,
         idle: parseIdle(String(cfg.get("agent.chat.idle")))
     }
+}
+
+/*  the start of the detachable chat about the task <id> by the ASE service itself (see
+    "chatBoardStart"), in the same session as "ase task chat --detachable"  */
+export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: number, rows: number): Promise<PtySpec> => {
+    Task.validateId(id)
+    const opts = { tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable: true }
+    return chatBoardStart(log, opts, cols, rows)
+}
+
+/*  the named session of the fleet chat (and so, with "chatKey", its pseudo-terminal session)  */
+export const FLEET_SESSION = "board:fleet"
+
+/*  the start of the detachable fleet chat by the ASE service itself (see "chatBoardStart"), in the
+    session above without a task, told to edit the fleet by the meta file "ase-chat-fleet.md" as
+    an appended system prompt, which only Claude takes (the other tools start without it)  */
+export const chatFleetStart = async (log: Log, tool: Tool, cols: number, rows: number): Promise<PtySpec> => {
+    const args = tool === "claude" ? [ "--append-system-prompt", Meta.read("chat-fleet") ] : []
+    const opts = { tool, session: FLEET_SESSION, fresh: false, task: "", args, detachable: true }
+    return chatBoardStart(log, opts, cols, rows)
 }
 
 /*  chat with the agent tool (see "chatPrepare") in the foreground, resp. (if detachable) in a

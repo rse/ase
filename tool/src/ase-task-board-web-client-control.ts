@@ -9,10 +9,11 @@
 import { ref, computed, nextTick, watch } from "vue"
 import Mousetrap                          from "mousetrap"
 import {
-    type Board, type Card, type Group, type Sel, type Surface,
+    type Board, type Card, type Confirm, type Group, type Sel, type Surface,
     api, groupItems, rowLanes, relocate, setHeights, lanePreview, stopSnap, laneGeometry, snapLane,
-    board, actionError, view, graph, task, sel, grow, editing, confirmDel, transfer, assign, prompt, watched,
-    tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl, agentList, agentSel, logEl, showFlowAgent,
+    board, actionError, view, graph, task, sel, grow, editing, confirm, transfer, assign, prompt, watched,
+    tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl,
+    agentList, agentCards, agentCard, fleet, fleetValid, logEl, showFlowAgent,
     surface, growable, grown, openTask, closeTask, clearDiff, selectTab, selectAgent, toggle, cycleView, stepStatsRange,
     notify, notifyStop, notifyClear, popupOpen
 } from "./ase-task-board-web-client-model"
@@ -20,15 +21,14 @@ import {
     startEdit, startNew, onEditorKey, focusEdit, forgetDraft
 } from "./ase-task-board-web-client-editor"
 import {
-    toggleChat, placeChat, chatTask, stepSplit, focusChat
+    toggleChat, toggleFleetChat, placeChat, chatTask, chatFleet, stepSplit, focusChat
 } from "./ase-task-board-web-client-chat"
 import { requestNameInvalid }             from "./ase-task-request-name"
 
 /*  delete a task (after its confirmation), closing its task dialog
     (the task viewer stays open and notices the vanished task on its reload),
     and forgetting its draft  */
-export const deleteTask = async (id: string) => {
-    confirmDel.value = null
+const deleteTask = async (id: string) => {
     const res = await api<{ ok: boolean }>(`/task-board/api/task/${encodeURIComponent(id)}`, { method: "DELETE" })
     if (res.error !== undefined && res.error !== `no task "${id}"`) {
         actionError.value = `deleting task "${id}" failed: ${res.error}`
@@ -47,16 +47,26 @@ export const deleteTask = async (id: string) => {
         closeTask()
 }
 
-/*  open the confirmation of a task deletion (with its cancel button selected), resp. cancel it  */
+/*  open the confirmation <ask> (with its cancel button selected), resp. run its action after
+    closing it, or cancel it, noting what <cancelled>  */
 export const confirmYes = ref(false)
-const confirmDelete = (id: string) => {
+const askConfirm = (ask: Confirm) => {
     confirmYes.value = false
-    confirmDel.value = id
+    confirm.value    = ask
 }
-export const cancelDelete = () => {
-    if (confirmDel.value !== null)
-        notify(`deleting task "${confirmDel.value}" cancelled`)
-    confirmDel.value = null
+export const runConfirm = () => {
+    const run = confirm.value?.run
+    confirm.value = null
+    run?.()
+}
+export const cancelConfirm = () => {
+    if (confirm.value !== null)
+        notify(confirm.value.cancelled)
+    confirm.value = null
+}
+const confirmDelete = (id: string) => {
+    const cancelled = `deleting task "${id}" cancelled`
+    askConfirm({ ask: "Delete task", id, yes: "delete", cancelled, run: () => deleteTask(id) })
 }
 
 /*  the current state of a task and the states reachable from it (from its actual status, if it
@@ -162,7 +172,7 @@ const openAssign = async (id: string) => {
         name = (res.plan.keys.find(([ k ]) => k === "Assignee")?.[1] ?? "").trim()
 
         /*  never open the popup over another one opened meanwhile  */
-        if (confirmDel.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null)
+        if (confirm.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null)
             return
     }
     assign.value = { id, name, typed: "" }
@@ -245,7 +255,7 @@ const openPrompt = async (id: string) => {
         text ??= res.prompt
 
         /*  never open the popup over another one opened meanwhile  */
-        if (confirmDel.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null)
+        if (confirm.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null)
             return
     }
     prompt.value = { id, text, name: null }
@@ -634,18 +644,76 @@ const laneStep = (b: Board, s: Sel, surf: Surface, back: boolean): Sel | undefin
 /*  the pixels of a line of the agent log, scrolled by Shift with the arrows  */
 const LOG_LINE = 20
 
-/*  in the agents view, the arrows select an agent of the master list, while Shift with the
-    arrows (by a line), PgUp/PgDn, and Home/End scroll the agent log of the detail view  */
+/*  activate resp. deactivate the agent <name> in the fleet configuration (the service then pushes
+    the changed fleet), noting that it applies at the next fleet start  */
+export const setAgentActive = async (name: string, active: boolean) => {
+    const res = await api<{ ok: boolean }>(`/task-board/api/fleet/agent/${encodeURIComponent(name)}`, {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ active })
+    })
+    if (res.error !== undefined)
+        actionError.value = `${active ? "activating" : "deactivating"} agent "${name}" failed: ${res.error}`
+    else
+        notify(`agent "${name}" ${active ? "activated (starts at the next fleet start)" :
+            "deactivated (not started at the next fleet start)"}`)
+}
+
+/*  start resp. restart the fleet (the service then pushes the changed fleet)  */
+const startFleet = async (action: "start" | "restart") => {
+    const res = await api<{ ok: boolean }>("/task-board/api/fleet/start", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ action })
+    })
+    if (res.error !== undefined)
+        actionError.value = `${action}ing the fleet failed: ${res.error}`
+    else
+        notify(action === "start" ? "fleet started" : "fleet restarting")
+}
+
+/*  ask for the confirmation of a start of the fleet, resp. of a restart of the running fleet
+    (naming its busy agents), where an invalid configuration is refused at once with its error  */
+export const confirmFleetStart = () => {
+    if (fleet.value === null || !fleet.value.exists)
+        return
+    const action = fleet.value.running ? "restart" : "start"
+    if (fleet.value.error !== null || fleet.value.restarting) {
+        actionError.value = `${action}ing the fleet failed: ` +
+            (fleet.value.error ?? "fleet: a restart of the fleet is in progress")
+        return
+    }
+    const busy = agentCards.value.filter((c) => c.agent?.state === "busy").map((c) => c.name)
+    const note = `${busy.length} ${busy.length === 1 ? "agent" : "agents"} busy: ${busy.join(", ")}`
+    askConfirm({
+        ask:       `${action === "restart" ? "Restart" : "Start"} fleet`,
+        note:      busy.length > 0 ? note : undefined,
+        yes:       action,
+        cancelled: `${action}ing the fleet cancelled`,
+        run:       () => startFleet(action)
+    })
+}
+
+/*  in the agents view, the arrows select an agent card of the master list, "a" activates resp.
+    deactivates its agent (if configured), "x" shows or hides the fleet chat, "F" starts resp.
+    restarts the fleet, while Shift with the arrows (by a line), PgUp/PgDn, and Home/End scroll the
+    agent log of the detail view  */
 const onAgentsKey = (ev: KeyboardEvent) => {
     if (ev.target instanceof HTMLInputElement || ev.ctrlKey || ev.metaKey || ev.altKey)
         return
-    const list = agentList.value
-    const idx  = list.findIndex((a) => a.id === agentSel.value?.id)
+    const list = agentCards.value
+    const idx  = list.findIndex((c) => c.id === agentCard.value?.id)
     const el   = logEl.value
     if (el !== null && (ev.key === "ArrowUp" || ev.key === "ArrowDown") && ev.shiftKey)
         el.scrollBy({ top: ev.key === "ArrowUp" ? -LOG_LINE : LOG_LINE })
     else if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && list.length > 0)
         selectAgent(list[Math.max(0, Math.min(list.length - 1, idx + (ev.key === "ArrowUp" ? -1 : 1)))].id)
+    else if (ev.key === "a" && fleetValid.value && agentCard.value !== null && agentCard.value.entry !== null)
+        setAgentActive(agentCard.value.name, agentCard.value.entry.section !== "active")
+    else if (ev.key === "x")
+        toggleFleetChat()
+    else if (ev.key === "F")
+        confirmFleetStart()
     else if (el !== null && (ev.key === "PageUp" || ev.key === "PageDown"))
         el.scrollBy({ top: (ev.key === "PageUp" ? -1 : 1) * Math.round(el.clientHeight * 0.9) })
     else if (el !== null && (ev.key === "Home" || ev.key === "End"))
@@ -902,16 +970,17 @@ const onBoardKey = (ev: KeyboardEvent) => {
     ev.preventDefault()
 }
 
-/*  answer the confirmation of a task deletion: "y" deletes, ESC or "n" cancels, the left/right
-    arrows and TAB/Shift+TAB switch the selected button, and RETURN or SPACE presses it, like in the
-    terminal board (with every key consumed, which also suppresses the single-key bindings)  */
-const onConfirmKey = (ev: KeyboardEvent, id: string) => {
+/*  answer a confirmation (of a task deletion, resp. a fleet start): "y" confirms, ESC or "n"
+    cancels, the left/right arrows and TAB/Shift+TAB switch the selected button, and RETURN or
+    SPACE presses it, like in the terminal board (with every key consumed, which also suppresses
+    the single-key bindings)  */
+const onConfirmKey = (ev: KeyboardEvent) => {
     const press = ev.key === "Enter" || ev.key === " "
     const plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey
     if ((plain && ev.key === "y") || (press && confirmYes.value))
-        deleteTask(id)
+        runConfirm()
     else if (ev.key === "Escape" || (plain && ev.key === "n") || press)
-        cancelDelete()
+        cancelConfirm()
     else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Tab")
         confirmYes.value = !confirmYes.value
     ev.preventDefault()
@@ -1048,9 +1117,20 @@ const inChat = (target: EventTarget | null): boolean =>
 /*  hide (suspend) the chat of the task dialog with Alt+X, resp. grow or shrink it with
     Alt+"+"/"-" (also with "=" for "+", as "+" is shifted on some keyboard layouts), only while
     the chat has the keys, like the terminal board (in the capture phase, before the terminal
-    emulator sees the key, and by its code resp. by the characters Option types on macOS)  */
+    emulator sees the key, and by its code resp. by the characters Option types on macOS),
+    where Alt+X shows or hides the fleet chat anywhere in the agents view  */
 const onChatKey = (ev: KeyboardEvent) => {
-    if (task.value === null || popupOpen.value || !ev.altKey || ev.ctrlKey || ev.metaKey || !inChat(ev.target))
+    if (popupOpen.value || !ev.altKey || ev.ctrlKey || ev.metaKey)
+        return
+    if (task.value === null) {
+        if (view.value === "agents" && ev.code === "KeyX") {
+            ev.preventDefault()
+            ev.stopImmediatePropagation()
+            toggleFleetChat()
+        }
+        return
+    }
+    if (!inChat(ev.target))
         return
     const grow = [ "+", "=", "±", "≠" ].includes(ev.key) || ev.code === "NumpadAdd" ? 1 :
         [ "-", "–" ].includes(ev.key) || ev.code === "NumpadSubtract" ? -1 : 0
@@ -1064,12 +1144,14 @@ const onChatKey = (ev: KeyboardEvent) => {
         toggleChat(task.value.id)
 }
 
-/*  move the keys between the task dialog (resp. its task plan editor) and the shown chat with
-    Alt+Y, like the terminal board (in the capture phase, before the terminal emulator resp. the
-    editor sees the key, and by its character, not its code, as the code follows the US layout,
-    which differs for "Y" on QWERTZ, and with the "¥" Option+Y types on macOS)  */
+/*  move the keys between the task dialog (resp. its task plan editor) resp. the agents view and the
+    shown chat with Alt+Y, like the terminal board (in the capture phase, before the terminal
+    emulator resp. the editor sees the key, and by its character, not its code, as the code
+    follows the US layout, which differs for "Y" on QWERTZ, and with the "¥" Option+Y types on
+    macOS)  */
 const onFocusKey = (ev: KeyboardEvent) => {
-    if (task.value === null || chatTask.value !== task.value.id
+    const fleet = task.value === null && view.value === "agents" && chatFleet.value
+    if ((!fleet && (task.value === null || chatTask.value !== task.value.id))
         || !ev.altKey || ev.ctrlKey || ev.metaKey || ![ "y", "Y", "¥" ].includes(ev.key))
         return
     ev.preventDefault()
@@ -1095,7 +1177,7 @@ const onKeyStart = (ev: KeyboardEvent) => {
         editorKeys.add(ev)
 }
 
-/*  dispatch a key to the deletion confirmation, the transfer popup, the assign popup,
+/*  dispatch a key to the confirmation, the transfer popup, the assign popup,
     the prompt popup, the task plan editor, the task dialog, or the board (except within the chat,
     except a key which meanwhile stopped the task plan editor, and except RETURN and SPACE on a
     focused button, like the view toggle of the header, which else would trigger two actions)  */
@@ -1107,8 +1189,8 @@ const onKey = (ev: KeyboardEvent) => {
         like in the terminal board  */
     if (editing.value === null && ![ "Shift", "Control", "Alt", "Meta" ].includes(ev.key))
         notifyClear()
-    if (confirmDel.value !== null)
-        onConfirmKey(ev, confirmDel.value)
+    if (confirm.value !== null)
+        onConfirmKey(ev)
     else if (transfer.value !== null)
         onTransferKey(ev, transfer.value)
     else if (assign.value !== null)

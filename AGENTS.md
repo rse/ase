@@ -37,6 +37,8 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         `ase util meta <name>`: the constitution, tenets, persona, dialog,
         control flow, getopt, and skill output conventions
         (`ase-{constitution,tenets,persona,dialog,control,getopt,skill}.md`),
+        the instructions of the fleet chat of the web board
+        (`ase-chat-fleet.md`),
         the common steps shared by groups of skills (`ase-common-*.md`),
         and the artifact formats
         (`ase-format-{meta,task,spec,changelog,agents}.md`), where the
@@ -163,9 +165,10 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         of each agent tool, for Codex created upfront through its app
         server, and the run of a detachable chat in a pseudo-terminal
         session of the service), where `task-chat` uses the named sessions
-        `task:<id>`, and `tool/src/ase-task-chat-buttons.ts`: the buttons of
-        the bar above the terminal of a task chat, sending keystrokes, shared
-        by the web board client and the terminal board
+        `task:<id>` (and the web board also starts the fleet chat in the
+        session `board:fleet`), and `tool/src/ase-task-chat-buttons.ts`: the
+        buttons of the bar above the terminal of a task chat, sending
+        keystrokes, shared by the web board client and the terminal board
 
     -   `tool/src/ase-pty-*.ts`: the detachable pseudo-terminal sessions
         of the service: `pty-process` for the sessions of arbitrary programs
@@ -321,9 +324,11 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
             agents
 
         -   `agent-process` for the `ase agent <kind> start|status|log|stop|restart`
-            commands of a single agent, and `agent-fleet` for the
+            commands of a single agent, `agent-fleet` for the
             `ase agent fleet` supervisor of multiple agents and the agent
-            relay
+            relay, and `agent-fleet-core` for the loading and validation of
+            its configuration, the state of the running fleet, and their
+            changes and start by the web board
 
         -   the agent relay, selected by `project.relay.url` and passing the
             live presence of the agents to the task boards:
@@ -552,10 +557,11 @@ Beyond `ase setup`, the CLI provides:
     -   `ase agent relay`: the per-user agent relay server, passing the
         live presence of the agents to the task boards
 
-    -   `ase agent fleet start|status|log|stop|restart`: a fleet of agents (and of
-        the relay) of a YAML configuration (initially created via `ase
-        agent fleet init`), run through a supervising process, restarting
-        every exited member with an exponential backoff
+    -   `ase agent fleet check|start|status|log|stop|restart`: a fleet of
+        agents (and of the relay) of a YAML configuration (initially
+        created via `ase agent fleet init`, validated via `check`), run
+        through a supervising process, restarting every exited member with
+        an exponential backoff
 
 -   `ase artifact`: the artifact kind resolution
 

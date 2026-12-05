@@ -55,6 +55,30 @@
     .amaster
         flex: 0 0 260px
 
+    /*  the status line of the fleet above the agent cards (a row to be extended flush right, with
+        its buttons apart), with its error in the signal color on a line of its own  */
+    .astatus
+        display: flex
+        flex-wrap: wrap
+        align-items: center
+        margin-bottom: 8px
+        color: var(--c-mute)
+        font-size: 0.8125rem
+        font-weight: bold
+        b
+            color: var(--c-text)
+        .dbtn + .dbtn
+            margin-left: 6px
+        .aerr
+            flex-basis: 100%
+    .aerr
+        color: var(--c-signal)
+
+    /*  the fleet chat in place of the agent log, filling its section without padding  */
+    .adetail.achat
+        padding: 0
+        overflow: hidden
+
     /*  the right side: the pane of the operation and the two equally wide panes of the selected agent above its log  */
     .aright
         flex: 1
@@ -119,6 +143,20 @@
         flex: 1
         min-width: 0
         min-height: 0
+
+    /*  the pane of the section of the selected agent in the fleet configuration, spanning both
+        columns, with its wrapped values (a prompt with the argument hint of its skill beneath, and
+        an error)  */
+    .afleet
+        grid-column: 1 / -1
+        .awrap
+            white-space: normal
+            overflow-wrap: anywhere
+        .ahint
+            display: block
+            color: var(--c-mute)
+            font-size: 0.8125rem
+            font-weight: normal
     .alist
         flex: 1
         min-height: 0
@@ -159,13 +197,26 @@
                 color: var(--c-signal)
         &.busy.sel
             background: var(--c-signal-ground)
+
+        /*  an inactive agent is dimmed  */
+        &.off
+            opacity: 0.6
     .aname
+        display: flex
+        align-items: center
         margin-bottom: 3px
         padding-right: 1.4em
         font-weight: bold
         white-space: nowrap
         overflow: hidden
         text-overflow: ellipsis
+
+    /*  the button activating resp. deactivating the agent, flush right in the head of its card  */
+    .aactive
+        margin-left: auto
+        min-width: 0
+        font-size: 0.75rem
+        font-weight: normal
 
     /*  the heart of the agent (filled for a second after each received heartbeat, else
         empty) in the top right corner inside the card, in the color of its card, and in
@@ -195,6 +246,20 @@
         background: var(--c-text)
     .aicon
         margin-right: 4px
+
+    /*  the state of the agent (running, restarting, configured, stopping, or inactive) behind its
+        name  */
+    .astate
+        margin-left: 8px
+        padding: 0 4px
+        border: 1px solid currentColor
+        border-radius: 3px
+        font-size: 0.75rem
+        font-weight: normal
+        &.configured, &.restarting, &.inactive
+            color: var(--c-mute)
+        &.stopping
+            color: var(--c-signal)
     .acard.busy .abadge
         background: var(--c-accent)
     .acard.sel .abadge

@@ -9,7 +9,10 @@ import fs                        from "node:fs"
 import crypto                    from "node:crypto"
 import { PassThrough }           from "node:stream"
 import { fileURLToPath }         from "node:url"
+import { stripVTControlCharacters } from "node:util"
+import { spawn }                 from "node:child_process"
 
+import { execa }                 from "execa"
 import type Hapi                 from "@hapi/hapi"
 import type { Marked }           from "marked"
 
@@ -19,7 +22,7 @@ import { userId }                from "./ase-service-otel-common.js"
 import { Config }                from "./ase-config-core.js"
 import { configSchema, webColorDefaults, webColorNames } from "./ase-config-schema.js"
 import { paletteColors }         from "./ase-task-board-tui-style.js"
-import { buildBoard, boardToWire, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents } from "./ase-task-board-core.js"
+import { buildBoard, boardToWire, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents, watchFleet } from "./ase-task-board-core.js"
 import { diffHunks, diffMarkdown, diffMarksToHTML } from "./ase-task-board-diff.js"
 import { layoutGraph, drawGraphSVG } from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, drawFlowSVG } from "./ase-task-board-flow.js"
@@ -32,8 +35,9 @@ import * as TaskFormat           from "./ase-task-format.js"
 import { parseTool }             from "./ase-setup-common.js"
 import type { Tool }             from "./ase-setup-common.js"
 import { SIZE_MAX }              from "./ase-pty-process.js"
+import type { PtySpec }          from "./ase-pty-process.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
-import { chatKey, chatTaskStart } from "./ase-chat-core.js"
+import { chatKey, chatTaskStart, chatFleetStart, FLEET_SESSION, sessionEnv } from "./ase-chat-core.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
 import pkg                       from "../package.json" with { type: "json" }
 
@@ -67,11 +71,12 @@ const clientAsset = (suffix: ".html" | ".css" | ".js" | "-restty.js"): string =>
     may keep it permanently (only for a persisted token on a fixed port, as the storage of the
     browser is bound to the port), and the capability (the token-derived signature) of a path,
     which authenticates the GET requests the browser sends without headers (the event stream
-    and the attachments embedded into documents)  */
+    and the attachments embedded into documents), and whether the service authenticates at all  */
 export interface BoardAuth {
-    token:      string
-    persist:    boolean
-    capability: (path: string) => string
+    token:         string
+    persist:       boolean
+    authenticated: boolean
+    capability:    (path: string) => string
 }
 
 /*  the one-time nonces of the web board logins, with their expiry times: "ase task board
@@ -404,6 +409,20 @@ const pushedAgents = (): { presence: string, logs: AgentsLogs } => ({
     presence: pushedPresence,
     logs:     Object.fromEntries([ ...pushedLogs ].map(([ id, lines ]) => [ id, { reset: true, lines } ]))
 })
+
+/*  the state of the fleet configuration, as pushed to the web boards (once known), and its
+    watcher, running alongside the change watcher  */
+let pushedFleet = ""
+let stopFleet: (() => void) | null = null
+
+/*  push the state of the fleet configuration to all event stream clients, if it changed  */
+const pushFleet = (view: unknown): void => {
+    const data = JSON.stringify(view)
+    if (data !== pushedFleet) {
+        pushedFleet = data
+        emitRaw("fleet", data)
+    }
+}
 
 /*  the kind and connection state of the task store, as reported by the change watcher  */
 let storeState: StoreState | null = null
@@ -959,10 +978,10 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
         handler: (_request, h) => h.response({ ok: true, build: BOARD_BUILD })
     })
 
-    /*  the change event stream: the watcher (which also notices changes
-        of the lifecycle mode) and the agents watcher run only while at least one client
-        is connected, and every client gets the task store state and the agents on connect
-        and on each change  */
+    /*  the change event stream: the watcher (which also notices changes of the lifecycle
+        mode), the agents watcher, and the fleet watcher run only while at least one client is
+        connected, and every client gets the task store state, the agents, and the fleet state
+        on connect and on each change  */
     server.route({
         method:  "GET",
         path:    "/task-board/events",
@@ -989,13 +1008,16 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                         log.write("warning", `board: stopping watcher failed: ${err instanceof Error ? err.message : String(err)}`)
                     })
                     stopAgents?.()
+                    stopFleet?.()
                     if (agentsTimer !== null)
                         clearTimeout(agentsTimer)
                     stopWatch   = null
                     stopAgents  = null
+                    stopFleet   = null
                     agentsTimer = null
                     storeState  = null
                     agentsState = null
+                    pushedFleet = ""
                 }
             }
 
@@ -1013,6 +1035,7 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                     pushedPresence = ""
                     pushedLogs     = new Map()
                     stopAgents     = watchAgents(log, scheduleAgents)
+                    stopFleet      = watchFleet(log, pushFleet)
                 }
                 catch (err: unknown) {
                     release()
@@ -1029,6 +1052,10 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                     stream.write(`event: agents\ndata: ${presence}\n\n`)
                     stream.write(`event: logs\ndata: ${JSON.stringify(logs)}\n\n`)
                 }
+
+                /*  the fleet state once pushed (else the pending first push reaches this client, too)  */
+                if (pushedFleet !== "")
+                    stream.write(`event: fleet\ndata: ${pushedFleet}\n\n`)
             }
             request.raw.res.on("close", release)
             stream.write(": connected\n\n")
@@ -1059,7 +1086,8 @@ const chatFonts = new Map<string, { data: Buffer, hash: string } | null>([
 
 /*  register the routes of the task chat of the web board: its fonts, and the start of the
     detachable chat about a task in the pseudo-terminal sessions of the service (the same one as
-    of "ase task chat --detachable", see "chatTaskStart"), unless it runs already, with the requested
+    of "ase task chat --detachable", see "chatTaskStart"), resp. of the fleet chat (see
+    "chatFleetStart"), unless it runs already, with the requested
     agent tool (else the one of "$ASE_TOOL" of the service, else "claude"), at the terminal size of
     the requesting client, answering the WebSocket path of attaching to it with its capability (as
     the browser sends no headers on the handshake)  */
@@ -1083,50 +1111,222 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
         }
     })
 
-    /*  the start of the chat about a task  */
+    /*  the start of the chat in the session <session> by <spec> (with the requested agent tool, at
+        the requested terminal size), unless it runs already, answering the WebSocket path of
+        attaching to it  */
     const envTool  = process.env.ASE_TOOL ?? ""
     const toolDflt = envTool !== "" ? envTool : "claude"
     const size     = (value: unknown): number | null =>
         typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= SIZE_MAX ? value : null
+    const start    = async (request: Hapi.Request, h: Hapi.ResponseToolkit, session: string,
+        spec: (tool: Tool, cols: number, rows: number) => Promise<PtySpec>) => {
+        const p    = request.payload as { tool?: unknown, cols?: unknown, rows?: unknown } | null
+        const cols = size(p?.cols)
+        const rows = size(p?.rows)
+        if (cols === null || rows === null)
+            return h.response({ error: `chat: invalid terminal size (expected 1 to ${SIZE_MAX})` }).code(400)
+        if (!pty.enabled)
+            return h.response({ error: pty.disabled }).code(403)
+        let tool: Tool
+        try {
+            tool = parseTool(typeof p?.tool === "string" ? p.tool : toolDflt)
+        }
+        catch (err: unknown) {
+            return h.response({ error: `chat: ${err instanceof Error ? err.message : String(err)}` }).code(400)
+        }
+        const key   = chatKey(tool, session)
+        const route = pty.path(key)
+        const state = { url: `${route}?cap=${auth.capability(route)}` }
+        if (pty.running(key))
+            return h.response(state)
+        if (pty.full())
+            return h.response({ error: "chat: too many running chats" }).code(429)
+        try {
+            await pty.start(key, await spec(tool, cols, rows))
+        }
+        catch (err: unknown) {
+            const message = err instanceof Error ? err.message : String(err)
+            log.write("warning", message)
+            return h.response({ error: message }).code(500)
+        }
+        return h.response(state)
+    }
+
+    /*  the start of the chat about a task  */
     server.route({
         method:  "POST",
         path:    "/task-chat/{id}",
         options: { payload: { parse: true, allow: "application/json" } },
         handler: async (request, h) => {
-            const id   = String(request.params.id)
-            const p    = request.payload as { tool?: unknown, cols?: unknown, rows?: unknown } | null
-            const cols = size(p?.cols)
-            const rows = size(p?.rows)
+            const id = String(request.params.id)
             if (!TaskFormat.TASK_ID_RE.test(id))
                 return h.response({ error: `chat: invalid task id "${id}"` }).code(400)
-            if (cols === null || rows === null)
-                return h.response({ error: `chat: invalid terminal size (expected 1 to ${SIZE_MAX})` }).code(400)
-            if (!pty.enabled)
-                return h.response({ error: pty.disabled }).code(403)
-            let tool: Tool
-            try {
-                tool = parseTool(typeof p?.tool === "string" ? p.tool : toolDflt)
-            }
-            catch (err: unknown) {
-                return h.response({ error: `chat: ${err instanceof Error ? err.message : String(err)}` }).code(400)
-            }
-            const key   = chatKey(tool, `task:${id}`)
-            const route = pty.path(key)
-            const state = { url: `${route}?cap=${auth.capability(route)}` }
-            if (pty.running(key))
-                return h.response(state)
-            if (pty.full())
-                return h.response({ error: "chat: too many running chats" }).code(429)
-            try {
-                await pty.start(key, await chatTaskStart(log, id, tool, cols, rows))
-            }
-            catch (err: unknown) {
-                const message = err instanceof Error ? err.message : String(err)
-                log.write("warning", message)
-                return h.response({ error: message }).code(500)
-            }
-            return h.response(state)
+            return start(request, h, `task:${id}`, (tool, cols, rows) => chatTaskStart(log, id, tool, cols, rows))
         }
+    })
+
+    /*  the start of the fleet chat  */
+    server.route({
+        method:  "POST",
+        path:    "/fleet-chat",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: (request, h) =>
+            start(request, h, FLEET_SESSION, (tool, cols, rows) => chatFleetStart(log, tool, cols, rows))
+    })
+}
+
+/*  the refusal of the fleet routes without authentication of the service, the HTTP status of the
+    reasons of the refusal of a change resp. start of the fleet, the upper bound of the fleet CLI
+    of a start resp. restart, above its own budgets (stopping the running fleet for 5 minutes at
+    most, and starting the new one), and the one of its check  */
+const FLEET_DENIED = "fleet: changing the fleet requires the authentication of the ASE service " +
+    "(\"project.service.auth\" other than \"none\")"
+const FLEET_STATUS = { unknown: 404, conflict: 409, invalid: 422 } as const
+const FLEET_CLI_MS = 6 * 60 * 1000
+const FLEET_CHECK_MS = 60 * 1000
+
+/*  run the CLI with the arguments <args> in the project directory, in the environment of an agent
+    tool session, for at most <timeout> milliseconds, with its output piped back, and the error of
+    its failure: the last "[ERROR]" line of its own output (before the tail of a log file it
+    appends), without its log prefix  */
+const cliEntry = () => fileURLToPath(new URL("./ase.js", import.meta.url))
+const cliRun = (args: string[], timeout: number) =>
+    execa(process.execPath, [ cliEntry(), ...args ], {
+        cwd: Task.projectRoot(), env: sessionEnv(), extendEnv: false, stdin: "ignore", reject: false, timeout
+    })
+const cliError = (result: { stderr: string, shortMessage?: string }): string => {
+    const own    = stripVTControlCharacters(result.stderr).split(/^---- .+ \(tail\) ----$/m)[0]
+    const errors = own.split("\n").filter((line) => line.includes("[ERROR]"))
+    return errors.at(-1)?.replace(/^.*?\[ERROR\]:\s*/, "") ?? result.shortMessage ?? "failed"
+}
+
+/*  register the fleet routes of the web board: the activation of an agent, by (un)commenting its
+    section of the fleet configuration (see "setAgentActive"), and the start resp. restart of the
+    fleet (see "fleetStart"), both refused (like the pseudo-terminal sessions, see
+    "registerPtyRoutes") unless the service authenticates, as every local user could else choose
+    the programs the fleet runs, answering 404 for an unknown agent, 409 for a conflicting change
+    resp. start, and 422 for an invalid configuration (with its error)  */
+const registerFleetRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): void => {
+    server.route({
+        method:  "POST",
+        path:    "/task-board/api/fleet/agent/{name}",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: guarded(async (request, h) => {
+            const name    = String(request.params.name)
+            const payload: unknown = request.payload
+            const active  = typeof payload === "object" && payload !== null && "active" in payload ?
+                payload.active : undefined
+            if (!auth.authenticated)
+                return h.response({ error: FLEET_DENIED }).code(403)
+            if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name) || typeof active !== "boolean")
+                return h.response({ error: "invalid fleet agent request" }).code(400)
+
+            /*  imported dynamically, as the fleet core pulls in the agent runtime (see
+                "watchFleet")  */
+            const { setAgentActive, FleetRefusal } = await import("./ase-agent-fleet-core.js")
+            try {
+                await setAgentActive(log, name, active)
+            }
+            catch (err: unknown) {
+                if (err instanceof FleetRefusal)
+                    return h.response({ error: err.message }).code(FLEET_STATUS[err.reason])
+                throw err
+            }
+            return h.response({ ok: true })
+        })
+    })
+
+    /*  the start resp. restart of the fleet by its CLI (as in a terminal), one at a time, where a
+        start is awaited until the fleet is ready (answering the error of its failure), while a
+        restart (which can take long, as busy agents finish) is run detached and answered at once,
+        after checking the definitions in code (which only the CLI loads) before it stops the
+        fleet, and with the board following the state of the fleet  */
+    server.route({
+        method:  "POST",
+        path:    "/task-board/api/fleet/start",
+        options: {
+            payload: { parse: true, allow: "application/json" },
+            timeout: { socket: FLEET_CLI_MS + 30 * 1000 }
+        },
+        handler: guarded(async (request, h) => {
+            const payload: unknown = request.payload
+            const action = typeof payload === "object" && payload !== null && "action" in payload ?
+                payload.action : undefined
+            if (!auth.authenticated)
+                return h.response({ error: FLEET_DENIED }).code(403)
+            if (action !== "start" && action !== "restart")
+                return h.response({ error: "invalid fleet start request" }).code(400)
+
+            /*  imported dynamically, as the fleet core pulls in the agent runtime (see
+                "watchFleet")  */
+            const { fleetStart, exclusively, setLaunch, fleetRestartLog, FleetRefusal } =
+                await import("./ase-agent-fleet-core.js")
+            try {
+                return await exclusively(async () => {
+                    const { file, inCode } = await fleetStart(log, action)
+                    const args = [ "agent", "fleet", action, "-c", file ]
+                    if (action === "restart") {
+                        if (inCode) {
+                            const check = await cliRun([ "agent", "fleet", "check", "-c", file ], FLEET_CHECK_MS)
+                            if (check.failed)
+                                throw new FleetRefusal("invalid", cliError(check))
+                        }
+
+                        /*  the restart runs detached, with its output going into a file (and not
+                            into pipes of the service, which can stop meanwhile, and would kill
+                            it)  */
+                        const outFile = fleetRestartLog()
+                        const cwd     = Task.projectRoot()
+                        const output  = fs.openSync(outFile, "w")
+                        let child: ReturnType<typeof spawn>
+                        try {
+                            child = spawn(process.execPath, [ cliEntry(), ...args ], {
+                                cwd, env: sessionEnv(), detached: true, stdio: [ "ignore", output, output ]
+                            })
+                        }
+                        finally {
+                            fs.closeSync(output)
+                        }
+                        setLaunch({ restarting: true })
+                        const limit = setTimeout(() => child.kill("SIGTERM"), FLEET_CLI_MS)
+                        let ended   = false
+                        const done  = (message: string | null) => {
+                            if (ended)
+                                return
+                            ended = true
+                            clearTimeout(limit)
+                            if (message !== null)
+                                log.write("warning", `board: restart of the fleet failed: ${message}`)
+                            setLaunch({
+                                restarting: false,
+                                failure:    message !== null ? `restarting the fleet failed: ${message}` : null
+                            })
+                        }
+                        child.on("error", (err) => done(err.message))
+                        child.on("exit", (code, signal) => {
+                            const stderr = fs.existsSync(outFile) ? fs.readFileSync(outFile, "utf8") : ""
+                            done(code === 0 ? null : cliError({ stderr, shortMessage: signal ?? `exit code ${code}` }))
+                        })
+                        child.unref()
+                        return h.response({ ok: true })
+                    }
+                    const result = await cliRun(args, FLEET_CLI_MS)
+                    if (!result.failed) {
+                        setLaunch({ failure: null })
+                        return h.response({ ok: true })
+                    }
+                    const message = cliError(result)
+                    log.write("warning", `board: start of the fleet failed: ${message}`)
+                    setLaunch({ failure: `starting the fleet failed: ${message}` })
+                    return h.response({ error: message }).code(500)
+                })
+            }
+            catch (err: unknown) {
+                if (err instanceof FleetRefusal)
+                    return h.response({ error: err.message }).code(FLEET_STATUS[err.reason])
+                throw err
+            }
+        })
     })
 }
 
@@ -1135,6 +1335,7 @@ export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAu
     registerPageRoutes(server, log)
     registerLoginRoutes(server, auth)
     registerViewRoutes(server, log, auth)
+    registerFleetRoutes(server, log, auth)
     registerUpdateRoutes(server, log)
     registerStreamRoutes(server, log)
     registerChatRoutes(server, log, auth, pty)
