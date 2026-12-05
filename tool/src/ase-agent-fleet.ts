@@ -24,14 +24,11 @@ import { isLoopback }                    from "./ase-lib-server-bind.js"
 import { Config }                        from "./ase-config-core.js"
 import { configSchema }                  from "./ase-config-schema.js"
 import { parseScope }                    from "./ase-config-scope.js"
-import { parseRelayURL, redactURL }      from "./ase-agent-relay-client.js"
 import { pidAlive, pidStart }            from "./ase-agent-runtime-exec.js"
-import { relaySchema, relayTls }         from "./ase-agent-relay-server-cli.js"
-import { flattenDefinition, followupTokens } from "./ase-agent-definition-loader.js"
-import type { ResolvedDefinition }       from "./ase-agent-definition-core.js"
-import type { DefinedAgent }             from "./ase-agent-runtime-engine.js"
-import { processDir, readState, writeState, stateAlive, validateName, agentDefaults, AGENT_ERROR_ENV } from "./ase-agent-process.js"
-import type { ProcessState }             from "./ase-agent-process.js"
+import { relaySchema }                   from "./ase-agent-relay-server-cli.js"
+import { loadFleet, fleetStatus, fleetFile, fleetStateFile } from "./ase-agent-fleet-core.js"
+import type { AgentKinds, FleetPlan, FleetState } from "./ase-agent-fleet-core.js"
+import { processDir, readState, writeState, stateAlive, agentDefaults, AGENT_ERROR_ENV } from "./ase-agent-process.js"
 
 /*  the minimum and maximum delay of restarting an exited member (doubled on each restart
     in a row), the run duration after which a member counts as stable again (resetting its
@@ -56,16 +53,6 @@ const logPrefix = (name: string, width: number, colored: boolean): string =>
     `${colored ? tint(name) : name}${" ".repeat(Math.max(width - name.length, 0))} | `
 const logPrefixRe = /^([A-Za-z0-9][A-Za-z0-9_-]*)( *\| )/
 const logLevelRe  = /^([^|]*\| [^:]+: \[[^\]]+\]: )\[(ERROR|WARNING|INFO|DEBUG)\]/
-
-/*  the options of the section "fleet" (those of "ase agent fleet start"), of the section
-    "relay" (those of "ase agent relay start"), and of the section "default" (shared by all
-    agents, and applied to an agent only if it supports them)  */
-const fleetKeys   = [ "foreground" ]
-const relayKeys   = [ "address", "port", "token", "cors", "tls-cert", "tls-key" ]
-const defaultKeys = [ "tool", "model", "parallel", "timeout", "budget", "repo", "tempdir", "agent-relay" ]
-
-/*  the options not allowed in the section of an agent, as the fleet decides on them  */
-const deniedKeys = [ "name", "one-shot", "foreground", "help" ]
 
 /*  the state of the planned tasks per task lifecycle model, as estimated by the estimator  */
 const initPlanned: Record<string, string> = { solo: "OPEN", team: "PLANNING", enterprise: "PLANNED" }
@@ -209,23 +196,6 @@ const initConfig = (tool: string, lifecycle: string): string => [
     `
 ].filter((block) => block !== "").join("\n")
 
-/*  the agent relay of a fleet: its "ase agent relay start" options, the token to pass to
-    it through the environment (or null to leave its resolution to the agent relay), and
-    whether the agents skip the verification of its certificate  */
-type FleetRelay = {
-    args:     string[]
-    token:    string | null
-    insecure: boolean
-}
-
-/*  the validated configuration of a fleet: whether it runs in the foreground, its
-    agent relay (or null without one), and the names, kinds, and options of its agents  */
-type FleetPlan = {
-    foreground: boolean
-    relay:      FleetRelay | null
-    agents:     { name: string, kind: string, args: string[] }[]
-}
-
 /*  a member of a running fleet: its name, its kind ("relay" for the agent relay), its
     command-line arguments, its additional environment variables, its process (while
     running) and the start time of the process (once known, else empty), the time of its
@@ -247,58 +217,6 @@ type FleetMember = {
     error:     string
 }
 
-/*  the process state of a running fleet: its configuration file, whether all its members
-    completed their initial startup, and the kind, process id (null while awaiting its
-    restart), start time of its process (once known, else empty), and number of restarts
-    of each member  */
-type FleetState = ProcessState & {
-    config:  string
-    ready:   boolean
-    members: Record<string, { kind: string, pid: number | null, start?: string, restarts: number }>
-}
-
-/*  a configuration section of options  */
-type Section = Record<string, unknown>
-const isSection = (value: unknown): value is Section =>
-    value !== null && typeof value === "object" && !Array.isArray(value)
-
-/*  whether an option is given in a configuration section (where "false" or an empty value omits it)  */
-const given = (values: Section, key: string): boolean =>
-    values[key] !== undefined && values[key] !== null && values[key] !== false
-
-/*  the command-line arguments of the options of a configuration section, given by
-    their long option names, where "true" enables a flag, "false" or an empty value
-    omits an option, a list of values repeats an option, the map "params" repeats
-    the option "--params <name>=<value>" per parameter, and the list "followup" of
-    follow-up objects gives the options "--followup-<field>" per field  */
-const sectionArgs = (section: string, values: Section): string[] =>
-    Object.entries(values).flatMap(([ key, value ]) => {
-        if (!/^[a-z][a-z0-9-]*$/.test(key))
-            throw new Error(`fleet: section "${section}": invalid option name "${key}"`)
-        if (value === false || value === null)
-            return []
-        if (value === true)
-            return [ `--${key}` ]
-        if (key === "followup")
-            return followupTokens(value, `fleet: section "${section}"`, "").flatMap((token) => {
-                const i = token.indexOf("=")
-                return [ `--followup-${token.slice(0, i)}`, token.slice(i + 1) ]
-            })
-        if (key === "params" && isSection(value))
-            return Object.entries(value).flatMap(([ name, item ]) => {
-                if (item === null || item === undefined)
-                    return []
-                if (typeof item !== "string" && typeof item !== "number" && typeof item !== "boolean")
-                    throw new Error(`fleet: section "${section}": invalid value of parameter "${name}"`)
-                return [ `--${key}`, `${name}=${String(item)}` ]
-            })
-        return (Array.isArray(value) ? value : [ value ]).flatMap((item: unknown) => {
-            if (typeof item !== "string" && typeof item !== "number")
-                throw new Error(`fleet: section "${section}": invalid value of option "${key}"`)
-            return [ `--${key}`, String(item) ]
-        })
-    })
-
 /*  CLI command group "ase agent fleet", managing a fleet of agents (and optionally the
     agent relay they report to) of a configuration file through a supervising process,
     which runs each member as its own child process and restarts it whenever it exits  */
@@ -308,192 +226,8 @@ export default class AgentFleetCommand extends DaemonCommand {
     protected readonly description = "Manage a fleet of agents (and of the agent relay they report to), " +
         "running each in its own process and restarting it whenever it exits"
 
-    constructor (log: Log, private kinds: Map<string, () => DefinedAgent>) {
+    constructor (log: Log, private kinds: AgentKinds) {
         super(log)
-    }
-
-    /*  the agent relay of a fleet by the options <values> of its section "relay"
-        (completed in place by the configured agent relay)  */
-    private relayPlan (values: Section): FleetRelay {
-        /*  read the configured agent relay URL and token  */
-        const cfg = new Config("config", configSchema, this.log)
-        cfg.read()
-        const scoped = (key: string): string | null => {
-            const entry = cfg.getScoped(key)
-            return entry !== undefined ? String(isScalar(entry.value) ? entry.value.value : entry.value) : null
-        }
-
-        /*  let the options "address", "port", and "token" not given fall back to those of
-            the configured "project.relay.url" (if it addresses this host), so the agent
-            relay serves exactly the URL the task boards follow (where a deviating option
-            is warned about), and let it decide on HTTP or HTTPS  */
-        let token: string | null = null
-        let insecure = false
-        let secure: boolean | null = null
-        const configured = scoped("project.relay.url")
-        if (configured !== null) {
-            const label = redactURL(configured)
-            const spec  = parseRelayURL(configured)
-            const host  = spec.url.hostname.replace(/^\[|\]$/g, "")
-            if (!isLocal(host))
-                this.log.write("warning", `fleet: configured "project.relay.url" "${label}" ` +
-                    "addresses no local address -- not adopted by the agent relay of the fleet " +
-                    "(the task boards following it will not see the agents of the fleet)")
-            else {
-                const deviates = (key: string) =>
-                    this.log.write("warning", `fleet: section "relay": option "${key}" deviates ` +
-                        `from the configured "project.relay.url" "${label}" ` +
-                        "(the task boards following it will not see the agents of the fleet)")
-                if (!given(values, "address"))
-                    values.address = host
-                else if (![ host, "0.0.0.0", "::" ].includes(String(values.address)))
-                    deviates("address")
-                if (!given(values, "port"))
-                    values.port = spec.url.port
-                else if (String(values.port) !== spec.url.port)
-                    deviates("port")
-                if (!given(values, "token")) {
-                    const env = process.env.ASE_AGENT_RELAY_TOKEN
-                    token = spec.embedded ?? (env !== undefined && env !== "" ? env : scoped("project.relay.token"))
-                }
-                if (!spec.secure && given(values, "tls-cert"))
-                    deviates("tls-cert")
-                insecure = spec.insecure
-                secure   = spec.secure
-            }
-        }
-
-        /*  let the options "tls-cert" and "tls-key" not given fall back to the configured
-            "project.relay.crt" and "project.relay.key" (as the agent relay itself would),
-            where an adopted "project.relay.url" selecting HTTPS requires both  */
-        const tls = relayTls(cfg)
-        if (!given(values, "tls-cert") && tls.cert !== null)
-            values["tls-cert"] = tls.cert
-        if (!given(values, "tls-key") && tls.key !== null)
-            values["tls-key"] = tls.key
-        if (secure === true && (!given(values, "tls-cert") || !given(values, "tls-key")))
-            throw new Error("fleet: configured \"project.relay.url\" selects HTTPS, but no TLS certificate and key " +
-                "(set the options \"tls-cert\" and \"tls-key\" of the section \"relay\", " +
-                "or \"project.relay.crt\" and \"project.relay.key\")")
-        return { args: sectionArgs("relay", values), token, insecure }
-    }
-
-    /*  load and validate the configuration file (or the configuration <text> of it), where the
-        options of each agent are validated by parsing them with the "start" command of a fresh agent  */
-    private async load (file: string, text?: string): Promise<FleetPlan> {
-        let data: unknown
-        try {
-            data = YAML.parse(text ?? fs.readFileSync(file, "utf8"))
-        }
-        catch (err: unknown) {
-            throw new Error(`fleet: cannot read configuration "${file}": ` +
-                `${err instanceof Error ? err.message : String(err)}`, { cause: err })
-        }
-        if (!isSection(data))
-            throw new Error(`fleet: configuration "${file}" carries no sections`)
-        const section = (name: string, keys?: string[]): Section => {
-            const value = data[name]
-            if (value === null || value === undefined)
-                return {}
-            if (!isSection(value))
-                throw new Error(`fleet: section "${name}" carries no options`)
-            for (const key of Object.keys(value))
-                if (keys !== undefined && !keys.includes(key))
-                    throw new Error(`fleet: section "${name}": unsupported option "${key}" ` +
-                        `(expected ${keys.map((k) => `"${k}"`).join(", ")})`)
-            return value
-        }
-
-        /*  the options of the fleet itself  */
-        const fleet = section("fleet", fleetKeys)
-        const foreground = fleet.foreground ?? false
-        if (typeof foreground !== "boolean")
-            throw new Error("fleet: section \"fleet\": invalid value of option \"foreground\" (expected a boolean)")
-
-        /*  the default options of the agents  */
-        const defaults = section("default", defaultKeys)
-
-        /*  the options of the agent relay  */
-        let relay: FleetRelay | null = null
-        if (Object.hasOwn(data, "relay")) {
-            const values = { ...section("relay", relayKeys) }
-            if (given(defaults, "agent-relay"))
-                throw new Error("fleet: section \"default\": option \"agent-relay\" not allowed with the section \"relay\"")
-
-            relay = this.relayPlan(values)
-        }
-
-        /*  the agents, named by their sections  */
-        const kinds  = [ ...this.kinds.keys() ]
-        const agents: FleetPlan["agents"] = []
-        const serial = new Map<string, string>()
-        for (const name of Object.keys(data)) {
-            if (name === "fleet" || name === "relay" || name === "default")
-                continue
-            const { kind = name, ...options } = section(name)
-            if (typeof kind !== "string" || !this.kinds.has(kind))
-                throw new Error(`fleet: section "${name}": unknown agent kind "${String(kind)}" ` +
-                    `(expected ${kinds.map((k) => `"${k}"`).join(", ")})`)
-            validateName(name, kind, kinds)
-
-            /*  the options of the definition of an agent can be nested by group, and the
-                definition file of an ad-hoc agent (but not a built-in definition) and the
-                working copy of the agent tool are relative to the configuration file  */
-            const values = flattenDefinition(options, `fleet: section "${name}"`)
-            if (typeof values.definition === "string" && !values.definition.startsWith("builtin:"))
-                values.definition = path.resolve(path.dirname(file), values.definition)
-            if (typeof values.cwd === "string")
-                values.cwd = path.resolve(path.dirname(file), values.cwd)
-            for (const key of [ ...deniedKeys, ...(relay !== null ? [ "agent-relay" ] : []) ])
-                if (given(values, key))
-                    throw new Error(`fleet: section "${name}": option "${key}" not allowed in a fleet` +
-                        (key === "agent-relay" ? " with the section \"relay\"" : ""))
-            const agent  = this.kinds.get(kind)!()
-            const cmd    = agent.command()
-            const known  = new Set(cmd.options.map((option) => option.long))
-            const shared = Object.fromEntries(Object.entries(defaults).filter(([ key ]) => known.has(`--${key}`)))
-            const args   = [ ...sectionArgs("default", shared), ...sectionArgs(name, values),
-                ...(name !== kind ? [ "--name", name ] : []) ]
-            cmd.configureOutput({ writeOut: () => {}, writeErr: () => {} })
-            try {
-                cmd.parse(args, { from: "user" })
-            }
-            catch (err: unknown) {
-                throw new Error(`fleet: section "${name}": ` +
-                    `${(err instanceof Error ? err.message : String(err)).replace(/^error: /, "")}`, { cause: err })
-            }
-            agents.push({ name, kind, args })
-
-            /*  the resolved definition of the agent, validating it  */
-            let def: ResolvedDefinition
-            try {
-                def = await agent.definition(cmd.opts(), name)
-            }
-            catch (err: unknown) {
-                throw new Error(`fleet: section "${name}": ` +
-                    `${(err instanceof Error ? err.message : String(err)).replace(/^agent: /, "")}`, { cause: err })
-            }
-
-            /*  the tag of an agent processing tasks serially only  */
-            const tag   = def.serial ? def.tag.name : ""
-            const other = serial.get(tag)
-            if (tag !== "" && other !== undefined)
-                throw new Error(`fleet: sections "${other}" and "${name}" both process the tasks of tag "${tag}" serially only ` +
-                    "-- cannot run both")
-            if (tag !== "")
-                serial.set(tag, name)
-        }
-        if (agents.length === 0)
-            throw new Error(`fleet: configuration "${file}" defines no agents`)
-
-        /*  an agent of a built-in kind processing tasks serially only cannot be run multiple
-            times (even with different tags, e.g. as merging into the same target branches)  */
-        for (const [ kind, create ] of this.kinds) {
-            const count = agents.filter((agent) => agent.kind === kind).length
-            if (count > 1 && create().serialOnly)
-                throw new Error(`fleet: ${kind} processes tasks serially only -- cannot run ${count} agents of it`)
-        }
-        return { foreground, relay, agents }
     }
 
     /*  read the per-user configuration of the agent relay  */
@@ -524,7 +258,7 @@ export default class AgentFleetCommand extends DaemonCommand {
         each as its own child process, and restart each one exited with an exponential backoff,
         until a terminating signal arrives, which stops first all agents and then the relay  */
     private async supervise (file: string, plan: FleetPlan): Promise<number> {
-        const stateFile = path.join(processDir(), "fleet.yaml")
+        const stateFile = fleetStateFile()
         const entry     = fileURLToPath(new URL("./ase.js", import.meta.url))
         const start     = await pidStart(process.pid)
         const member    = (name: string, kind: string, args: string[], env: Record<string, string> = {}): FleetMember =>
@@ -752,7 +486,7 @@ export default class AgentFleetCommand extends DaemonCommand {
         the configured one), validated like on start, where an already existing configuration
         file is overwritten only on request  */
     private async doInit (opts: { config?: string, tool?: string, lifecycle?: string, force?: boolean }): Promise<number> {
-        const file = path.resolve(opts.config ?? path.join(path.dirname(processDir()), "fleet.yaml"))
+        const file = path.resolve(opts.config ?? fleetFile())
         const tool = opts.tool ?? agentDefaults().tool
         if (![ "claude", "copilot", "codex" ].includes(tool))
             throw new Error(`${this.label}: invalid agent tool "${tool}" (expected "claude", "copilot", or "codex")`)
@@ -769,7 +503,7 @@ export default class AgentFleetCommand extends DaemonCommand {
         if (fs.existsSync(file) && !opts.force)
             throw new Error(`${this.label}: configuration "${file}" already exists (overwrite it with "--force")`)
         const text = initConfig(tool, lifecycle)
-        await this.load(file, text)
+        await loadFleet(this.log, this.kinds, file, text)
         fs.mkdirSync(path.dirname(file), { recursive: true })
         fs.writeFileSync(file, text, "utf8")
         this.log.write("info", `${this.label}: created configuration "${file}" for task lifecycle model "${lifecycle}" ` +
@@ -780,14 +514,14 @@ export default class AgentFleetCommand extends DaemonCommand {
     /*  start flow: validate the configuration and detach the fleet (or run it in the foreground or as the detached process)  */
     private async doStart (opts: { config?: string, foreground?: boolean }): Promise<number> {
         const dir       = processDir()
-        const stateFile = path.join(dir, "fleet.yaml")
-        const file      = path.resolve(opts.config ?? path.join(path.dirname(dir), "fleet.yaml"))
+        const stateFile = fleetStateFile()
+        const file      = path.resolve(opts.config ?? fleetFile())
         const serve     = process.env[SERVE_ENV] === "1"
         Reflect.deleteProperty(process.env, SERVE_ENV)
 
         /*  validate the configuration, where the fleet runs in the foreground
             if requested either on the command line or in the configuration  */
-        const plan       = await this.load(file)
+        const plan       = await loadFleet(this.log, this.kinds, file)
         const foreground = opts.foreground === true || plan.foreground
 
         /*  idempotent start: an already running fleet is left alone  */
@@ -832,10 +566,18 @@ export default class AgentFleetCommand extends DaemonCommand {
         return this.supervise(file, plan)
     }
 
+    /*  check flow: validate the configuration file like on start, without starting anything  */
+    private async doCheck (opts: { config?: string }): Promise<number> {
+        const file = path.resolve(opts.config ?? fleetFile())
+        await loadFleet(this.log, this.kinds, file)
+        this.log.write("info", `${this.label}: configuration "${file}" valid`)
+        return 0
+    }
+
     /*  status flow: report whether the fleet is running, and the state of its members  */
     private async doStatus (): Promise<number> {
-        const state = readState<FleetState>(path.join(processDir(), "fleet.yaml"))
-        if (state === null || !(await stateAlive(state))) {
+        const state = await fleetStatus()
+        if (state === null) {
             await writeStdout(`${this.label}: not running\n`)
             return 1
         }
@@ -850,7 +592,7 @@ export default class AgentFleetCommand extends DaemonCommand {
     /*  stop flow: terminate the fleet process and wait until it (and hence all its members) is gone,
         or, with the fleet process already gone, stop its orphaned members  */
     private async doStop (): Promise<number> {
-        const stateFile = path.join(processDir(), "fleet.yaml")
+        const stateFile = fleetStateFile()
         const state     = readState<FleetState>(stateFile)
         if (state === null || !(await stateAlive(state))) {
             const stopped = state !== null ? await this.reap(state) : []
@@ -868,7 +610,7 @@ export default class AgentFleetCommand extends DaemonCommand {
     }
 
     /*  register the CLI sub-command group and its commands
-        "init", "start", "status", "log", "stop", and "restart" below the CLI command <parent>  */
+        "init", "check", "start", "status", "log", "stop", and "restart" below the CLI command <parent>  */
     register (parent: Command): void {
         const group = this.group(parent)
 
@@ -887,6 +629,15 @@ export default class AgentFleetCommand extends DaemonCommand {
             .option("--force", "overwrite an already existing configuration file")
             .action(async (opts: { config?: string, tool?: string, lifecycle?: string, force?: boolean }) => {
                 process.exitCode = await this.doInit(opts)
+            })
+
+        /*  register CLI sub-command "check"  */
+        group
+            .command("check")
+            .description("Validate the configuration file like on start, without starting anything")
+            .option("-c, --config <file>", "YAML configuration file to check (default: \".ase/fleet.yaml\")")
+            .action(async (opts: { config?: string }) => {
+                process.exitCode = await this.doCheck(opts)
             })
 
         /*  register CLI sub-command "start"  */
