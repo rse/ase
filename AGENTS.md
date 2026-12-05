@@ -321,9 +321,10 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
             agents
 
         -   `agent-process` for the `ase agent <kind> start|status|log|stop|restart`
-            commands of a single agent, and `agent-fleet` for the
+            commands of a single agent, `agent-fleet` for the
             `ase agent fleet` supervisor of multiple agents and the agent
-            relay
+            relay, and `agent-fleet-core` for the loading and validation of
+            its configuration and the state of the running fleet
 
         -   the agent relay, selected by `project.relay.url` and passing the
             live presence of the agents to the task boards:
