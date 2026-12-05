@@ -114,6 +114,11 @@ ChangeLog
 
 2.1.8 (2026-11-29)
 ------------------
+-   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop
+    A stopping service no longer clears the persisted port and token of a successor which already
+    took over its preferred port, and the new option `--force` of `ase service stop|restart`
+    terminates the service of the project by its process id, even if its token is unknown.
+
 
 -   FEATURE [code, docs]: Clickable References in Agent Output
     The new function hooks module `ase-mods-render-refs.ts` turns URLs and references of existing

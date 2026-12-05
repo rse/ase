@@ -5,6 +5,7 @@
 `ase service restart`
 \[`-h`|`--help`\]
 \[`-f`|`--foreground`\]
+\[`-F`|`--force`\]
 
 ## DESCRIPTION
 
@@ -26,6 +27,10 @@ running is just started.
   Run the service in the foreground after stopping it, exactly like
   `ase service start --foreground`.
 
+- \[`-F`|`--force`\]:
+  Stop the service like `ase service stop --force`, i.e., terminate it
+  by its process id, even if its token is unknown.
+
 ## EXIT STATUS
 
 `0` if the service was stopped (or was not running) and started again,
@@ -35,6 +40,7 @@ running is just started.
 
 ```sh
 $ ase service restart
+$ ase service restart --force
 ```
 
 ## SEE ALSO

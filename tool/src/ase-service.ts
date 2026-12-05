@@ -116,6 +116,25 @@ export const probe = async (port: number, projectId: string, token: string | nul
     }
 }
 
+/*  determine the process id of the ASE service of a project on a port, without any token
+    (null if nothing, a foreign service, or a service of an older ASE version answers)  */
+export const probePid = async (port: number, projectId: string): Promise<number | null> => {
+    try {
+        const r = await ofetch.raw(`http://${HOST}:${port}/pid`, {
+            method:              "GET",
+            signal:              AbortSignal.timeout(2000),
+            ignoreResponseError: true
+        })
+        const d   = r._data as { ase?: boolean, projectId?: string, pid?: unknown } | null
+        const pid = d?.pid
+        return r.status === 200 && d?.ase === true && d?.projectId === projectId
+            && typeof pid === "number" && Number.isInteger(pid) && pid > 1 ? pid : null
+    }
+    catch (_err: unknown) {
+        return null
+    }
+}
+
 /*  the service identity context: project id, persisted port and token, authentication mode,
     preferred port, service configuration, and ".ase" directory  */
 export interface Context {
@@ -203,12 +222,14 @@ export class Service {
 
     /*  clear the persisted port and token (except the token under the "persisted"
         authentication) and remove ".ase/service.yaml" if it is empty, where a running
-        service clears them only as long as the persisted port is still its own one  */
+        service clears them only as long as the persisted port and token are still its own
+        ones, as a successor may already have taken over its port while it was stopping  */
     static clearPort (ctx: Context, own = false): void {
         const svc = ctx.svc
         svc.lock(() => {
             svc.read()
-            if (own && svc.get("port") !== ctx.port)
+            if (own && (svc.get("port") !== ctx.port
+                || (svc.get("token") ?? null) !== (ctx.auth !== "none" ? ctx.token : null)))
                 return
             svc.delete("port")
             if (ctx.auth !== "persisted")
@@ -497,6 +518,17 @@ export default class ServiceCommand {
                 return h.response({ ase: true, projectId: ctx.projectId }).code(200)
             }
         })
+
+        /*  report the process id without any token, for the force-stop of a service
+            whose token got lost (the process id is visible to all local users anyway)  */
+        server.route({
+            method:  "GET",
+            path:    "/pid",
+            options: { app: { public: true } },
+            handler: (_request, h) => {
+                return h.response({ ase: true, projectId: ctx.projectId, pid: process.pid }).code(200)
+            }
+        })
         server.route({
             method:  "POST",
             path:    "/stop",
@@ -642,20 +674,20 @@ export default class ServiceCommand {
             process.exit(1)
         }
 
-        /*  stop service in the foreground on termination signal  */
-        if (foreground) {
-            const shutdown = async (signal: string) => {
-                if (stopping)
-                    return
-                this.log.write("info", `service: received ${signal}, stopping`)
-                await stopService()
-            }
-            process.on("SIGTERM", () => shutdown("SIGTERM"))
-            process.on("SIGINT",  () => shutdown("SIGINT"))
-            process.on("SIGHUP",  () => shutdown("SIGHUP"))
-            process.on("SIGQUIT", () => shutdown("SIGQUIT"))
-            return
+        /*  stop service on termination signal (in the background
+            also for the force-stop of "ase service stop --force")  */
+        const shutdown = async (signal: string) => {
+            if (stopping)
+                return
+            this.log.write("info", `service: received ${signal}, stopping`)
+            await stopService()
         }
+        process.on("SIGTERM", () => shutdown("SIGTERM"))
+        process.on("SIGINT",  () => shutdown("SIGINT"))
+        process.on("SIGHUP",  () => shutdown("SIGHUP"))
+        process.on("SIGQUIT", () => shutdown("SIGQUIT"))
+        if (foreground)
+            return
 
         /*  stop service after idle timeout  */
         setInterval(async () => {
@@ -771,6 +803,15 @@ export default class ServiceCommand {
             port = current.port
             if (port !== null && await probe(port, ctx.projectId, current.token).catch(() => null) === true) {
                 this.log.write("info", `service: already running on port ${port}`)
+                return 0
+            }
+
+            /*  adopt a service of the project on the preferred port, which still accepts the
+                persisted token, but whose persisted port got lost meanwhile  */
+            if (ctx.portPref !== null && ctx.portPref !== port
+                && await probe(ctx.portPref, ctx.projectId, current.token).catch(() => null) === true) {
+                Service.persistPort(ctx.svc, ctx.portPref, current.token)
+                this.log.write("info", `service: already running on port ${ctx.portPref}`)
                 return 0
             }
 
@@ -940,6 +981,65 @@ export default class ServiceCommand {
         return ok ? 0 : 1
     }
 
+    /*  force-stop flow: first try the regular stop, then terminate the remaining services of
+        the project on the persisted and the preferred port by their process id, regardless of
+        their token (e.g. when orphaned), escalating from SIGTERM to SIGKILL after a grace period  */
+    private async doKill (): Promise<number> {
+        const ctx   = this.loadContext()
+        const ports = [ ...new Set([ ctx.port, ctx.portPref ]) ].filter((p): p is number => p !== null)
+        if (ctx.port !== null && await probe(ctx.port, ctx.projectId, ctx.token).catch(() => null) === true) {
+            await this.doStop().catch((err: unknown) => {
+                this.log.write("warning", `service: regular stop failed: ${err instanceof Error ? err.message : String(err)}`)
+            })
+        }
+        const alive = (pid: number): boolean => {
+            try {
+                process.kill(pid, 0)
+                return true
+            }
+            catch (err: unknown) {
+                return (err as NodeJS.ErrnoException).code === "EPERM"
+            }
+        }
+        const gone = async (pid: number, ms: number): Promise<boolean> => {
+            for (let waited = 0; waited < ms && alive(pid); waited += 100)
+                await new Promise<void>((resolve) => setTimeout(resolve, 100))
+            return !alive(pid)
+        }
+        let ok = true
+        for (const port of ports) {
+            const pid = await probePid(port, ctx.projectId)
+            if (pid === null) {
+                if (!await Daemon.tryBind(port))
+                    this.log.write("warning", `service: port ${port} in use by a foreign service ` +
+                        "or one of an older ASE version, which has to be terminated manually")
+                continue
+            }
+            this.log.write("info", `service: force-stopping process ${pid} on port ${port}`)
+            try {
+                process.kill(pid, "SIGTERM")
+                if (!await gone(pid, STOP_MS)) {
+                    this.log.write("warning", `service: process ${pid} still running, killing it`)
+                    process.kill(pid, "SIGKILL")
+                    if (!await gone(pid, 2000))
+                        throw new Error("still running")
+                }
+            }
+            catch (err: unknown) {
+                if ((err as NodeJS.ErrnoException).code === "ESRCH")
+                    continue
+                this.log.write("error", `service: failed to force-stop process ${pid}: ` +
+                    `${err instanceof Error ? err.message : String(err)}`)
+                ok = false
+            }
+        }
+
+        /*  clear the port of a terminated service, as a SIGKILL leaves no chance to the service  */
+        if (ctx.port !== null && await Daemon.tryBind(ctx.port))
+            Service.clearPort(ctx)
+        return ok ? 0 : 1
+    }
+
     /*  register commands  */
     register (program: Command): void {
         /*  register CLI top-level command "ase service"  */
@@ -992,8 +1092,10 @@ export default class ServiceCommand {
         service
             .command("stop")
             .description("Stop the background service")
-            .action(async () => {
-                process.exit(await this.doStop())
+            .option("-F, --force", "terminate the service of the project on the persisted and the preferred " +
+                "port by its process id, even if its token is unknown")
+            .action(async (opts: { force?: boolean }) => {
+                process.exit(await (opts.force ? this.doKill() : this.doStop()))
             })
 
         /*  register CLI sub-command "ase service restart"  */
@@ -1003,8 +1105,10 @@ export default class ServiceCommand {
                 "(or running it in the foreground)")
             .option("-f, --foreground", "run the service in the foreground, logging to the terminal, " +
                 "until it is interrupted or stopped (without idle timeout)")
-            .action(async (opts: { foreground?: boolean }) => {
-                const code = await this.doStop()
+            .option("-F, --force", "terminate the service of the project on the persisted and the preferred " +
+                "port by its process id, even if its token is unknown")
+            .action(async (opts: { foreground?: boolean, force?: boolean }) => {
+                const code = await (opts.force ? this.doKill() : this.doStop())
                 process.exit(code !== 0 ? code : await this.doStart(opts))
             })
     }

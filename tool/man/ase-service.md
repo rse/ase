@@ -16,9 +16,9 @@
 
 `ase service log` \[`-f`|`--follow`\] \[`-n`|`--lines` *n*\]
 
-`ase service stop`
+`ase service stop` \[`-F`|`--force`\]
 
-`ase service restart` \[`-f`|`--foreground`\]
+`ase service restart` \[`-f`|`--foreground`\] \[`-F`|`--force`\]
 
 ## DESCRIPTION
 
@@ -40,8 +40,9 @@ The service provides:
 - the MCP endpoint `/mcp` (Streamable HTTP), serving the `ase_*` MCP
   tools of the skills, bridged into the agent tool via `ase-mcp`(1),
   which auto-starts the service on demand,
-- the command endpoint `/command` (see `ase-service-send`(1)) and the
-  stop endpoint `/stop`,
+- the command endpoint `/command` (see `ase-service-send`(1)), the
+  stop endpoint `/stop`, and the unauthenticated process id endpoint
+  `/pid` (see `ase-service-stop`(1)),
 - the endpoints `/usage/*` of the AI usage accounting of the task
   assignments (see `ase-task-assign`(1)), plus, while
   `telemetry.enabled` is `true`, the attempt to hold the per-user OTLP
@@ -92,10 +93,10 @@ exits with status `1`.
 - `log` \[`-f`|`--follow`\] \[`-n`|`--lines` *n*\]:
   Show the log of the service. See `ase-service-log`(1).
 
-- `stop`:
+- `stop` \[`-F`|`--force`\]:
   Stop the service. See `ase-service-stop`(1).
 
-- `restart` \[`-f`|`--foreground`\]:
+- `restart` \[`-f`|`--foreground`\] \[`-F`|`--force`\]:
   Stop the service and start it again. See `ase-service-restart`(1).
 
 ## FILES

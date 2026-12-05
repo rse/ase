@@ -4,6 +4,7 @@
 
 `ase service stop`
 \[`-h`|`--help`\]
+\[`-F`|`--force`\]
 
 ## DESCRIPTION
 
@@ -26,6 +27,16 @@ alone and the command exits with status `1`.
 - \[`-h`|`--help`\]:
   Show usage information and exit.
 
+- \[`-F`|`--force`\]:
+  First try the regular stop via the `POST /stop` request, then
+  terminate a still running service of the project on the persisted
+  port and on the preferred port `project.service.port` by its process
+  id, even if its token is unknown (e.g., of a service whose persisted
+  port and token got lost): first with `SIGTERM`, letting it stop
+  gracefully, and after 5 seconds with `SIGKILL`. A port answered by a foreign service, or by a service
+  of an *ASE* version not yet reporting its process id, is reported and
+  left alone.
+
 ## FILES
 
 - `.ase/service.yaml`:
@@ -34,12 +45,14 @@ alone and the command exits with status `1`.
 ## EXIT STATUS
 
 `0` if the service was stopped or was not running, `1` if the port is
-in use by a foreign service or the stop request failed.
+in use by a foreign service or the stop request failed (resp., with
+`--force`, a service could not be terminated).
 
 ## EXAMPLES
 
 ```sh
 $ ase service stop
+$ ase service stop --force
 ```
 
 ## SEE ALSO
