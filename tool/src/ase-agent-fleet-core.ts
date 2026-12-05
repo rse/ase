@@ -6,17 +6,20 @@
 
 import path                              from "node:path"
 import fs                                from "node:fs"
+import os                                from "node:os"
 
 import YAML, { isScalar }                from "yaml"
 
 import type Log                          from "./ase-lib-log.js"
+import type { LogLevel }                 from "./ase-lib-log.js"
 import { isLocal }                       from "./ase-lib-server-cli.js"
 import { Config }                        from "./ase-config-core.js"
 import { configSchema }                  from "./ase-config-schema.js"
 import { parseRelayURL, redactURL }      from "./ase-agent-relay-client.js"
 import { relayTls }                      from "./ase-agent-relay-server-cli.js"
-import { flattenDefinition, followupTokens } from "./ase-agent-definition-loader.js"
+import { flattenDefinition, followupTokens, definitionInCode } from "./ase-agent-definition-loader.js"
 import type { ResolvedDefinition }       from "./ase-agent-definition-core.js"
+import { agentKindsDiscovered, AgentOfDefinition } from "./ase-agent-runtime-engine.js"
 import type { DefinedAgent }             from "./ase-agent-runtime-engine.js"
 import { processDir, readState, stateAlive, validateName } from "./ase-agent-process.js"
 import type { ProcessState }             from "./ase-agent-process.js"
@@ -51,12 +54,13 @@ export type FleetPlan = {
     agents:     { name: string, kind: string, args: string[] }[]
 }
 
-/*  the process state of a running fleet: its configuration file, whether all its members
-    completed their initial startup, and the kind, process id (null while awaiting its
-    restart), start time of its process (once known, else empty), and number of restarts
-    of each member  */
+/*  the process state of a running fleet: its configuration file, when it loaded it (in ms since the
+    epoch, unknown for a fleet of an older version), whether all its members completed their initial
+    startup, and the kind, process id (null while awaiting its restart), start time of its process
+    (once known, else empty), and number of restarts of each member  */
 export type FleetState = ProcessState & {
     config:  string
+    loaded?: number
     ready:   boolean
     members: Record<string, { kind: string, pid: number | null, start?: string, restarts: number }>
 }
@@ -103,12 +107,14 @@ const sectionArgs = (section: string, values: Section): string[] =>
         })
     })
 
-/*  the resolved agent of a configuration section: its kind, its command-line arguments,
-    and its resolved definition  */
+/*  the resolved agent of a configuration section: its kind, its command-line arguments, its
+    mode, and its resolved definition (null if the definition is in code, which is not run
+    when resolving without <code>)  */
 type ResolvedAgent = {
     kind: string
     args: string[]
-    def:  ResolvedDefinition
+    mode: string
+    def:  ResolvedDefinition | null
 }
 
 /*  the agent relay of a fleet by the options <values> of its section "relay"
@@ -180,9 +186,11 @@ const relayPlan = (log: Log, values: Section): FleetRelay => {
 /*  resolve the agent of the section <name> of the configuration file <file> with the options
     <value> of the section (including its optional "kind"), where <defaults> are the options of
     the section "default" and <relay> tells whether the section "relay" exists: validate
-    its options by parsing them with the "start" command of a fresh agent, and resolve its definition  */
+    its options by parsing them with the "start" command of a fresh agent, and resolve its
+    definition, where a definition in code (a TypeScript or JavaScript file) is resolved only
+    with <code>, as loading it runs the code of the project or the user  */
 const resolveAgent = async (kinds: AgentKinds, file: string, name: string, value: unknown,
-    defaults: Section, relay: boolean): Promise<ResolvedAgent> => {
+    defaults: Section, relay: boolean, code: boolean): Promise<ResolvedAgent> => {
     if (value !== null && value !== undefined && !isSection(value))
         throw new Error(`fleet: section "${name}" carries no options`)
     const names = [ ...kinds.keys() ]
@@ -220,20 +228,22 @@ const resolveAgent = async (kinds: AgentKinds, file: string, name: string, value
     }
 
     /*  the resolved definition of the agent, validating it  */
-    let def: ResolvedDefinition
+    const { definition } = cmd.opts<{ definition?: unknown }>()
+    const spec = agent instanceof AgentOfDefinition ? agent.file : typeof definition === "string" ? definition : ""
+    if (!code && spec !== "" && definitionInCode(spec))
+        return { kind, args, mode: "", def: null }
     try {
-        def = await agent.definition(cmd.opts(), name)
+        const { def, identity } = await agent.definition(cmd.opts(), name)
+        return { kind, args, mode: identity.mode, def }
     }
     catch (err: unknown) {
         throw new Error(`fleet: section "${name}": ` +
             `${(err instanceof Error ? err.message : String(err)).replace(/^agent: /, "")}`, { cause: err })
     }
-    return { kind, args, def }
 }
 
-/*  load and validate the configuration file (or the configuration <text> of it), where the
-    options of each agent are validated by parsing them with the "start" command of a fresh agent  */
-export const loadFleet = async (log: Log, kinds: AgentKinds, file: string, text?: string): Promise<FleetPlan> => {
+/*  parse the configuration file (or the configuration <text> of it) into its sections  */
+const parseFleet = (file: string, text?: string): Section => {
     let data: unknown
     try {
         data = YAML.parse(text ?? fs.readFileSync(file, "utf8"))
@@ -244,6 +254,19 @@ export const loadFleet = async (log: Log, kinds: AgentKinds, file: string, text?
     }
     if (!isSection(data))
         throw new Error(`fleet: configuration "${file}" carries no sections`)
+    return data
+}
+
+/*  load and validate the configuration file (or the configuration <text> of it), where the
+    options of each agent are validated by parsing them with the "start" command of a fresh
+    agent, and its definition is resolved (a definition in code only unless <code> is false)  */
+export const loadFleet = (log: Log, kinds: AgentKinds, file: string,
+    { text, code = true }: { text?: string, code?: boolean } = {}): Promise<FleetPlan> =>
+    planFleet(log, kinds, file, parseFleet(file, text), code)
+
+/*  validate the sections <data> of the configuration file <file> and plan the fleet  */
+const planFleet = async (log: Log, kinds: AgentKinds, file: string, data: Section,
+    code: boolean): Promise<FleetPlan> => {
     const section = (name: string, keys?: string[]): Section => {
         const value = data[name]
         if (value === null || value === undefined)
@@ -282,11 +305,11 @@ export const loadFleet = async (log: Log, kinds: AgentKinds, file: string, text?
     for (const name of Object.keys(data)) {
         if (name === "fleet" || name === "relay" || name === "default")
             continue
-        const { kind, args, def } = await resolveAgent(kinds, file, name, data[name], defaults, relay !== null)
+        const { kind, args, def } = await resolveAgent(kinds, file, name, data[name], defaults, relay !== null, code)
         agents.push({ name, kind, args })
 
         /*  the tag of an agent processing tasks serially only  */
-        const tag   = def.serial ? def.tag.name : ""
+        const tag   = def?.serial === true ? def.tag.name : ""
         const other = serial.get(tag)
         if (tag !== "" && other !== undefined)
             throw new Error(`fleet: sections "${other}" and "${name}" both process the tasks of tag ` +
@@ -317,4 +340,142 @@ export const fleetFile = (): string =>
 export const fleetStatus = async (): Promise<FleetState | null> => {
     const state = readState<FleetState>(fleetStateFile())
     return state !== null && await stateAlive(state) ? state : null
+}
+
+/*  an inactive agent section of a configuration file: a commented-out section (as written by
+    "ase agent fleet init"), given by its name, its lines from <from> up to <to> (exclusive),
+    and its options  */
+export type InactiveSection = { name: string, from: number, to: number, options: unknown }
+
+/*  find the inactive agent sections in the <lines> of a configuration file: a line "#<name>:"
+    (optionally followed by a comment) at column 0 with the following lines starting with "#"
+    and a blank or nothing, which, without their leading "#", have to be a mapping of just this
+    section, whose value is null or a mapping, with a name resp. "kind" of one of the agent <kinds>
+    (as a prose comment like "#note:" is none)  */
+export const inactiveSections = (lines: string[], kinds: AgentKinds): InactiveSection[] => {
+    const found: InactiveSection[] = []
+    for (let from = 0; from < lines.length; from++) {
+        const m = /^#([A-Za-z0-9][A-Za-z0-9_-]*):[ \t]*(?:#.*)?$/.exec(lines[from])
+        if (m === null)
+            continue
+        let to = from + 1
+        while (to < lines.length && /^#(\s|$)/.test(lines[to]))
+            to++
+        try {
+            const data: unknown = YAML.parse(lines.slice(from, to).map((line) => line.slice(1)).join("\n"))
+            if (!isSection(data) || Object.keys(data).length !== 1 || !Object.hasOwn(data, m[1]))
+                continue
+            const options = data[m[1]]
+            if (options !== null && !isSection(options))
+                continue
+            const kind = isSection(options) && typeof options.kind === "string" ? options.kind : m[1]
+            if (kinds.has(kind)) {
+                found.push({ name: m[1], from, to, options })
+                from = to - 1
+            }
+        }
+        catch (_err) {
+            /*  no inactive section  */
+        }
+    }
+    return found
+}
+
+/*  an agent of a configuration file: its name, kind, section (active, inactive, or none for an
+    agent kind not configured at all), mode, whether its definition is in code (and hence not
+    resolved), operation (title and description), and the error resolving its definition
+    (else null)  */
+export type FleetAgent = {
+    name:        string
+    kind:        string
+    section:     "active" | "inactive" | "none"
+    mode:        string
+    code:        boolean
+    title:       string
+    description: string
+    error:       string | null
+}
+
+/*  the state of the fleet configuration: its file, whether it exists, the error validating it
+    as a whole (else null), whether the fleet runs, whether the file changed since the fleet
+    loaded it (only for a fleet run with this file), the host name the agents report and the
+    process id of each agent member of the running fleet (null while awaiting its restart),
+    and its agents (of its active and inactive sections, and of the agent kinds not configured
+    at all)  */
+export type FleetView = {
+    file:    string
+    exists:  boolean
+    error:   string | null
+    running: boolean
+    changed: boolean
+    host:    string
+    members: Record<string, number | null>
+    agents:  FleetAgent[]
+}
+
+/*  describe the agent of the section <name> of the configuration <file>, where an agent
+    failing to resolve is described by its error alone  */
+const describe = async (kinds: AgentKinds, file: string, name: string, section: FleetAgent["section"],
+    value: unknown, defaults: Section, relay: boolean): Promise<FleetAgent> => {
+    const kind = isSection(value) && typeof value.kind === "string" ? value.kind : name
+    try {
+        const { mode, def } = await resolveAgent(kinds, file, name, value, defaults, relay, false)
+        const title       = def?.title ?? ""
+        const description = def?.description ?? ""
+        return { name, kind, section, mode, code: def === null, title, description, error: null }
+    }
+    catch (err: unknown) {
+        const error = err instanceof Error ? err.message : String(err)
+        return { name, kind, section, mode: "", code: false, title: "", description: "", error }
+    }
+}
+
+/*  the state of the configuration of the fleet of the project (computed again on every change, so
+    the messages of its resolution are logged at the debug level only)  */
+export const fleetState = async (log: Log): Promise<FleetView> => {
+    const write = (_level: LogLevel, msg: string) => log.write("debug", msg)
+    const quiet = Object.assign(Object.create(log) as Log, { write })
+    const kinds   = agentKindsDiscovered(quiet)
+    const running = await fleetStatus()
+    const file    = fleetFile()
+    const exists  = fs.existsSync(file)
+
+    /*  the sections of the file (none for an unreadable or invalid file) and its validation  */
+    let text  = ""
+    let root: Section = {}
+    let error: string | null = null
+    if (exists)
+        try {
+            text = fs.readFileSync(file, "utf8")
+            root = parseFleet(file, text)
+            await planFleet(quiet, kinds, file, root, false)
+        }
+        catch (err: unknown) {
+            error = err instanceof Error ? err.message : String(err)
+        }
+    const defaults = isSection(root.default) ? root.default : {}
+    const relay    = Object.hasOwn(root, "relay")
+    const reserved = [ "fleet", "relay", "default" ]
+    const active   = Object.keys(root).filter((name) => !reserved.includes(name))
+    const entries  = [
+        ...active.map((name) => ({ name, section: "active" as const, options: root[name] })),
+        ...inactiveSections(text.split(/\r?\n/), kinds)
+            .filter((inactive) => !reserved.includes(inactive.name) && !active.includes(inactive.name))
+            .map((inactive) => ({ name: inactive.name, section: "inactive" as const, options: inactive.options }))
+    ]
+    const agents: FleetAgent[] = []
+    for (const entry of entries)
+        agents.push(await describe(kinds, file, entry.name, entry.section, entry.options, defaults, relay))
+    const used = new Set(agents.map((agent) => agent.kind))
+    for (const kind of [ ...kinds.keys() ].filter((k) => k !== "adhoc" && !used.has(k)).sort())
+        agents.push(await describe(kinds, file, kind, "none", {}, {}, false))
+
+    /*  the agent members of the running fleet, and whether the configuration changed since it
+        loaded it (not told for a fleet run with another file, which the board does not manage)  */
+    const members = Object.fromEntries(Object.entries(running?.members ?? {})
+        .filter(([ , member ]) => member.kind !== "relay").map(([ name, member ]) => [ name, member.pid ]))
+    const loaded  = running?.config === file ? running.loaded : undefined
+    const mtime   = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs
+    const changed = loaded !== undefined && mtime !== undefined && mtime > loaded
+    return { file, exists, error, running: running !== null, changed, host: os.hostname(), members, agents }
 }
