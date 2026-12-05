@@ -257,7 +257,7 @@ export default class AgentFleetCommand extends DaemonCommand {
     /*  supervise the fleet: start the agent relay (if any) and, reporting to it, all agents,
         each as its own child process, and restart each one exited with an exponential backoff,
         until a terminating signal arrives, which stops first all agents and then the relay  */
-    private async supervise (file: string, plan: FleetPlan): Promise<number> {
+    private async supervise (file: string, plan: FleetPlan, loaded: number): Promise<number> {
         const stateFile = fleetStateFile()
         const entry     = fileURLToPath(new URL("./ase.js", import.meta.url))
         const start     = await pidStart(process.pid)
@@ -298,7 +298,7 @@ export default class AgentFleetCommand extends DaemonCommand {
 
         const save = () => {
             writeState(stateFile, {
-                pid: process.pid, start, config: file, ready,
+                pid: process.pid, start, config: file, loaded, ready,
                 members: Object.fromEntries(members.map((m) =>
                     [ m.name, { kind: m.kind, pid: m.child?.pid ?? null, start: m.start, restarts: m.restarts } ]))
             } satisfies FleetState)
@@ -503,7 +503,7 @@ export default class AgentFleetCommand extends DaemonCommand {
         if (fs.existsSync(file) && !opts.force)
             throw new Error(`${this.label}: configuration "${file}" already exists (overwrite it with "--force")`)
         const text = initConfig(tool, lifecycle)
-        await loadFleet(this.log, this.kinds, file, text)
+        await loadFleet(this.log, this.kinds, file, { text })
         fs.mkdirSync(path.dirname(file), { recursive: true })
         fs.writeFileSync(file, text, "utf8")
         this.log.write("info", `${this.label}: created configuration "${file}" for task lifecycle model "${lifecycle}" ` +
@@ -521,6 +521,7 @@ export default class AgentFleetCommand extends DaemonCommand {
 
         /*  validate the configuration, where the fleet runs in the foreground
             if requested either on the command line or in the configuration  */
+        const loaded     = Date.now()
         const plan       = await loadFleet(this.log, this.kinds, file)
         const foreground = opts.foreground === true || plan.foreground
 
@@ -563,7 +564,7 @@ export default class AgentFleetCommand extends DaemonCommand {
         }
 
         /*  run the fleet in this process  */
-        return this.supervise(file, plan)
+        return this.supervise(file, plan, loaded)
     }
 
     /*  check flow: validate the configuration file like on start, without starting anything  */
