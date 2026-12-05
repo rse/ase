@@ -120,6 +120,10 @@ export type Notice  =
     { kind: "conflict", message: string, base: string | null } |
     { kind: "error", message: string }
 
+/*  the confirmation of an action: its question <ask> (naming a task <id>, and with a <note>), the
+    label of its yes button, what to note on cancelling it, and the action <run> on confirming  */
+export type Confirm = { ask: string, id?: string, note?: string, yes: string, cancelled: string, run: () => void }
+
 /*  the selection: group, lane, and card id ("" for a lane without card focus)  */
 export type Sel     = { g: number, l: number, id: string }
 
@@ -360,7 +364,7 @@ export const sel         = ref<Sel>({ g: 0, l: 0, id: "" })
 export const grow        = ref(false)
 export const editing     = ref<{ id: string, orig: string, base: string, keymap: Keymap, dirty: boolean, direct: boolean } | null>(null)
 export const notice      = ref<Notice | null>(null)
-export const confirmDel  = ref<string | null>(null)
+export const confirm     = ref<Confirm | null>(null)
 export const transfer    = ref<{ id: string, at: string } | null>(null)
 export const assign      = ref<{ id: string, name: string, typed: string } | null>(null)
 export const prompt      = ref<{ id: string, text: string, name: string | null } | null>(null)
@@ -374,7 +378,7 @@ export const tabScrolls  = new Map<number, number>()
 export const filter      = ref("")
 
 /*  whether a popup (resp. the busy popup) is open, which takes all keys  */
-export const popupOpen = computed(() => confirmDel.value !== null || transfer.value !== null
+export const popupOpen = computed(() => confirm.value !== null || transfer.value !== null
     || assign.value !== null || prompt.value !== null || newChat.value !== null || busy.value !== null)
 
 /*  show a transient (resp. with <keep>, a lasting) non-warning notice of a performed (resp.
