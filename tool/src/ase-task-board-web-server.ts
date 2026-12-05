@@ -19,7 +19,7 @@ import { userId }                from "./ase-service-otel-common.js"
 import { Config }                from "./ase-config-core.js"
 import { configSchema, webColorDefaults, webColorNames } from "./ase-config-schema.js"
 import { paletteColors }         from "./ase-task-board-tui-style.js"
-import { buildBoard, boardToWire, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents } from "./ase-task-board-core.js"
+import { buildBoard, boardToWire, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents, watchFleet } from "./ase-task-board-core.js"
 import { diffHunks, diffMarkdown, diffMarksToHTML } from "./ase-task-board-diff.js"
 import { layoutGraph, drawGraphSVG } from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, drawFlowSVG } from "./ase-task-board-flow.js"
@@ -67,11 +67,12 @@ const clientAsset = (suffix: ".html" | ".css" | ".js" | "-restty.js"): string =>
     may keep it permanently (only for a persisted token on a fixed port, as the storage of the
     browser is bound to the port), and the capability (the token-derived signature) of a path,
     which authenticates the GET requests the browser sends without headers (the event stream
-    and the attachments embedded into documents)  */
+    and the attachments embedded into documents), and whether the service authenticates at all  */
 export interface BoardAuth {
-    token:      string
-    persist:    boolean
-    capability: (path: string) => string
+    token:         string
+    persist:       boolean
+    authenticated: boolean
+    capability:    (path: string) => string
 }
 
 /*  the one-time nonces of the web board logins, with their expiry times: "ase task board
@@ -404,6 +405,20 @@ const pushedAgents = (): { presence: string, logs: AgentsLogs } => ({
     presence: pushedPresence,
     logs:     Object.fromEntries([ ...pushedLogs ].map(([ id, lines ]) => [ id, { reset: true, lines } ]))
 })
+
+/*  the state of the fleet configuration, as pushed to the web boards (once known), and its
+    watcher, running alongside the change watcher  */
+let pushedFleet = ""
+let stopFleet: (() => void) | null = null
+
+/*  push the state of the fleet configuration to all event stream clients, if it changed  */
+const pushFleet = (view: unknown): void => {
+    const data = JSON.stringify(view)
+    if (data !== pushedFleet) {
+        pushedFleet = data
+        emitRaw("fleet", data)
+    }
+}
 
 /*  the kind and connection state of the task store, as reported by the change watcher  */
 let storeState: StoreState | null = null
@@ -959,10 +974,10 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
         handler: (_request, h) => h.response({ ok: true, build: BOARD_BUILD })
     })
 
-    /*  the change event stream: the watcher (which also notices changes
-        of the lifecycle mode) and the agents watcher run only while at least one client
-        is connected, and every client gets the task store state and the agents on connect
-        and on each change  */
+    /*  the change event stream: the watcher (which also notices changes of the lifecycle
+        mode), the agents watcher, and the fleet watcher run only while at least one client is
+        connected, and every client gets the task store state, the agents, and the fleet state
+        on connect and on each change  */
     server.route({
         method:  "GET",
         path:    "/task-board/events",
@@ -989,13 +1004,16 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                         log.write("warning", `board: stopping watcher failed: ${err instanceof Error ? err.message : String(err)}`)
                     })
                     stopAgents?.()
+                    stopFleet?.()
                     if (agentsTimer !== null)
                         clearTimeout(agentsTimer)
                     stopWatch   = null
                     stopAgents  = null
+                    stopFleet   = null
                     agentsTimer = null
                     storeState  = null
                     agentsState = null
+                    pushedFleet = ""
                 }
             }
 
@@ -1013,6 +1031,7 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                     pushedPresence = ""
                     pushedLogs     = new Map()
                     stopAgents     = watchAgents(log, scheduleAgents)
+                    stopFleet      = watchFleet(log, pushFleet)
                 }
                 catch (err: unknown) {
                     release()
@@ -1029,6 +1048,10 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                     stream.write(`event: agents\ndata: ${presence}\n\n`)
                     stream.write(`event: logs\ndata: ${JSON.stringify(logs)}\n\n`)
                 }
+
+                /*  the fleet state once pushed (else the pending first push reaches this client, too)  */
+                if (pushedFleet !== "")
+                    stream.write(`event: fleet\ndata: ${pushedFleet}\n\n`)
             }
             request.raw.res.on("close", release)
             stream.write(": connected\n\n")
@@ -1130,11 +1153,54 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
     })
 }
 
+/*  the refusal of the fleet routes without authentication of the service, and the HTTP status of
+    the reasons of the refusal of a change of the fleet configuration  */
+const FLEET_DENIED = "fleet: changing the fleet requires the authentication of the ASE service " +
+    "(\"project.service.auth\" other than \"none\")"
+const FLEET_STATUS = { unknown: 404, conflict: 409, invalid: 422 } as const
+
+/*  register the fleet routes of the web board: the activation of an agent, by (un)commenting its
+    section of the fleet configuration (see "setAgentActive"), refused (like the pseudo-terminal
+    sessions, see "registerPtyRoutes") unless the service authenticates, as every local user could
+    else choose the programs the fleet runs, answering 404 for an unknown agent, 409 for a
+    conflicting change, and 422 for an invalid configuration (with its error)  */
+const registerFleetRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): void => {
+    server.route({
+        method:  "POST",
+        path:    "/task-board/api/fleet/agent/{name}",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: guarded(async (request, h) => {
+            const name    = String(request.params.name)
+            const payload: unknown = request.payload
+            const active  = typeof payload === "object" && payload !== null && "active" in payload ?
+                payload.active : undefined
+            if (!auth.authenticated)
+                return h.response({ error: FLEET_DENIED }).code(403)
+            if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name) || typeof active !== "boolean")
+                return h.response({ error: "invalid fleet agent request" }).code(400)
+
+            /*  imported dynamically, as the fleet core pulls in the agent runtime (see
+                "watchFleet")  */
+            const { setAgentActive, FleetRefusal } = await import("./ase-agent-fleet-core.js")
+            try {
+                await setAgentActive(log, name, active)
+            }
+            catch (err: unknown) {
+                if (err instanceof FleetRefusal)
+                    return h.response({ error: err.message }).code(FLEET_STATUS[err.reason])
+                throw err
+            }
+            return h.response({ ok: true })
+        })
+    })
+}
+
 /*  register the board routes on the ASE service of the project  */
 export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty: PtyBinding): void => {
     registerPageRoutes(server, log)
     registerLoginRoutes(server, auth)
     registerViewRoutes(server, log, auth)
+    registerFleetRoutes(server, log, auth)
     registerUpdateRoutes(server, log)
     registerStreamRoutes(server, log)
     registerChatRoutes(server, log, auth, pty)

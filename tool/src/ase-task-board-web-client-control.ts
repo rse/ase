@@ -12,7 +12,8 @@ import {
     type Board, type Card, type Group, type Sel, type Surface,
     api, groupItems, rowLanes, relocate, setHeights, lanePreview, stopSnap, laneGeometry, snapLane,
     board, actionError, view, graph, task, sel, grow, editing, confirmDel, transfer, assign, prompt, watched,
-    tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl, agentList, agentSel, logEl, showFlowAgent,
+    tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl,
+    agentList, agentCards, agentCard, fleetValid, logEl, showFlowAgent,
     surface, growable, grown, openTask, closeTask, clearDiff, selectTab, selectAgent, toggle, cycleView, stepStatsRange,
     notify, notifyStop, notifyClear, popupOpen
 } from "./ase-task-board-web-client-model"
@@ -634,18 +635,36 @@ const laneStep = (b: Board, s: Sel, surf: Surface, back: boolean): Sel | undefin
 /*  the pixels of a line of the agent log, scrolled by Shift with the arrows  */
 const LOG_LINE = 20
 
-/*  in the agents view, the arrows select an agent of the master list, while Shift with the
-    arrows (by a line), PgUp/PgDn, and Home/End scroll the agent log of the detail view  */
+/*  activate resp. deactivate the agent <name> in the fleet configuration (the service then pushes
+    the changed fleet), noting that it applies at the next fleet start  */
+export const setAgentActive = async (name: string, active: boolean) => {
+    const res = await api<{ ok: boolean }>(`/task-board/api/fleet/agent/${encodeURIComponent(name)}`, {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ active })
+    })
+    if (res.error !== undefined)
+        actionError.value = `${active ? "activating" : "deactivating"} agent "${name}" failed: ${res.error}`
+    else
+        notify(`agent "${name}" ${active ? "activated (starts at the next fleet start)" :
+            "deactivated (not started at the next fleet start)"}`)
+}
+
+/*  in the agents view, the arrows select an agent card of the master list, "a" activates resp.
+    deactivates its agent (if configured), while Shift with the arrows (by a line), PgUp/PgDn, and
+    Home/End scroll the agent log of the detail view  */
 const onAgentsKey = (ev: KeyboardEvent) => {
     if (ev.target instanceof HTMLInputElement || ev.ctrlKey || ev.metaKey || ev.altKey)
         return
-    const list = agentList.value
-    const idx  = list.findIndex((a) => a.id === agentSel.value?.id)
+    const list = agentCards.value
+    const idx  = list.findIndex((c) => c.id === agentCard.value?.id)
     const el   = logEl.value
     if (el !== null && (ev.key === "ArrowUp" || ev.key === "ArrowDown") && ev.shiftKey)
         el.scrollBy({ top: ev.key === "ArrowUp" ? -LOG_LINE : LOG_LINE })
     else if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && list.length > 0)
         selectAgent(list[Math.max(0, Math.min(list.length - 1, idx + (ev.key === "ArrowUp" ? -1 : 1)))].id)
+    else if (ev.key === "a" && fleetValid.value && agentCard.value !== null && agentCard.value.entry !== null)
+        setAgentActive(agentCard.value.name, agentCard.value.entry.section !== "active")
     else if (el !== null && (ev.key === "PageUp" || ev.key === "PageDown"))
         el.scrollBy({ top: (ev.key === "PageUp" ? -1 : 1) * Math.round(el.clientHeight * 0.9) })
     else if (el !== null && (ev.key === "Home" || ev.key === "End"))

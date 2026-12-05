@@ -56,7 +56,8 @@ Besides the *task lanes* view, the boards show the *task graph* view,
 the dependency graph of the tasks derived from their `After:` keys
 (where an epic implicitly comes after all other tasks of its group),
 the *task stats* view with the statistics of the tasks, and with an
-agent relay the *agent logs* view and the *agent graph* view. All
+agent relay the *agent logs* view and the *agent graph* view (the web
+board shows the agent logs view with a fleet configuration, too). All
 views are cycled via `v` (or a click onto the `view:` value of the
 header).
 
@@ -488,13 +489,64 @@ is selected instead.
 
 The information line shows the selected agent and the title of its
 operation (if any). Without an agent relay,
-the agent logs view is skipped.
+the agent logs view is skipped (in the web board: without a fleet
+configuration, too).
 
 An agent stopping vanishes from the board immediately, while an agent
 missing its heartbeat vanishes after 30 to 35 seconds. A relay
 connection without any traffic for 15 to 30 seconds (e.g. after a
 network partition) is detected, reported as disconnected (dropping the
 shown agents), and re-established.
+
+### Fleet in the Agent Logs View (web board only)
+
+The agent logs view also lists the agents of the fleet configuration
+`.ase/fleet.yaml` of the project (see `ase-agent-fleet`(1)), without an
+agent relay and while the fleet does not run, and follows the changes of
+the configuration and of the fleet. The board manages this file only: a
+fleet run with another configuration file is shown as running, but never
+as changed.
+
+The line `fleet:` above the cards shows whether the fleet runs, how many
+of its configured agents are active (e.g., `5 of 9 agents active`),
+whether the configuration changed since the fleet loaded it (as a change
+applies at the next fleet start), and the error of the configuration, if
+invalid, in the signal color. Each card shows its state besides its
+name:
+
+- `running`: the agent runs.
+- `restarting`: the agent is a member of the running fleet, which
+  restarts it after its exit.
+- `configured`: the agent has an active section, but is no member of the
+  running fleet, so it starts at the next fleet start.
+- `stopping`: the agent is a member of the running fleet, but has no
+  active section, so it stops at the next fleet restart.
+- `inactive`: the agent has a commented-out section or is an available
+  agent kind not configured at all. Its card is dimmed.
+
+An agent running on another host or outside of the fleet has a card of
+its own, showing just `running`, as have agents of the same name on
+different hosts. The running and configured agents are listed first,
+then the stopping and the inactive ones. The framed pane `Fleet
+Section` above `Process` and `Accounting` shows the section of the
+selected agent in the configuration: its `kind:`, `mode:`, `section:`,
+`parallel:`, and `model:` (`default` if not given), its parameters, and
+its `prompt:` and `followup:` prompts with the skill and the arguments,
+each followed by the argument hint of the skill, and the error of the
+agent, if any, in the signal color. A definition in a TypeScript or
+JavaScript file is not run by the board, so the pane notes that it is
+checked at the fleet start only. The panes `Process` and `Accounting`
+show `not running` for an agent not running.
+
+The button `activate` resp. `deactivate` in the head of each card (or
+`a` for the selected agent) activates resp. deactivates the agent: the
+board comments out its section in the configuration file resp.
+uncomments its commented-out section (or adds a section for an agent
+kind not configured yet), keeping all comments, but only if the
+resulting configuration is valid, else it shows the error and leaves the
+file untouched. Like the chats, it requires the authentication of the
+service (see `ase-service`(1)). A change applies at the next start of
+the fleet.
 
 ### Agent Graph View
 
@@ -558,7 +610,8 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 ### Every View
 
 - `v`: Cycle the view: task lanes, task graph, task stats, and (with an
-  agent relay) agent logs and agent graph.
+  agent relay) agent logs and agent graph (the web board also shows the
+  agent logs with a fleet configuration).
 - `V`: Cycle the view backward.
 - `/`: Focus the `filter:` field (not in the agent logs and agent graph
   views).
@@ -648,6 +701,8 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 - `PgUp`/`PgDn`: Scroll the log of the detail view by one page.
 - `Home`/`End`: Scroll to the top/bottom of the log of the detail view,
   where scrolling down to its bottom follows it again.
+- `a`: Activate resp. deactivate the selected agent, if it has a section
+  (web board only). See **Fleet in the Agent Logs View**.
 
 ### Agent Graph View
 

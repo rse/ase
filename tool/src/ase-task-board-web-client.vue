@@ -41,7 +41,7 @@
         <span v-else-if="view === 'lanes' && scroll.info !== ''">{{ scroll.info }}<span class="sep">·</span>{{ scroll.all ? "all visible" : "scroll or ◀/▶" }}</span>
         <span v-else-if="view === 'graph' && selStatus !== null">task: <b>{{ sel.id }}</b><span class="sep">·</span>status: <b>{{ selStatus }}</b></span>
         <span v-else-if="view === 'stats' && stats !== null">statistics of <b>{{ statsCount }}</b> {{ filter !== "" ? "filtered " : "" }}tasks<template v-if="stats.range !== 'total'">{{ " " }}<b>{{ statsRanges.find((r) => r.range === stats?.range)?.label }}</b></template></span>
-        <span v-else-if="view === 'agents' && agentSel !== null">agent: <b>{{ agentLabel(agentSel) }}</b><template v-if="agentSel.title"><span class="sep">·</span>operation: <b>{{ agentSel.title }}</b></template></span>
+        <span v-else-if="view === 'agents' && agentCard !== null">agent: <b>{{ agentLabel(agentCard) }}</b><template v-if="(agentOp?.title ?? '') !== ''"><span class="sep">·</span>operation: <b>{{ agentOp?.title }}</b></template></span>
         <span v-else-if="view === 'flow' && flowStateInfo !== null">state: <b>{{ flowStateInfo.state }}</b><span class="sep">·</span>observed by: <b>{{ flowStateInfo.input }}</b><span class="sep">·</span>written by: <b>{{ flowStateInfo.output }}</b><template v-if="flowStateInfo.gate !== ''"><span class="sep">·</span>gate of: <b>{{ flowStateInfo.gate }}</b></template></span>
         <span v-else-if="view === 'flow' && flowInfo !== null">agent: <b>{{ flowInfo.label }}</b><template v-if="flowInfo.states === undefined"><span class="sep">·</span>requests: <b>{{ flowInfo.request }}</b></template><template v-else><span class="sep">·</span>input: <b>{{ flowInfo.states.input.join(", ") || "none" }}</b><template v-if="flowInfo.states.activity !== undefined"><span class="sep">·</span>activity: <b>{{ flowInfo.states.activity }}</b></template><span class="sep">·</span>output: <b>{{ flowInfo.states.output.join(", ") || "none" }}</b><template v-if="flowInfo.states.gate !== undefined"><span class="sep">·</span>gate: <b>{{ flowInfo.states.gate }}</b></template></template></span>
         <span v-if="!surface.keys" class="keys"><span class="sep">·</span><kbd>?</kbd> show key hints</span>
@@ -70,7 +70,7 @@ import BoardStats                               from "./ase-task-board-web-clien
 import TaskDialog                               from "./ase-task-board-web-client-dialog.vue"
 import BoardPopup                               from "./ase-task-board-web-client-popup.vue"
 import {
-    board, actionError, actionNote, view, sel, drag, scroll, filter, filterEl, agents, agentSel, online, store, stats, statsRanges,
+    board, actionError, actionNote, view, sel, drag, scroll, filter, filterEl, agents, agentCard, agentOp, fleetExists, fleetValid, online, store, stats, statsRanges,
     surface, titles, grown, agentLabel, cycleView, clearFilter, scrollBy, updateScroll, updateTabScroll,
     rowLanes, reload, login, startService, stopService, flowSel, flowAgents, viewLabels, viewCycleHint, watched, watchError, type AgentFlow, type View
 } from "./ase-task-board-web-client-model"
@@ -132,7 +132,7 @@ const selStatus = computed(() => {
 })
 
 /*  the action of the key hint cycling the views forward and backward from a view  */
-const cycleHint = (v: View) => viewCycleHint(v, agents.value !== null)
+const cycleHint = (v: View) => viewCycleHint(v, agents.value !== null, fleetExists.value)
 
 /*  the status line and the key hints of the footer  */
 const warning   = computed(() => {
@@ -150,6 +150,7 @@ const hints     = computed(() => {
     const group  = board.value?.groups[sel.value.g]
     const minned = surface.value.minimized.includes(group?.lanes[sel.value.l]?.status ?? "")
     const folded = surface.value.collapsed.includes(group?.title ?? "")
+    const entry  = fleetValid.value ? agentCard.value?.entry ?? undefined : undefined
     const rowMin = board.value !== null && rowLanes(board.value, surface.value, sel.value.l).every((s) => surface.value.minimized.includes(s))
     return grown.value ? [ [
         { key: "↑/↓/←/→",       action: "select task" },
@@ -227,6 +228,8 @@ const hints     = computed(() => {
         { key: "?",             action: "hide key hints" }
     ] ] : view.value === "agents" ? [ [
         { key: "↑/↓/Left-Click", action: "select agent" },
+        ...(entry === undefined ? [] :
+            [ { key: "a",       action: `${entry.section === "active" ? "deactivate" : "activate"} agent` } ]),
         { key: "⇈/⇊/⇱/⇲",       action: "page/top/bottom agent log" },
         { key: "⇧↑/⇧↓/Wheel",   action: "scroll agent log" }
     ], [
