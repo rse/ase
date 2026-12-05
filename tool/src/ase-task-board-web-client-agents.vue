@@ -8,12 +8,13 @@
       mode of operation, and the ids of the tasks it is busy with, else "none (waiting)"), below the
       status line of the fleet, including the agents of the fleet configuration not running, and on
       the right the pane of the operation of the selected agent (its name inversely with the agent
-      icon, its title in bold, and its description), below it two equally wide panes of the selected
-      agent: its process (host, process id, user name and id, and working directory, cut at its
-      start) and its accounting (uptime, age of its heartbeat, and total and last usage of the agent
-      tool), and below them the detail view "agent log" with the recent processing log of the
-      selected agent (with the task ids inverse), with its lines broken and following its bottom
-      unless scrolled up  -->
+      icon, its title in bold, and its description), below it the pane of its section in the fleet
+      configuration (its options, parameters, and prompts, the latter with the argument hints of
+      their skills), and two equally wide panes of the selected agent: its process (host, process
+      id, user name and id, and working directory, cut at its start) and its accounting (uptime, age
+      of its heartbeat, and total and last usage of the agent tool), and below them the detail view
+      "agent log" with the recent processing log of the selected agent (with the task ids inverse),
+      with its lines broken and following its bottom unless scrolled up  -->
 <template>
     <div v-show="view === 'agents'" id="agents">
         <section class="amaster">
@@ -52,6 +53,16 @@
                 </div>
             </section>
             <div class="ainfos">
+                <section class="ainfo afleet">
+                    <div class="atitle">Fleet Section</div>
+                    <div v-if="agentCard === null" class="aempty" :class="{ off: agents !== null && !agents.connected }">{{ agentsEmpty }}</div>
+                    <div v-else class="afields">
+                        <template v-for="(f, n) in sectionFields" :key="n">
+                            <span>{{ f.name }}</span>
+                            <b class="aval" :class="{ awrap: f.wrap, aerr: f.bad }" :title="f.title"><span dir="ltr">{{ f.text }}</span><span v-if="f.hint !== undefined" class="ahint" :class="{ aerr: f.hint.bad }">{{ f.hint.text }}</span></b>
+                        </template>
+                    </div>
+                </section>
                 <section v-for="p in panes" :key="p.title" class="ainfo">
                     <div class="atitle">{{ p.title }}</div>
                     <div v-if="agentSel === null" class="aempty" :class="{ off: agents !== null && !agents.connected }">{{ paneEmpty }}</div>
@@ -95,6 +106,51 @@ const cardMode = (card: AgentCard) => {
     const mode = card.agent?.mode ?? card.entry?.mode ?? ""
     return mode !== "" ? mode : card.entry?.code === true ? "in code" : "none"
 }
+
+/*  the fields of the section of the selected agent in the fleet configuration: its kind, mode,
+    section (with the note of its state), parallelism, and model, its parameters (with their
+    description, default, and allowed values as their title), its prompt and its follow-up prompts
+    (each with its skill and arguments, and with the argument hint of the skill beneath, resp. that
+    it is not found), and the error of its definition, where a definition in code (not resolved by
+    the board) is noted instead  */
+type SectionField = {
+    name: string, text: string, title?: string, wrap?: boolean, bad?: boolean, hint?: { text: string, bad: boolean }
+}
+const sectionFields = computed<SectionField[]>(() => {
+    const card = agentCard.value
+    if (card === null)
+        return []
+    const entry = card.entry
+    const note  = agentStates[card.state] !== "" ? ` (${agentStates[card.state]})` : ""
+    const plain = (name: string, text: string, title?: string): SectionField => ({ name, text, title })
+    const fields: SectionField[] = [
+        plain("kind:", card.kind),
+        plain("mode:", cardMode(card)),
+        plain("section:", entry === null || entry.section === "none" ? "not configured" : entry.section + note)
+    ]
+    if (entry === null)
+        return fields
+    fields.push(plain("parallel:", entry.parallel !== "" ? entry.parallel : "default"))
+    if (entry.code) {
+        fields.push({ name: "definition:", text: "in code, checked at the fleet start", wrap: true })
+        if (entry.error !== null)
+            fields.push({ name: "error:", text: entry.error, wrap: true, bad: true })
+        return fields
+    }
+    fields.push(plain("model:", entry.model !== "" ? entry.model : "default"))
+    for (const p of entry.params) {
+        const allowed = p.allow.length > 0 ? p.allow.join(", ") : "any"
+        fields.push(plain(`${p.name}:`, p.value, `${p.desc}\ndefault: ${p.default}\nallowed: ${allowed}`))
+    }
+    for (const p of entry.prompts) {
+        const hint = p.hint === null ? { text: "skill not found", bad: true } :
+            p.hint !== "" ? { text: p.hint, bad: false } : undefined
+        fields.push({ name: `${p.name}:`, text: `${p.skill !== "" ? `${p.skill} ` : ""}${p.args}`, wrap: true, hint })
+    }
+    if (entry.error !== null)
+        fields.push({ name: "error:", text: entry.error, wrap: true, bad: true })
+    return fields
+})
 
 /*  the uptime of an agent (the duration since its start, measured up to its latest heartbeat)  */
 const agentUptime = (agent: Agent) =>

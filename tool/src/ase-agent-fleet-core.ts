@@ -21,7 +21,10 @@ import { flattenDefinition, followupTokens, definitionInCode } from "./ase-agent
 import type { ResolvedDefinition }       from "./ase-agent-definition-core.js"
 import { agentKindsDiscovered, AgentOfDefinition } from "./ase-agent-runtime-engine.js"
 import type { DefinedAgent }             from "./ase-agent-runtime-engine.js"
-import { processDir, readState, stateAlive, validateName } from "./ase-agent-process.js"
+import { processDir, readState, stateAlive, validateName, agentDefaults } from "./ase-agent-process.js"
+import { skillsDir, shimDir, skillHint } from "./ase-alias-core.js"
+import { parseTool }                     from "./ase-setup-common.js"
+import type { Tool }                     from "./ase-setup-common.js"
 import type { ProcessState }             from "./ase-agent-process.js"
 
 /*  the available agent kinds, each with the creation of a fresh agent  */
@@ -108,13 +111,15 @@ const sectionArgs = (section: string, values: Section): string[] =>
     })
 
 /*  the resolved agent of a configuration section: its kind, its command-line arguments, its
-    mode, and its resolved definition (null if the definition is in code, which is not run
-    when resolving without <code>)  */
+    mode, agent tool, and parallelism, and its resolved definition (null if the definition is
+    in code, which is not run when resolving without <code>)  */
 type ResolvedAgent = {
-    kind: string
-    args: string[]
-    mode: string
-    def:  ResolvedDefinition | null
+    kind:     string
+    args:     string[]
+    mode:     string
+    tool:     string
+    parallel: string
+    def:      ResolvedDefinition | null
 }
 
 /*  the agent relay of a fleet by the options <values> of its section "relay"
@@ -228,13 +233,16 @@ const resolveAgent = async (kinds: AgentKinds, file: string, name: string, value
     }
 
     /*  the resolved definition of the agent, validating it  */
-    const { definition } = cmd.opts<{ definition?: unknown }>()
-    const spec = agent instanceof AgentOfDefinition ? agent.file : typeof definition === "string" ? definition : ""
+    const opts     = cmd.opts<{ definition?: unknown, tool?: unknown, parallel?: unknown }>()
+    const tool     = typeof opts.tool === "string" && opts.tool !== "" ? opts.tool : agentDefaults().tool
+    const parallel = String(opts.parallel ?? "")
+    const spec     = agent instanceof AgentOfDefinition ? agent.file :
+        typeof opts.definition === "string" ? opts.definition : ""
     if (!code && spec !== "" && definitionInCode(spec))
-        return { kind, args, mode: "", def: null }
+        return { kind, args, mode: "", tool, parallel, def: null }
     try {
         const { def, identity } = await agent.definition(cmd.opts(), name)
-        return { kind, args, mode: identity.mode, def }
+        return { kind, args, mode: identity.mode, tool, parallel, def }
     }
     catch (err: unknown) {
         throw new Error(`fleet: section "${name}": ` +
@@ -381,18 +389,27 @@ export const inactiveSections = (lines: string[], kinds: AgentKinds): InactiveSe
     return found
 }
 
+/*  a prompt an agent runs: its skill (if any) with its arguments, and the argument hint of
+    the skill (empty without one or if not looked up, or null if the skill is not found)  */
+export type FleetPrompt = { name: "prompt" | "followup", skill: string, args: string, hint: string | null }
+
 /*  an agent of a configuration file: its name, kind, section (active, inactive, or none for an
     agent kind not configured at all), mode, whether its definition is in code (and hence not
-    resolved), operation (title and description), and the error resolving its definition
-    (else null)  */
+    resolved), parallelism, model, operation (title and description), parameters (each with
+    its value, default, description, and allowed values), prompts, and the error resolving its
+    definition (else null)  */
 export type FleetAgent = {
     name:        string
     kind:        string
     section:     "active" | "inactive" | "none"
     mode:        string
     code:        boolean
+    parallel:    string
+    model:       string
     title:       string
     description: string
+    params:      { name: string, value: string, default: string, desc: string, allow: string[] }[]
+    prompts:     FleetPrompt[]
     error:       string | null
 }
 
@@ -413,20 +430,63 @@ export type FleetView = {
     agents:  FleetAgent[]
 }
 
-/*  describe the agent of the section <name> of the configuration <file>, where an agent
-    failing to resolve is described by its error alone  */
-const describe = async (kinds: AgentKinds, file: string, name: string, section: FleetAgent["section"],
-    value: unknown, defaults: Section, relay: boolean): Promise<FleetAgent> => {
-    const kind = isSection(value) && typeof value.kind === "string" ? value.kind : name
+/*  the argument hint of the skill <name> (optionally prefixed with its plugin "ase:") run by an
+    agent of the agent tool <tool>, looked up in the bundled skills of ASE, the skills of the
+    project, and the skills of the user, where it is empty without a hint, and null if the skill
+    is not found  */
+const skillHintOf = (name: string, tool: string): string | null => {
+    const skill = name.replace(/^ase:/, "")
+    let agentTool: Tool
     try {
-        const { mode, def } = await resolveAgent(kinds, file, name, value, defaults, relay, false)
-        const title       = def?.title ?? ""
-        const description = def?.description ?? ""
-        return { name, kind, section, mode, code: def === null, title, description, error: null }
+        agentTool = parseTool(tool)
+    }
+    catch (_err) {
+        return null
+    }
+    for (const dir of [ skillsDir(), shimDir("project", agentTool), shimDir("user", agentTool) ])
+        if (dir !== null && /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(skill)
+            && fs.existsSync(path.join(dir, skill, "SKILL.md"))) {
+            try {
+                return skillHint(skill, dir)
+            }
+            catch (_err) {
+                return ""
+            }
+        }
+    return null
+}
+
+/*  describe the agent of the section <name> of the configuration <file>, where an agent
+    failing to resolve is described by its error alone, and the argument hints of its prompts
+    are looked up only for a configured section of a valid configuration (<hints>)  */
+const describe = async (kinds: AgentKinds, file: string, name: string, section: FleetAgent["section"],
+    value: unknown, defaults: Section, relay: boolean, hints: boolean): Promise<FleetAgent> => {
+    const kind  = isSection(value) && typeof value.kind === "string" ? value.kind : name
+    const agent = {
+        name, kind, section, mode: "", code: false, parallel: "", model: "", title: "", description: "",
+        params: [], prompts: []
+    }
+    try {
+        const { mode, tool, parallel, def } = await resolveAgent(kinds, file, name, value, defaults, relay, false)
+        if (def === null)
+            return { ...agent, mode, code: true, parallel, error: null }
+        const prompts = [
+            { name: "prompt" as const, skill: def.prompt.skill, args: def.prompt.template.source },
+            ...def.followup.map((f) => ({ name: "followup" as const, skill: f.skill, args: f.template.source }))
+        ]
+        const params = Object.entries(def.params).map(([ param, value ]) => {
+            const decl = def.decls[param]
+            const text = { default: decl?.default ?? "", desc: decl?.desc ?? "" }
+            return { name: param, value, ...text, allow: decl?.allow ?? [] }
+        })
+        return {
+            ...agent, mode, parallel, model: def.model.spec, title: def.title, description: def.description,
+            error: null, params,
+            prompts: prompts.map((p) => ({ ...p, hint: hints && p.skill !== "" ? skillHintOf(p.skill, tool) : "" }))
+        }
     }
     catch (err: unknown) {
-        const error = err instanceof Error ? err.message : String(err)
-        return { name, kind, section, mode: "", code: false, title: "", description: "", error }
+        return { ...agent, error: err instanceof Error ? err.message : String(err) }
     }
 }
 
@@ -465,10 +525,11 @@ export const fleetState = async (log: Log): Promise<FleetView> => {
     ]
     const agents: FleetAgent[] = []
     for (const entry of entries)
-        agents.push(await describe(kinds, file, entry.name, entry.section, entry.options, defaults, relay))
+        agents.push(await describe(kinds, file, entry.name, entry.section, entry.options, defaults, relay,
+            error === null))
     const used = new Set(agents.map((agent) => agent.kind))
     for (const kind of [ ...kinds.keys() ].filter((k) => k !== "adhoc" && !used.has(k)).sort())
-        agents.push(await describe(kinds, file, kind, "none", {}, {}, false))
+        agents.push(await describe(kinds, file, kind, "none", {}, {}, false, false))
 
     /*  the agent members of the running fleet, and whether the configuration changed since it
         loaded it (not told for a fleet run with another file, which the board does not manage)  */

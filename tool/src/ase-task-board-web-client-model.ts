@@ -94,10 +94,14 @@ export type AgentLogs  = Record<string, { reset: boolean, lines: AgentLine[] }>
     changed since it started, the host name the agents report and the process id of each agent
     member of the running fleet (null while awaiting its restart), and the agents of the
     configuration, each with its section (active, inactive, or none for an agent kind not configured
-    at all), mode, whether its definition is in code, operation, and the error of its definition  */
-export type FleetAgent = {
+    at all), mode, whether its definition is in code, parallelism, model, operation, parameters,
+    prompts (each with the argument hint of its skill), and the error of its definition  */
+export type FleetParam  = { name: string, value: string, default: string, desc: string, allow: string[] }
+export type FleetPrompt = { name: "prompt" | "followup", skill: string, args: string, hint: string | null }
+export type FleetAgent  = {
     name: string, kind: string, section: "active" | "inactive" | "none", mode: string, code: boolean,
-    title: string, description: string, error: string | null
+    parallel: string, model: string, title: string, description: string, params: FleetParam[],
+    prompts: FleetPrompt[], error: string | null
 }
 export type Fleet      = {
     file: string, exists: boolean, error: string | null, running: boolean, changed: boolean,
