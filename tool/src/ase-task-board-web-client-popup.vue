@@ -4,19 +4,20 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 -->
 
-<!--  the modal popups: the confirmation of a task deletion, the transfer of a
-      task, the assignment of a task, the prompt of a request of a task, the start of a new
-      board chat, and the busy popup  -->
+<!--  the modal popups: the confirmation (of a task deletion, resp. a fleet start), the transfer of a
+      task, the assignment of a task, the prompt of a request of a task, the start of a new board
+      chat, and the busy popup  -->
 <template>
-    <!--  the confirmation of a task deletion  -->
-    <div v-if="confirmDel !== null" id="confirm" @click.self="cancelDelete">
+    <!--  the confirmation of an action: its question (naming its task, resp. a note), and its
+          buttons  -->
+    <div v-if="confirm !== null" id="confirm" @click.self="cancelConfirm">
         <div class="box">
-            <div class="ask">Delete task <span class="cid">{{ confirmDel }}</span>?</div>
+            <div class="ask"><template v-if="confirm.id === undefined">{{ confirm.ask }}</template><template v-else>{{ confirm.ask }} <span class="cid">{{ confirm.id }}</span></template>?<template v-if="confirm.note !== undefined">{{ " " + confirm.note }}</template></div>
             <div class="buttons">
-                <button :class="{ sel: confirmYes }" @click="deleteTask(confirmDel)">delete</button>
-                <button :class="{ sel: !confirmYes }" @click="cancelDelete">cancel</button>
+                <button :class="{ sel: confirmYes }" @click="runConfirm">{{ confirm.yes }}</button>
+                <button :class="{ sel: !confirmYes }" @click="cancelConfirm">cancel</button>
             </div>
-            <div class="keys"><kbd>y</kbd><span class="action">deletes</span><span class="sep">·</span><kbd>n</kbd>/<kbd>ESC</kbd><span class="action">cancels</span><span class="sep">·</span><kbd>←</kbd>/<kbd>→</kbd>/<kbd>⇥</kbd><span class="action">selects</span><span class="sep">·</span><kbd>⏎</kbd>/<kbd>SPACE</kbd><span class="action">presses</span></div>
+            <div class="keys"><kbd>y</kbd><span class="action">{{ confirm.yes }}s</span><span class="sep">·</span><kbd>n</kbd>/<kbd>ESC</kbd><span class="action">cancels</span><span class="sep">·</span><kbd>←</kbd>/<kbd>→</kbd>/<kbd>⇥</kbd><span class="action">selects</span><span class="sep">·</span><kbd>⏎</kbd>/<kbd>SPACE</kbd><span class="action">presses</span></div>
         </div>
     </div>
 
@@ -113,9 +114,9 @@
 
 <script setup lang="ts">
 import { ref } from "vue"
-import { confirmDel, transfer, assign, prompt, newChat, busy, busyTime } from "./ase-task-board-web-client-model"
+import { confirm, transfer, assign, prompt, newChat, busy, busyTime } from "./ase-task-board-web-client-model"
 import {
-    deleteTask, cancelDelete, confirmYes, transferList, cancelTransfer, transferTo,
+    runConfirm, cancelConfirm, confirmYes, transferList, cancelTransfer, transferTo,
     assignEl, assignOk, assignNo, assignChoices, assignUnknown, typeAssign, cancelAssign, assignTo, submitAssign,
     requestNames, requestChoices, pickRequest, typeRequest, focusRequest, promptFocus, promptIgnored,
     promptEl, promptName, promptOk, promptNo, cancelPrompt, submitPrompt
