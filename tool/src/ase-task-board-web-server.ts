@@ -32,6 +32,7 @@ import * as TaskFormat           from "./ase-task-format.js"
 import { parseTool }             from "./ase-setup-common.js"
 import type { Tool }             from "./ase-setup-common.js"
 import { SIZE_MAX }              from "./ase-pty-process.js"
+import type { PtySpec }          from "./ase-pty-process.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
 import { chatKey, chatTaskStart } from "./ase-chat-core.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
@@ -1106,49 +1107,57 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
         }
     })
 
-    /*  the start of the chat about a task  */
+    /*  the start of the chat in the session <session> by <spec> (with the requested agent tool, at
+        the requested terminal size), unless it runs already, answering the WebSocket path of
+        attaching to it  */
     const envTool  = process.env.ASE_TOOL ?? ""
     const toolDflt = envTool !== "" ? envTool : "claude"
     const size     = (value: unknown): number | null =>
         typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= SIZE_MAX ? value : null
+    const start    = async (request: Hapi.Request, h: Hapi.ResponseToolkit, session: string,
+        spec: (tool: Tool, cols: number, rows: number) => Promise<PtySpec>) => {
+        const p    = request.payload as { tool?: unknown, cols?: unknown, rows?: unknown } | null
+        const cols = size(p?.cols)
+        const rows = size(p?.rows)
+        if (cols === null || rows === null)
+            return h.response({ error: `chat: invalid terminal size (expected 1 to ${SIZE_MAX})` }).code(400)
+        if (!pty.enabled)
+            return h.response({ error: pty.disabled }).code(403)
+        let tool: Tool
+        try {
+            tool = parseTool(typeof p?.tool === "string" ? p.tool : toolDflt)
+        }
+        catch (err: unknown) {
+            return h.response({ error: `chat: ${err instanceof Error ? err.message : String(err)}` }).code(400)
+        }
+        const key   = chatKey(tool, session)
+        const route = pty.path(key)
+        const state = { url: `${route}?cap=${auth.capability(route)}` }
+        if (pty.running(key))
+            return h.response(state)
+        if (pty.full())
+            return h.response({ error: "chat: too many running chats" }).code(429)
+        try {
+            await pty.start(key, await spec(tool, cols, rows))
+        }
+        catch (err: unknown) {
+            const message = err instanceof Error ? err.message : String(err)
+            log.write("warning", message)
+            return h.response({ error: message }).code(500)
+        }
+        return h.response(state)
+    }
+
+    /*  the start of the chat about a task  */
     server.route({
         method:  "POST",
         path:    "/task-chat/{id}",
         options: { payload: { parse: true, allow: "application/json" } },
         handler: async (request, h) => {
-            const id   = String(request.params.id)
-            const p    = request.payload as { tool?: unknown, cols?: unknown, rows?: unknown } | null
-            const cols = size(p?.cols)
-            const rows = size(p?.rows)
+            const id = String(request.params.id)
             if (!TaskFormat.TASK_ID_RE.test(id))
                 return h.response({ error: `chat: invalid task id "${id}"` }).code(400)
-            if (cols === null || rows === null)
-                return h.response({ error: `chat: invalid terminal size (expected 1 to ${SIZE_MAX})` }).code(400)
-            if (!pty.enabled)
-                return h.response({ error: pty.disabled }).code(403)
-            let tool: Tool
-            try {
-                tool = parseTool(typeof p?.tool === "string" ? p.tool : toolDflt)
-            }
-            catch (err: unknown) {
-                return h.response({ error: `chat: ${err instanceof Error ? err.message : String(err)}` }).code(400)
-            }
-            const key   = chatKey(tool, `task:${id}`)
-            const route = pty.path(key)
-            const state = { url: `${route}?cap=${auth.capability(route)}` }
-            if (pty.running(key))
-                return h.response(state)
-            if (pty.full())
-                return h.response({ error: "chat: too many running chats" }).code(429)
-            try {
-                await pty.start(key, await chatTaskStart(log, id, tool, cols, rows))
-            }
-            catch (err: unknown) {
-                const message = err instanceof Error ? err.message : String(err)
-                log.write("warning", message)
-                return h.response({ error: message }).code(500)
-            }
-            return h.response(state)
+            return start(request, h, `task:${id}`, (tool, cols, rows) => chatTaskStart(log, id, tool, cols, rows))
         }
     })
 }
