@@ -667,8 +667,9 @@ export default class ServiceCommand {
         const { registerBoardRoutes } = await import("./ase-task-board-web-server.js")
         const { sketchUpgrade, SKETCH_PREFIX } = await import("./ase-task-sketch-proxy.js")
         registerBoardRoutes(server, this.log, {
-            token:   ctx.token,
-            persist: ctx.auth === "persisted" && ctx.portPref === ctx.port,
+            token:         ctx.token,
+            persist:       ctx.auth === "persisted" && ctx.portPref === ctx.port,
+            authenticated: ctx.auth !== "none",
             capability
         }, pty)
 

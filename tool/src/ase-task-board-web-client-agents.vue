@@ -33,6 +33,9 @@
                     <div class="aname">
                         <span class="abadge"><span class="aicon">⚉</span> {{ c.name }}</span>
                         <span v-if="fleetExists" class="astate" :class="c.state" :title="agentStates[c.state]">{{ c.state }}</span>
+                        <button v-if="c.entry !== null && fleetValid" class="dbtn aactive"
+                            title="activate or deactivate the agent (a)" @mousedown.prevent
+                            @click="setAgentActive(c.name, c.entry.section !== 'active')">{{ c.entry.section === "active" ? "deactivate" : "activate" }}</button>
                     </div>
                     <span v-if="c.agent !== null" class="abeat">{{ beatOf(c.agent.id) ? "♥" : "♡" }}</span>
                     <div class="afields">
@@ -86,9 +89,10 @@
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, defineComponent, h } from "vue"
 import {
     type Agent, type AgentLine, type AgentUsage, type AgentCard,
-    view, agents, agentsKnown, agentLogs, agentCards, agentCard, agentSel, agentOp, agentStates, fleet, fleetExists, logEl, logStick, agentNow,
+    view, agents, agentsKnown, agentLogs, agentCards, agentCard, agentSel, agentOp, agentStates, fleet, fleetExists, fleetValid, logEl, logStick, agentNow,
     agentDuration, selectAgent, beatOf
 } from "./ase-task-board-web-client-model"
+import { setAgentActive } from "./ase-task-board-web-client-control"
 
 /*  the text shown without any agents, and the one shown instead of the details of an agent not
     running  */

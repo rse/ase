@@ -87,7 +87,7 @@ import BoardChats                               from "./ase-task-board-web-clien
 import TaskDialog                               from "./ase-task-board-web-client-dialog.vue"
 import BoardPopup                               from "./ase-task-board-web-client-popup.vue"
 import {
-    board, actionError, actionNote, view, sel, drag, scroll, filter, filterEl, agents, agentCard, agentOp, fleetExists, chatsEnabled, online, store, stats, statsRanges,
+    board, actionError, actionNote, view, sel, drag, scroll, filter, filterEl, agents, agentCard, agentOp, fleetExists, fleetValid, chatsEnabled, online, store, stats, statsRanges,
     surface, titles, grown, agentLabel, setView, viewOrder, clearFilter, scrollBy, updateScroll, updateTabScroll,
     rowLanes, reload, login, startService, stopService, flowSel, flowAgents, viewLabels, viewCycleHint, watched, watchError, type AgentFlow, type View
 } from "./ase-task-board-web-client-model"
@@ -179,6 +179,7 @@ const hints     = computed<Hint[][]>(() => {
     const group  = board.value?.groups[sel.value.g]
     const minned = surface.value.minimized.includes(group?.lanes[sel.value.l]?.status ?? "")
     const folded = surface.value.collapsed.includes(group?.title ?? "")
+    const entry  = fleetValid.value ? agentCard.value?.entry ?? undefined : undefined
     const rowMin = board.value !== null && rowLanes(board.value, surface.value, sel.value.l).every((s) => surface.value.minimized.includes(s))
     return grown.value ? [ [
         { key: "↑/↓/←/→",       action: "select task", finger: true },
@@ -256,6 +257,8 @@ const hints     = computed<Hint[][]>(() => {
         { key: "?",             action: "hide key hints", finger: true }
     ] ] : view.value === "agents" ? [ [
         { key: "↑/↓/Left-Click", action: "select agent", finger: true },
+        ...(entry === undefined ? [] :
+            [ { key: "a",       action: `${entry.section === "active" ? "deactivate" : "activate"} agent` } ]),
         { key: "⇈/⇊/⇱/⇲",       action: "page/top/bottom agent log", finger: true },
         { key: "⇧↑/⇧↓/Wheel",   action: "scroll agent log", finger: true }
     ], [
