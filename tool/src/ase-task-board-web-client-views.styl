@@ -195,12 +195,21 @@
         &.off
             opacity: 0.6
     .aname
+        display: flex
+        align-items: center
         margin-bottom: 3px
         padding-right: 1.4em
         font-weight: bold
         white-space: nowrap
         overflow: hidden
         text-overflow: ellipsis
+
+    /*  the button activating resp. deactivating the agent, flush right in the head of its card  */
+    .aactive
+        margin-left: auto
+        min-width: 0
+        font-size: 0.75rem
+        font-weight: normal
 
     /*  the heart of the agent (filled for a second after each received heartbeat, else
         empty) in the top right corner inside the card, in the color of its card, and in

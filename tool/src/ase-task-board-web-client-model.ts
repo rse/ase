@@ -200,6 +200,9 @@ const busyLabel = (url: string, opts?: RequestInit): BusyLabel => {
         const { id, status } = JSON.parse(opts.body) as { id: string, status: string }
         return { text: "moving task", id, suffix: `to ${status}` }
     }
+    const agent = /\/api\/fleet\/agent\/([^/?]+)$/.exec(url)?.[1]
+    if (agent !== undefined)
+        return { text: `saving fleet section of agent "${decodeURIComponent(agent)}"` }
     const fixed: Record<string, string> = {
         board:  "loading tasks",
         graph:  "loading graph",
@@ -454,9 +457,11 @@ const applyAgentLogs = (delta: AgentLogs) => {
     agentLogs.value = logs
 }
 
-/*  the fleet of the project (null until pushed), and whether its configuration exists  */
+/*  the fleet of the project (null until pushed), whether its configuration exists, and whether
+    it is valid (as the agents can be activated resp. deactivated only then)  */
 export const fleet       = shallowRef<Fleet | null>(null)
 export const fleetExists = computed(() => fleet.value?.exists === true)
+export const fleetValid  = computed(() => fleet.value?.exists === true && fleet.value.error === null)
 
 /*  the agents view: the running agents, the cards of the master list, one per agent of the fleet
     configuration (with its running agent, if any) and one per running agent not of the fleet (so

@@ -538,6 +538,16 @@ JavaScript file is not run by the board, so the pane notes that it is
 checked at the fleet start only. The panes `Process` and `Accounting`
 show `not running` for an agent not running.
 
+The button `activate` resp. `deactivate` in the head of each card (or
+`a` for the selected agent) activates resp. deactivates the agent: the
+board comments out its section in the configuration file resp.
+uncomments its commented-out section (or adds a section for an agent
+kind not configured yet), keeping all comments, but only if the
+resulting configuration is valid, else it shows the error and leaves the
+file untouched. Like the chats, it requires the authentication of the
+service (see `ase-service`(1)). A change applies at the next start of
+the fleet.
+
 ### Agent Graph View
 
 With an agent relay, the boards additionally show, after the agent logs
@@ -691,6 +701,8 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 - `PgUp`/`PgDn`: Scroll the log of the detail view by one page.
 - `Home`/`End`: Scroll to the top/bottom of the log of the detail view,
   where scrolling down to its bottom follows it again.
+- `a`: Activate resp. deactivate the selected agent, if it has a section
+  (web board only). See **Fleet in the Agent Logs View**.
 
 ### Agent Graph View
 
