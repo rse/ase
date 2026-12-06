@@ -15,7 +15,7 @@ import { PtyClient, DETACH }                  from "./ase-pty-client.js"
 import type { PtyStream }                     from "./ase-pty-client.js"
 import { PtyTerm }                            from "./ase-pty-term.js"
 import type { PtyRun }                        from "./ase-pty-term.js"
-import type { BoardClient, EditorKeymap }     from "./ase-task-board-client.js"
+import type { EditorKeymap }                  from "./ase-task-board-client.js"
 import { CHAT_LAYOUT, CHAT_SHARE_MIN, CHAT_SHARE_MAX } from "./ase-task-board-core.js"
 import type { ChatLayout }                    from "./ase-task-board-core.js"
 import { chatButtons, chatButtonSend }        from "./ase-task-chat-buttons.js"
@@ -37,12 +37,22 @@ export type PanePlace = ChatLayout["place"]
 export type TermSize  = { cols: number, rows: number }
 export type TermArea  = { x: number, y: number, w: number, h: number }
 
-/*  the chat pane: its task id, the client and key of its session, its emulated terminal,
+/*  the chat a chat pane attaches to: how to start it at a terminal size (resolving the key of its
+    session), its label (naming it in the notices), the hint on closing and restarting an ended
+    one, and the id of its task (null for a chat bound to no task)  */
+export type ChatTarget = {
+    start:   (size: TermSize) => Promise<string>
+    label:   string
+    restart: string
+    task:    string | null
+}
+
+/*  the chat pane: its target, the client and key of its session, its emulated terminal,
     its stream, its terminal size, and whether its program ended (with the pane kept,
     showing its last screen)  */
 export type TermPane = {
     kind:   "chat"
-    id:     string
+    target: ChatTarget
     client: PtyClient
     key:    string
     term:   PtyTerm
@@ -395,7 +405,7 @@ const useModeMirror = (focused: TermPane | null): void => {
     and their actions, where the areas of their terminals on the screen (for passing the mouse
     reports on) are set while rendering, and where their sessions are started and ended through
     the board API of the service, like the ones of the web board  */
-export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: string | null) => void,
+export const useTermPanes = (log: Log, setNotice: (notice: string | null) => void,
     stored: ChatLayout, persist: (patch: Partial<ChatLayout>) => Promise<void>) => {
     const [ state,  setState  ] = React.useState({ chat: null as TermPane | null, editor: null as EditorPane | null, focus: "dialog" as PaneFocus })
     const { stdin } = useStdin()
@@ -468,7 +478,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
 
     /*  attach the chat pane to a session, passing the end of its program, resp. its failure, where
         the pane is dropped, unless kept (ended, with its last screen) as answered by <done>  */
-    const attach = (id: string, client: PtyClient, key: string, size: TermSize,
+    const attach = (target: ChatTarget, client: PtyClient, key: string, size: TermSize,
         done: (result: number | Error, pane: TermPane) => boolean): TermPane => {
         const term   = new PtyTerm(size.cols, size.rows, (data) => { stream.input(data) })
         const end    = (result: number | Error) => {
@@ -486,34 +496,34 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
             exit:   (code) => { end(code) },
             error:  (err)  => { end(err) }
         })
-        const pane: TermPane = { kind: "chat", id, client, key, term, stream, size, ended: false }
+        const pane: TermPane = { kind: "chat", target, client, key, term, stream, size, ended: false }
         stream.resize(size.cols, size.rows)
         return pane
     }
 
-    /*  open the chat pane of a task at a terminal size, starting the detachable chat about the
-        task through the service (in the session of "ase task chat", like the web board), unless
-        it runs already, and replacing the chat pane of another task  */
-    const openChat = async (id: string, size: TermSize): Promise<void> => {
+    /*  open the chat pane of a chat target at a terminal size, starting the detachable chat
+        through the service (a task chat in the session of "ase task chat", like the web board),
+        unless it runs already, and replacing the chat pane of another chat  */
+    const openChat = async (target: ChatTarget, size: TermSize): Promise<void> => {
         if (opening.current)
             return
         opening.current = true
         try {
-            const key    = await board.chatStart(id, size)
+            const key    = await target.start(size)
             const client = await PtyClient.connect(log, "chat")
             const other  = current.current.chat
             if (other !== null)
                 drop(other)
             /*  a regular end (like "/exit") drops the chat pane, while a failed one keeps it
                 (with its last screen and a note on the end), like the web board  */
-            const pane = attach(id, client, key, size, (result, ended) => {
+            const pane = attach(target, client, key, size, (result, ended) => {
                 if (result === 0) {
-                    setNotice(`chat about task "${id}" ended`)
+                    setNotice(`${target.label} ended`)
                     return false
                 }
                 const why = result instanceof Error ? `failed: ${result.message}` : `ended (exit code ${result})`
-                ended.term.write(Buffer.from(`\r\n\x1b[0;7m agent tool ${why}: x closes the chat, x again restarts it \x1b[0m\r\n`), redraw)
-                setNotice(`chat about task "${id}": agent tool ${why}`)
+                ended.term.write(Buffer.from(`\r\n\x1b[0;7m agent tool ${why}: ${target.restart} \x1b[0m\r\n`), redraw)
+                setNotice(`${target.label}: agent tool ${why}`)
                 return true
             })
             update({ chat: pane, focus: "chat" })
@@ -529,7 +539,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
         if (pane === null)
             return
         drop(pane)
-        setNotice(pane.ended ? `chat about task "${pane.id}" closed` : `chat about task "${pane.id}" suspended (it keeps running)`)
+        setNotice(pane.ended ? `${pane.target.label} closed` : `${pane.target.label} suspended (it keeps running)`)
     }
 
     /*  edit a text in the editor pane of a task (resp. without one, of a new task) with the
@@ -601,7 +611,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
         else if (chat === null || action === "close" || action.keys === null)
             closeChat()
         else if (chat.ended)
-            setNotice(`chat about task "${chat.id}" ended: x closes the chat, x again restarts it`)
+            setNotice(`${chat.target.label} ended: ${chat.target.restart}`)
         else
             chatButtonSend(action, (data) => { chat.stream.input(data) }).catch(() => {})
     }

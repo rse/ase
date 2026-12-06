@@ -386,7 +386,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         beside the plan), and the areas of its body, of its panes, and of the window of the editor
         pane of a new task, where an editor pane runs in the read dialog of its task, else in
         its own window  */
-    const panes    = useTermPanes(log, client, setNotice, surface.chat, setChat)
+    const panes    = useTermPanes(log, setNotice, surface.chat, setChat)
     const dialogAt = (chat: boolean) => {
         const width = dialogWidth(columns, watched !== undefined, chat && panes.place === "beside")
         const foot  = dialogFoot(width, surface.keys, chat, watched !== undefined)
@@ -413,7 +413,8 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         panes.resize(areas.chat !== null ? sizeOfArea(areas.chat) : null)
     })
     React.useEffect(() => {
-        if (panes.chat !== null && dialog?.id !== panes.chat.id)
+        const task = panes.chat?.target.task ?? null
+        if (task !== null && dialog?.id !== task)
             panes.closeChat()
     }, [ dialog?.id, panes.chat ])
 
@@ -451,7 +452,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const remove = (id: string): void => {
         track({ text: "deleting task", id }, client.remove(id)).then((existed) => {
             if (watched === undefined) {
-                if (panes.chat?.id === id)
+                if (panes.chat?.target.task === id)
                     panes.closeChat()
                 setDialog((d) => d?.id === id ? null : d)
             }
@@ -565,14 +566,19 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
 
     /*  open the chat pane of a task in its read dialog (resp. suspend the chat of an open one)  */
     const startChat = (id: string) => {
-        if (panes.chat?.id === id) {
+        if (panes.chat?.target.task === id) {
             panes.closeChat()
             return
         }
         if (dialog?.id !== id)
             setDialog({ id, tab: 0, first: 0, scrolls: {} })
         setNotice(null)
-        panes.openChat(id, sizeOf()).catch((err: unknown) => {
+        panes.openChat({
+            start:   (size) => client.chatStart(id, size),
+            label:   `chat about task "${id}"`,
+            restart: "x closes the chat, x again restarts it",
+            task:    id
+        }, sizeOf()).catch((err: unknown) => {
             setNotice(`chatting about task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
         })
     }
