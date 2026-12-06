@@ -393,6 +393,8 @@ let   query       = ""
 let   openId      = watched
 let   openSeq     = 0
 let   reloadSeq   = 0
+let   reloadFails = 0
+let   reloadTimer = null as ReturnType<typeof setTimeout> | null
 let   graphSeq    = 0
 let   flowSeq     = 0
 let   statsSeq    = 0
@@ -848,13 +850,24 @@ export const updateTabScroll = () => {
 /*  (re)load the board model, in the background on a change of the task store (without busy popup)  */
 export const reload = async (background = false) => {
     const seq  = ++reloadSeq
+    if (reloadTimer !== null) {
+        clearTimeout(reloadTimer)
+        reloadTimer = null
+    }
     const data = await api<Board>(`/task-board/api/board?filter=${encodeURIComponent(query)}`, undefined, background)
     if (seq !== reloadSeq)
         return
     if (data.error !== undefined) {
+        /*  a failed background reload (like on a transient lock contention of the
+            task store) keeps the last board and is retried with a backoff first  */
+        if (background && board.value !== null && reloadFails < 4) {
+            reloadTimer = setTimeout(() => { reload(true) }, 500 * 2 ** reloadFails++)
+            return
+        }
         boardError.value = data.error
         return
     }
+    reloadFails = 0
     boardError.value = null
 
     /*  start in the remembered surface state on the first load (the task viewer shows no view at all)  */

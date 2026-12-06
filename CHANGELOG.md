@@ -122,6 +122,10 @@ ChangeLog
     The error box of a failed board loading in the lanes view of the web board replaces the groups
     of a last loaded board, so it stays centered instead of sitting beside the first group.
 
+-   BUGFIX [code]: Transient Store Lock Contention in the Web Board
+    A failed background reload of the web board keeps the last board and is retried with a backoff,
+    so a transient `ELOCKED` of the task store no longer shows as the error box of the lanes view.
+
 -   REFACTOR [code]: Surface State of Terminal Task Board as Sub-Hook
     The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and
     flags) and its persisting actions moved out of the overlong board state hook into a sub-hook.
