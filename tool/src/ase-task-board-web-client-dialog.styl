@@ -561,8 +561,7 @@
         text-align: center
         align-content: center
 
-/*  the tabs: the task plan, followed by its attachments, all filled,
-    the selected one in signal color, the others in accent color
+/*  the tabs (see ".tab"): the task plan, followed by its attachments
     (outside the task dialog, too, as the button bar of a chat)  */
 .dtabs
     position: relative
@@ -598,23 +597,6 @@
         scrollbar-width: none
         &::-webkit-scrollbar
             display: none
-    .tab
-        flex-shrink: 0
-        border: 1px solid var(--c-accent)
-        border-radius: 4px
-        padding: 1px 8px
-        background: var(--c-accent)
-        color: var(--c-paper)
-        font: inherit
-        font-size: 0.875rem
-        white-space: nowrap
-        cursor: pointer
-        &.sel
-            border-color: var(--c-signal)
-            background: var(--c-signal)
-            font-weight: bold
-        &:hover
-            opacity: 0.8
 
 /*  the icon buttons of the header of the task dialog and of the bar of a chat, and the buttons of
     the status line of the fleet, each in a small rounded box with a grey border (muted while "off",
@@ -635,6 +617,27 @@
     &.off
         border-color: var(--c-mute)
         color: var(--c-mute)
+
+/*  the tabs of the task dialog (its task plan and attachments), of the bar of a chat, of the board
+    chats view (the chats), and of the agents view (the sources of an agent definition), all filled,
+    the selected one in signal color, the others in accent color  */
+.tab
+    flex-shrink: 0
+    border: 1px solid var(--c-accent)
+    border-radius: 4px
+    padding: 1px 8px
+    background: var(--c-accent)
+    color: var(--c-paper)
+    font: inherit
+    font-size: 0.875rem
+    white-space: nowrap
+    cursor: pointer
+    &.sel
+        border-color: var(--c-signal)
+        background: var(--c-signal)
+        font-weight: bold
+    &:hover
+        opacity: 0.8
 
 /*  the task id references to the predecessors and successors, filled
     like the task id boxes: accent for active, dim for done, else default  */

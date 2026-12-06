@@ -574,6 +574,20 @@ configuration file and a configuration running the fleet in the
 foreground. Like the chats, it requires the authentication of the
 service (see `ase-service`(1)).
 
+The title of the detail view shows `Recent Log Entries | Definition`,
+both parts clickable (or `d`), switching it between the agent log and
+the read-only definition of the selected agent, which stays shown while
+selecting other agents. The definition shows its sources as small tabs
+(selected by a click or `Tab`), followed by `read-only`, and the text of
+the selected one below: `fleet.yaml › <section>`, the lines of the
+section of the agent as in the configuration file (for an inactive agent
+its commented-out lines, with the token of an agent relay URL redacted),
+`kind <kind>`, the definition of its agent kind (the text of its
+definition file, or the definition of a built-in kind as YAML, resp. a
+note for a definition in a TypeScript or JavaScript file), and
+`skill <name>`, the frontmatter of the skill of its prompt, each only if
+available.
+
 ### Agent Graph View
 
 With an agent relay, the boards additionally show, after the agent logs
@@ -742,15 +756,21 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 
 - `↑`/`↓`, mouse click: Select the previous/next agent, resp. the
   clicked one.
-- `Shift`+`↑`/`↓`, mouse wheel: Scroll the log of the detail view by
-  one line resp. some lines.
-- `PgUp`/`PgDn`: Scroll the log of the detail view by one page.
-- `Home`/`End`: Scroll to the top/bottom of the log of the detail view,
-  where scrolling down to its bottom follows it again.
+- `Shift`+`↑`/`↓`, mouse wheel: Scroll the log of the detail view
+  (resp. its definition) by one line resp. some lines.
+- `PgUp`/`PgDn`: Scroll the log of the detail view (resp. its
+  definition) by one page.
+- `Home`/`End`: Scroll to the top/bottom of the log of the detail view
+  (resp. its definition), where scrolling down to the bottom of the log
+  follows it again.
 - `a`: Activate resp. deactivate the selected agent, if it has a section
   (web board only). See **Fleet in the Agent Logs View**.
 - `F`: Start the fleet, resp. restart the running fleet, after a
   confirmation (web board only). See **Fleet in the Agent Logs View**.
+- `d`: Toggle the detail view between the log and the definition of the
+  selected agent (web board only). See **Fleet in the Agent Logs View**.
+- `Tab`: Select the next source of the definition, around, while it is
+  shown (web board only). See **Fleet in the Agent Logs View**.
 
 ### Agent Graph View
 

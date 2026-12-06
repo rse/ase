@@ -13,9 +13,9 @@ import {
     api, groupItems, rowLanes, relocate, setHeights, lanePreview, stopSnap, laneGeometry, snapLane,
     board, actionError, view, graph, task, sel, grow, editing, confirm, transfer, assign, prompt, newChat, watched,
     tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl,
-    agentList, agentCards, agentCard, fleet, fleetValid, logEl, showFlowAgent,
-    surface, growable, grown, openTask, closeTask, clearDiff, selectTab, selectAgent, toggle, cycleView, stepStatsRange,
-    notify, notifyStop, notifyClear, popupOpen
+    agentList, agentCards, agentCard, agentDef, fleet, fleetValid, logEl, defEl, showFlowAgent,
+    surface, growable, grown, openTask, closeTask, clearDiff, selectTab, selectAgent, stepSource, toggle, cycleView,
+    stepStatsRange, notify, notifyStop, notifyClear, popupOpen
 } from "./ase-task-board-web-client-model"
 import {
     startEdit, startNew, onEditorKey, focusEdit, forgetDraft
@@ -695,14 +695,15 @@ export const confirmFleetStart = () => {
 }
 
 /*  in the agents view, the arrows select an agent card of the master list, "a" activates resp.
-    deactivates its agent (if configured), "F" starts resp. restarts the fleet, while Shift with the
-    arrows (by a line), PgUp/PgDn, and Home/End scroll the agent log of the detail view  */
+    deactivates its agent (if configured), "F" starts resp. restarts the fleet, "d" toggles the detail
+    view between the agent log and the definition of the agent, whose sources Tab steps through, while
+    Shift with the arrows (by a line), PgUp/PgDn, and Home/End scroll the agent log resp. definition  */
 const onAgentsKey = (ev: KeyboardEvent) => {
     if (ev.target instanceof HTMLInputElement || ev.ctrlKey || ev.metaKey || ev.altKey)
         return
     const list = agentCards.value
     const idx  = list.findIndex((c) => c.id === agentCard.value?.id)
-    const el   = logEl.value
+    const el   = agentDef.value ? defEl.value : logEl.value
     if (el !== null && (ev.key === "ArrowUp" || ev.key === "ArrowDown") && ev.shiftKey)
         el.scrollBy({ top: ev.key === "ArrowUp" ? -LOG_LINE : LOG_LINE })
     else if ((ev.key === "ArrowUp" || ev.key === "ArrowDown") && list.length > 0)
@@ -711,6 +712,10 @@ const onAgentsKey = (ev: KeyboardEvent) => {
         setAgentActive(agentCard.value.name, agentCard.value.entry.section !== "active")
     else if (ev.key === "F")
         confirmFleetStart()
+    else if (ev.key === "d")
+        agentDef.value = !agentDef.value
+    else if (ev.key === "Tab" && !ev.shiftKey && agentDef.value)
+        stepSource()
     else if (el !== null && (ev.key === "PageUp" || ev.key === "PageDown"))
         el.scrollBy({ top: (ev.key === "PageUp" ? -1 : 1) * Math.round(el.clientHeight * 0.9) })
     else if (el !== null && (ev.key === "Home" || ev.key === "End"))
