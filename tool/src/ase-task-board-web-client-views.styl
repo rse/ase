@@ -55,6 +55,44 @@
     .amaster
         flex: 0 0 260px
 
+    /*  the title of the detail view, whose both parts (the agent log and the definition) are
+        clickable, with the shown one emphasized in normal color  */
+    .atoggle
+        border: 0
+        padding: 0
+        background: none
+        color: inherit
+        font: inherit
+        cursor: pointer
+        &.sel
+            color: var(--c-text)
+    .asplit
+        margin: 0 4px
+
+    /*  the sources of the definition as tabs (see ".tab"), with the note that they are read-only
+        flush right, above their text in the code font, scrolled and broken  */
+    .adtabs
+        flex-shrink: 0
+        display: flex
+        flex-wrap: wrap
+        align-items: center
+        gap: 6px
+        margin-bottom: 8px
+    .adro
+        margin-left: auto
+        color: var(--c-mute)
+        font-size: 0.8125rem
+    .adef
+        flex: 1
+        min-height: 0
+        margin: 0
+        overflow: auto
+        font-family: "DejaVu Sans Mono", Menlo, monospace
+        font-size: 0.8125rem
+        line-height: 1.2
+        white-space: pre-wrap
+        overflow-wrap: anywhere
+
     /*  the status line of the fleet above the agent cards (a row to be extended flush right, with
         its buttons apart), with its error in the signal color on a line of its own  */
     .astatus

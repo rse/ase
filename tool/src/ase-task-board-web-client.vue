@@ -87,7 +87,7 @@ import BoardChats                               from "./ase-task-board-web-clien
 import TaskDialog                               from "./ase-task-board-web-client-dialog.vue"
 import BoardPopup                               from "./ase-task-board-web-client-popup.vue"
 import {
-    board, actionError, actionNote, view, sel, drag, scroll, filter, filterEl, agents, agentCard, agentOp, fleet,
+    board, actionError, actionNote, view, sel, drag, scroll, filter, filterEl, agents, agentCard, agentOp, agentDef, fleet,
     fleetExists, fleetValid, chatsEnabled, online, store, stats, statsRanges,
     surface, titles, grown, agentLabel, setView, viewOrder, clearFilter, scrollBy, updateScroll, updateTabScroll,
     rowLanes, reload, login, startService, stopService, flowSel, flowAgents, viewLabels, viewCycleHint, watched, watchError, type AgentFlow, type View
@@ -262,8 +262,11 @@ const hints     = computed<Hint[][]>(() => {
             [ { key: "a",       action: `${entry.section === "active" ? "deactivate" : "activate"} agent` } ]),
         ...(!fleetExists.value ? [] :
             [ { key: "F",       action: `${fleet.value?.running === true ? "restart" : "start"} fleet` } ]),
-        { key: "⇈/⇊/⇱/⇲",       action: "page/top/bottom agent log", finger: true },
-        { key: "⇧↑/⇧↓/Wheel",   action: "scroll agent log", finger: true }
+        { key: "d",             action: agentDef.value ? "show log" : "show definition" },
+        ...(!agentDef.value ? [] :
+            [ { key: "⇥",       action: "next source" } ]),
+        { key: "⇈/⇊/⇱/⇲",       action: agentDef.value ? "page/top/bottom definition" : "page/top/bottom agent log", finger: true },
+        { key: "⇧↑/⇧↓/Wheel",   action: agentDef.value ? "scroll definition" : "scroll agent log", finger: true }
     ], [
         { key: "v/V",           action: cycleHint("agents"), finger: true },
         { key: "U",             action: "copy login URL", finger: true },

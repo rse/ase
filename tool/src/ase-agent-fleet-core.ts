@@ -15,15 +15,16 @@ import type Log                          from "./ase-lib-log.js"
 import type { LogLevel }                 from "./ase-lib-log.js"
 import { isLocal }                       from "./ase-lib-server-cli.js"
 import { Config }                        from "./ase-config-core.js"
+import { projectRoot }                   from "./ase-config-scope.js"
 import { configSchema }                  from "./ase-config-schema.js"
 import { parseRelayURL, redactURL }      from "./ase-agent-relay-client.js"
 import { relayTls }                      from "./ase-agent-relay-server-cli.js"
-import { flattenDefinition, followupTokens, definitionInCode } from "./ase-agent-definition-loader.js"
+import { flattenDefinition, followupTokens, definitionInCode, builtinKinds } from "./ase-agent-definition-loader.js"
 import type { ResolvedDefinition }       from "./ase-agent-definition-core.js"
 import { agentKindsDiscovered, AgentOfDefinition } from "./ase-agent-runtime-engine.js"
 import type { DefinedAgent }             from "./ase-agent-runtime-engine.js"
 import { processDir, readState, stateAlive, validateName, agentDefaults } from "./ase-agent-process.js"
-import { skillsDir, shimDir, skillHint } from "./ase-alias-core.js"
+import { skillsDir, shimDir, skillHint, skillFront } from "./ase-alias-core.js"
 import { parseTool }                     from "./ase-setup-common.js"
 import type { Tool }                     from "./ase-setup-common.js"
 import type { ProcessState }             from "./ase-agent-process.js"
@@ -436,11 +437,10 @@ export type FleetView = {
     failure: string | null
 }
 
-/*  the argument hint of the skill <name> (optionally prefixed with its plugin "ase:") run by an
-    agent of the agent tool <tool>, looked up in the bundled skills of ASE, the skills of the
-    project, and the skills of the user, where it is empty without a hint, and null if the skill
-    is not found  */
-const skillHintOf = (name: string, tool: string): string | null => {
+/*  the skill <name> (optionally prefixed with its plugin "ase:") run by an agent of the agent tool
+    <tool>, looked up in the bundled skills of ASE, the skills of the project, and the skills of
+    the user: its name and skills directory, or null if the skill is not found  */
+const skillDirOf = (name: string, tool: string): { skill: string, dir: string } | null => {
     const skill = name.replace(/^ase:/, "")
     let agentTool: Tool
     try {
@@ -451,15 +451,23 @@ const skillHintOf = (name: string, tool: string): string | null => {
     }
     for (const dir of [ skillsDir(), shimDir("project", agentTool), shimDir("user", agentTool) ])
         if (dir !== null && /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(skill)
-            && fs.existsSync(path.join(dir, skill, "SKILL.md"))) {
-            try {
-                return skillHint(skill, dir)
-            }
-            catch (_err) {
-                return ""
-            }
-        }
+            && fs.existsSync(path.join(dir, skill, "SKILL.md")))
+            return { skill, dir }
     return null
+}
+
+/*  the argument hint of the skill <name> run by an agent of the agent tool <tool> (see
+    "skillDirOf"), where it is empty without a hint, and null if the skill is not found  */
+const skillHintOf = (name: string, tool: string): string | null => {
+    const found = skillDirOf(name, tool)
+    if (found === null)
+        return null
+    try {
+        return skillHint(found.skill, found.dir)
+    }
+    catch (_err) {
+        return ""
+    }
 }
 
 /*  describe the agent of the section <name> of the configuration <file>, where an agent
@@ -554,6 +562,21 @@ export const fleetState = async (log: Log): Promise<FleetView> => {
     }
 }
 
+/*  the lines of the active agent section <name> in the <lines> of a configuration file: from its
+    line "<name>:" up to the next one starting at column 0 (exclusive), without its trailing blank
+    lines, or null if there is no such line  */
+const activeSection = (lines: string[], name: string): { from: number, to: number } | null => {
+    const from = lines.findIndex((line) => line.startsWith(`${name}:`) && /^(\s|$)/.test(line.slice(name.length + 1)))
+    if (from < 0)
+        return null
+    let to = from + 1
+    while (to < lines.length && !/^\S/.test(lines[to]))
+        to++
+    while (lines[to - 1].trim() === "")
+        to--
+    return { from, to }
+}
+
 /*  activate (resp. with <active> false deactivate) the agent section <name> in the configuration
     <text>, preserving every comment: deactivating comments out the block of the section (its line
     "<name>:" and the following lines up to the next one starting at column 0, without its trailing
@@ -576,14 +599,10 @@ export const toggleSection = (kinds: AgentKinds, text: string, name: string, act
             lines[i] = lines[i].slice(1)
         return lines.join(eol)
     }
-    const from = lines.findIndex((line) => line.startsWith(`${name}:`) && /^(\s|$)/.test(line.slice(name.length + 1)))
-    if (from < 0)
+    const found = activeSection(lines, name)
+    if (found === null)
         throw new Error(`fleet: no active section "${name}"`)
-    let to = from + 1
-    while (to < lines.length && !/^\S/.test(lines[to]))
-        to++
-    while (lines[to - 1].trim() === "")
-        to--
+    const { from, to } = found
     for (let i = from; i < to; i++)
         lines[i] = `#${lines[i]}`
     if (!inactiveSections(lines, kinds).some((section) => section.name === name && section.from === from))
@@ -655,6 +674,84 @@ export const setAgentActive = (log: Log, name: string, active: boolean): Promise
         fs.mkdirSync(path.dirname(file), { recursive: true })
         await writeFileAtomic(file, changed)
     })
+}
+
+/*  a source of the definition of an agent: its label and its text  */
+export type FleetSource = { label: string, text: string }
+
+/*  the sources of the definition of the agent <name> (a section of the configuration of the fleet,
+    active or inactive, else an agent kind not configured), refusing an unknown one: the raw lines
+    of its section, the definition of its kind (the raw text of the definition file, the definition
+    of a built-in kind as YAML, or the note that it is in code), and the frontmatter of the skill
+    of its prompt, each only if available  */
+export const fleetDefinition = async (log: Log, name: string): Promise<FleetSource[]> => {
+    const quiet = quietly(log)
+    const kinds = agentKindsDiscovered(quiet)
+    const file  = fleetFile()
+    const text  = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""
+    const lines = text.split(/\r?\n/)
+    let root: Section = {}
+    try {
+        root = parseFleet(file, text)
+    }
+    catch (_err) {
+        /*  no sections  */
+    }
+
+    /*  the section of the agent (with its lines), and its kind  */
+    const active   = Object.hasOwn(root, name)
+    const inactive = inactiveSections(lines, kinds).find((section) => section.name === name)
+    const options  = active ? root[name] : inactive?.options
+    const found    = active ? activeSection(lines, name) : inactive ?? null
+    const kind     = isSection(options) && typeof options.kind === "string" ? options.kind : name
+    if (reserved.includes(name) || !kinds.has(kind) || (name === "adhoc" && found === null))
+        throw new FleetRefusal("unknown", `fleet: no agent "${name}"`)
+    const sources: FleetSource[] = []
+    if (found !== null) {
+        /*  without the trailing bare comment lines of an inactive section, and without the
+            token of an agent relay URL  */
+        const section = lines.slice(found.from, found.to)
+        if (!active)
+            while (section.length > 0 && /^#\s*$/.test(section[section.length - 1]))
+                section.pop()
+        const redacted = section.map((line) =>
+            line.replace(/((?:^|[\s{,#])["']?agent-relay["']?\s*:\s*["']?)([^\s,}"']+)/g,
+                (_m, head: string, url: string) => head + redactURL(url)))
+        sources.push({ label: `${path.basename(file)} › ${name}`, text: redacted.join("\n") })
+    }
+
+    /*  the definition of the kind  */
+    const agent   = kinds.get(kind)!()
+    const builtin = builtinKinds.find((spec) => spec.kind === kind)
+    if (agent instanceof AgentOfDefinition) {
+        const base = projectRoot()
+        const rel  = base !== null ? path.relative(base, agent.file) : agent.file
+        sources.push({
+            label: `kind ${kind} · ${rel.startsWith("..") ? agent.file : rel}`,
+            text:  definitionInCode(agent.file) ? `defined in code: ${agent.file}` : fs.readFileSync(agent.file, "utf8")
+        })
+    }
+    else if (builtin !== undefined) {
+        const given = isSection(options) ? options.mode : undefined
+        const mode  = typeof given === "string" && Object.hasOwn(builtin.modes, given) ? given : builtin.mode
+        const multi = Object.keys(builtin.modes).length > 1
+        sources.push({
+            label: `kind ${kind} · built-in${multi ? ` (${mode})` : ""}`,
+            text:  YAML.stringify(builtin.modes[mode],
+                (_key, value: unknown) => typeof value === "function" ? "(code)" : value, { lineWidth: 0 })
+        })
+    }
+
+    /*  the frontmatter of the skill of the prompt  */
+    const defaults = isSection(root.default) ? root.default : {}
+    const resolved = await resolveAgent(kinds, file, name, options, defaults, Object.hasOwn(root, "relay"), false)
+        .catch(() => null)
+    const skill    = resolved?.def?.prompt.skill ?? ""
+    const dir      = skill !== "" && resolved !== null ? skillDirOf(skill, resolved.tool) : null
+    const front    = dir !== null ? skillFront(dir.skill, dir.dir) : null
+    if (dir !== null && front !== null)
+        sources.push({ label: `skill ${dir.skill}`, text: front })
+    return sources
 }
 
 /*  the state of the start of the fleet by the board: whether a restart is in progress (which runs
