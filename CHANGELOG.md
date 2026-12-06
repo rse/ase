@@ -41,6 +41,10 @@ ChangeLog
     a guarded text contrast), inverted onto dark ones before their quantizing on a dark terminal
     resp. in the dark color theme of the web board (instead of a shader on its rendered pixels).
 
+-   IMPROVEMENT [code, docs]: No SUSPEND Button in the Chat Button Bar
+    The button bar of the task and board chats of both task boards no longer offers the button
+    `SUSPEND`, as it did the same as the button `✕` (and `Alt`+`X`), which still suspend the chat.
+
 -   IMPROVEMENT [code, docs]: Task Plan Editor of the Terminal Task Board
     The keys `e` and `N` of the terminal board edit the task plan in the editor pane with the
     embedded editor of `@rse/ink-editor` instead of `$EDITOR`, like the web board, with the key

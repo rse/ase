@@ -617,7 +617,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
 
     /*  show the board chat of a name in the chats view (resp. focus it, if shown already and not
         to be restarted after its end), starting it unless it runs already, always with Claude,
-        and with only the buttons suspending and exiting it, like the web board  */
+        and with only the button exiting it, like the web board  */
     const showBoardChat = (name: string, focus: boolean, restart = false) => {
         if (chatShown === name && !(restart && panes.chat?.ended === true)) {
             if (focus)
@@ -630,7 +630,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             restart: "x closes the chat, x again restarts it",
             task:    null,
             board:   name,
-            buttons: chatButtons.filter((button) => [ "SUSPEND", "EXIT" ].includes(button.label)),
+            buttons: chatButtons.filter((button) => button.label === "EXIT"),
             place:   false
         }
         setNotice(null)

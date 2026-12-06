@@ -48,8 +48,7 @@ const MOUSE_RE   = /\x1b\[<(\d+);(\d+);(\d+)([Mm])/g
     cursor positions and scroll margins, where the scroll margins of the terminal always keep
     the top row out) and up by one in the input (the cursor position and mouse reports), and the
     bar is drawn again whenever the program erased it (resp. the terminal was resized), where a
-    button is pressed by a click (if the program reports the mouse), and a button suspending the
-    chat also by the detach key  */
+    button is pressed by a click (if the program reports the mouse)  */
 class PtyBar {
     private cols    = COLS_INIT
     private rows    = ROWS_INIT
@@ -74,9 +73,8 @@ class PtyBar {
         return "\x1b7\x1b[r\x1b8"
     }
 
-    /*  the output drawing the bar: the buttons in reverse video (where a button suspending the chat
-        is followed by the detach key), truncated to the width of the terminal (in Latin-1, like
-        the output)  */
+    /*  the output drawing the bar: the buttons in reverse video, truncated to the width of the
+        terminal (in Latin-1, like the output)  */
     private draw (): string {
         let text = ""
         let col  = 1
@@ -90,8 +88,6 @@ class PtyBar {
         }
         for (const button of this.buttons) {
             add(` ${button.label} `, "1;7", button)
-            if (button.keys === null)
-                add(" Alt+X", "2", button)
             add("   ", "0")
         }
         return "\x1b7\x1b[?6l\x1b[1;1H" + Buffer.from(text, "utf8").toString("latin1") + "\x1b[0m\x1b[K\x1b8"
@@ -327,10 +323,7 @@ export class PtyClient {
             const decoder = new StringDecoder("utf8")
             let   settled = false
             const bar = buttons.length > 0 ? new PtyBar(buttons, (button) => {
-                if (button.keys === null)
-                    finish(null)
-                else
-                    chatButtonSend(button, (data) => { stream.input(data) }).catch(() => {})
+                chatButtonSend(button, (data) => { stream.input(data) }).catch(() => {})
             }) : null
             const resize = () => {
                 const size = PtyClient.size()

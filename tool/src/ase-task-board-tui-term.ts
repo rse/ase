@@ -730,9 +730,8 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
         redraw()
     }
 
-    /*  press an item of the button bar of the chat pane: a chat button sends its keystrokes
-        (resp. suspends the chat), and the other buttons place (if it can be placed) resp. close
-        (suspend) the chat  */
+    /*  press an item of the button bar of the chat pane: a chat button sends its keystrokes, and
+        the other buttons place (if it can be placed) resp. close (suspend) the chat  */
     const press = (action: BarAction): void => {
         const chat = current.current.chat
         if (action === "place" && chat?.target.place === false)
@@ -742,7 +741,7 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
             relayout({ place })
             setNotice(`chat: placed ${place} the task plan`)
         }
-        else if (chat === null || action === "close" || action.keys === null)
+        else if (chat === null || action === "close")
             closeChat()
         else if (chat.ended)
             setNotice(`${chat.target.label} ended: ${chat.target.restart}`)

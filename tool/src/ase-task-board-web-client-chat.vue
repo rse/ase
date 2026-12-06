@@ -14,7 +14,7 @@
     <div id="chat">
         <div class="dtabs cbar">
             <button v-for="button in target.buttons" :key="button.label" class="tab"
-                :title="button.keys === null ? 'suspend chat (x, Alt+X)' : `send ${JSON.stringify(button.keys)}`"
+                :title="`send ${JSON.stringify(button.keys)}`"
                 @mousedown.prevent @click="press(button)">{{ button.label }}</button>
             <span class="cgap"></span>
             <button v-if="target.place" class="dbtn" :title="surface.beside ? 'place chat below (X)' : 'place chat beside (X)'"
@@ -45,10 +45,7 @@ const note     = ref<string | null>("starting agent tool…")
 let   attached = { detach: () => {}, press: () => {} } as ChatAttached
 let   hidden   = false
 const press    = (button: ChatButton) => {
-    if (button.keys === null)
-        props.target.toggle()
-    else
-        attached.press(button)
+    attached.press(button)
 }
 
 /*  the chat takes the keys on a click into it, unless its agent tool ended (like in the terminal board)  */
