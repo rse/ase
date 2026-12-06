@@ -65,7 +65,10 @@ chats without `--detachable` are available. The same holds for an
 The chats about tasks of **ase-task-chat**(1) are chats in the named
 sessions `task:`*id*, and the board chats of **ase-task-board**(1) are
 chats in the named sessions `board:`*name*, which hence both never
-clash with the sessions named by the user.
+clash with the other sessions named by the user. Both can also be
+given to `--session`, e.g. to attach to their detachable chats, where
+`task:`*id* makes the task the active task of the chat, and
+`board:`*name* requires the agent tool `claude`.
 
 ## OPTIONS
 
@@ -80,7 +83,8 @@ clash with the sessions named by the user.
 
 - \[`-s`|`--session` *name*\]:
   The name of the session to resume, else to create, matching
-  `[A-Za-z0-9#][A-Za-z0-9#_-]*`.
+  `[A-Za-z0-9#][A-Za-z0-9#_-]*`, resp. the session `task:`*id* of a
+  task chat or `board:`*name* of a board chat.
 
 - \[`-n`|`--new`\]:
   Create the named session anew, even if it exists. Requires

@@ -35,6 +35,11 @@ ChangeLog
     each a detachable session `board:<name>` of the service, started via its new route
     `/board-chat/{name}`, and pushed to all boards over the event stream while running.
 
+-   IMPROVEMENT [code, docs]: Task and Board Sessions in `ase chat`
+    The option `--session` of `ase chat` also accepts the sessions `task:<id>` (with the task as
+    the active task) and `board:<name>` (with `claude` only) of the task and board chats, e.g. to
+    attach to them via `--detachable`.
+
 -   IMPROVEMENT [code, docs]: Toned Colors of the Task Chats
     The task chats of both task boards quantize all colors of the agent tool onto a toned palette of
     the dim and accent colors of the board (via `quantone`, with the defaults of `ansi-quantone` and

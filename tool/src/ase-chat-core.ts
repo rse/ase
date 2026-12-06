@@ -60,6 +60,25 @@ export const validateSessionName = (name: string): void => {
         throw new Error(`chat: invalid session name "${name}" (expected [A-Za-z0-9#][A-Za-z0-9#_-]*)`)
 }
 
+/*  resolve the name of a session given to "ase chat" into the task id of its chat ("" for none),
+    accepting also the sessions "task:<task-id>" resp. "board:<name>" of the task resp. board
+    chats, so one can attach to them (where the board chats always run with Claude)  */
+export const resolveSessionName = (name: string, tool: Tool): string => {
+    const m = /^(task|board):(.*)$/.exec(name)
+    if (m === null)
+        validateSessionName(name)
+    else if (m[1] === "task") {
+        Task.validateId(m[2])
+        return m[2]
+    }
+    else {
+        validateSessionName(m[2])
+        if (tool !== "claude")
+            throw new Error(`chat: session "${name}" of a board chat requires the agent tool "claude"`)
+    }
+    return ""
+}
+
 /*  the JSON-RPC messages of the app server of Codex, and the result of its "thread/start"  */
 const rpcSchema    = v.object({
     id:     v.optional(v.number()),

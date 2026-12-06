@@ -8,7 +8,7 @@ import { Command }                          from "commander"
 
 import type Log                             from "./ase-lib-log.js"
 import { parseTool }                        from "./ase-setup-common.js"
-import { runChat, killChat, parseIdle, validateSessionName } from "./ase-chat-core.js"
+import { runChat, killChat, parseIdle, resolveSessionName } from "./ase-chat-core.js"
 
 /*  CLI command "ase chat"  */
 export default class ChatCommand {
@@ -37,8 +37,9 @@ export default class ChatCommand {
             .argument("[<tool-args>...]", "additional arguments of the agent tool (after \"--\")")
             .action(async (args: string[], opts: { tool: string, session: string, new: boolean, detachable: boolean, idle?: string, kill: boolean }) => {
                 const tool = parseTool(opts.tool)
+                let   task = ""
                 if (opts.session !== "")
-                    validateSessionName(opts.session)
+                    task = resolveSessionName(opts.session, tool)
                 else if (opts.new)
                     throw new Error("chat: option --new requires option --session")
                 else if (opts.detachable)
@@ -60,7 +61,7 @@ export default class ChatCommand {
                     return
                 }
                 const code = await runChat(this.log,
-                    { tool, session: opts.session, fresh: opts.new, task: "", args, detachable: opts.detachable, idle })
+                    { tool, session: opts.session, fresh: opts.new, task, args, detachable: opts.detachable, idle })
                 if (code === null)
                     this.log.write("info", `chat: detached from the chat in session "${opts.session}" (it keeps running)`)
                 else if (code !== 0) {
