@@ -536,10 +536,41 @@ export const agentOp    = computed(() => agentSel.value ?? agentCard.value?.entr
 export const logEl      = ref<HTMLElement | null>(null)
 export const logStick   = ref(true)
 
-/*  select an agent, following the bottom of its log  */
+/*  the detail view of the agents view: whether it shows the definition of the selected agent
+    instead of its log, the sources of the definition (as fetched for an agent, or the error of
+    fetching them) with the index of the selected one, and the element of the scrolled definition
+    text, where the sources are fetched while the definition is shown, and again whenever the
+    fleet changes (as its files may have changed)  */
+export type FleetSource = { label: string, text: string }
+export const agentDef     = ref(false)
+export const agentSources = shallowRef<{ name: string, sources: FleetSource[], error: string | null } | null>(null)
+export const agentSource  = ref(0)
+export const defEl        = ref<HTMLElement | null>(null)
+let defSeq = 0
+watch([ agentDef, () => agentCard.value?.name, fleet, view ], async () => {
+    const name = agentCard.value?.name
+    if (!agentDef.value || view.value !== "agents" || name === undefined)
+        return
+    const n   = ++defSeq
+    const res = await api<{ sources: FleetSource[] }>(
+        `/task-board/api/fleet/agent/${encodeURIComponent(name)}/definition`, undefined, true)
+    if (n === defSeq)
+        agentSources.value = res.error !== undefined ?
+            { name, sources: [], error: res.error } : { name, sources: res.sources, error: null }
+})
+
+/*  select an agent, following the bottom of its log and showing the first source of its definition  */
 export const selectAgent = (id: string) => {
-    agentSelId.value = id
-    logStick.value   = true
+    agentSelId.value  = id
+    logStick.value    = true
+    agentSource.value = 0
+}
+
+/*  step to the next source of the definition, around  */
+export const stepSource = () => {
+    const count = agentSources.value?.sources.length ?? 0
+    if (count > 0 && agentSources.value?.name === agentCard.value?.name)
+        agentSource.value = (Math.min(agentSource.value, count - 1) + 1) % count
 }
 
 /*  the bounds and the defaults of the share of the task plan against the chat (the same as

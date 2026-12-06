@@ -13,9 +13,12 @@
       their skills), and two equally wide panes of the selected agent: its process (host, process
       id, user name and id, and working directory, cut at its start) and its accounting (uptime, age
       of its heartbeat, and total and last usage of the agent tool), and below them the detail view
-      "agent log" with the recent processing log of the selected agent (with the task ids inverse),
-      with its lines broken and following its bottom unless scrolled up, where the button of the
-      status line of the fleet starts resp. restarts the fleet  -->
+      "Recent Log Entries" with the recent processing log of the selected agent (with the task ids
+      inverse), with its lines broken and following its bottom unless scrolled up, which toggles
+      with its "Definition" (both parts of its title being clickable): the read-only sources of the
+      definition of the selected agent (its section in the fleet configuration, its agent kind, and
+      the skill of its prompt) as small tabs, with the text of the selected one below, where the
+      button of the status line of the fleet starts resp. restarts the fleet  -->
 <template>
     <div v-show="view === 'agents'" id="agents">
         <section class="amaster">
@@ -85,11 +88,27 @@
                 </section>
             </div>
             <section class="adetail">
-                <div class="atitle">Recent Log Entries</div>
-                <div ref="logEl" class="alog" @scroll="onLogScroll">
+                <div class="atitle">
+                    <button class="atoggle" :class="{ sel: !agentDef }" title="show the agent log (d)"
+                        @mousedown.prevent @click="agentDef = false">Recent Log Entries</button>
+                    <span class="asplit">|</span>
+                    <button class="atoggle" :class="{ sel: agentDef }" title="show the agent definition (d)"
+                        @mousedown.prevent @click="agentDef = true">Definition</button>
+                </div>
+                <div v-show="!agentDef" ref="logEl" class="alog" @scroll="onLogScroll">
                     <AgentLog />
                 </div>
-                <div v-if="logPos !== ''" class="apos">{{ logPos }}</div>
+                <div v-if="!agentDef && logPos !== ''" class="apos">{{ logPos }}</div>
+                <template v-if="agentDef">
+                    <div v-if="defSources !== null && defSources.sources.length > 0" class="adtabs">
+                        <button v-for="(src, i) in defSources.sources" :key="src.label" class="tab"
+                            :class="{ sel: src === defSource }" title="select the source (Tab)"
+                            @mousedown.prevent @click="agentSource = i">{{ src.label }}</button>
+                        <span class="adro">read-only</span>
+                    </div>
+                    <pre v-if="defSource !== null" ref="defEl" class="adef">{{ defSource.text }}</pre>
+                    <div v-else class="aempty" :class="{ off: agents !== null && !agents.connected }">{{ defEmpty }}</div>
+                </template>
             </section>
         </div>
     </div>
@@ -99,8 +118,8 @@
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount, defineComponent, h } from "vue"
 import {
     type Agent, type AgentLine, type AgentUsage, type AgentCard,
-    view, agents, agentsKnown, agentLogs, agentCards, agentCard, agentSel, agentOp, agentStates, fleet, fleetExists, fleetValid, logEl, logStick, agentNow,
-    agentDuration, selectAgent, beatOf
+    view, agents, agentsKnown, agentLogs, agentCards, agentCard, agentSel, agentOp, agentStates, fleet, fleetExists, fleetValid,
+    logEl, logStick, agentNow, agentDef, agentSources, agentSource, defEl, agentDuration, selectAgent, beatOf
 } from "./ase-task-board-web-client-model"
 import { setAgentActive, confirmFleetStart } from "./ase-task-board-web-client-control"
 
@@ -109,6 +128,14 @@ import { setAgentActive, confirmFleetStart } from "./ase-task-board-web-client-c
 const agentsEmpty = computed(() => agents.value !== null && !agents.value.connected ?
     "agent relay unreachable — reconnecting …" : agentsKnown.value ? "no agents" : "loading agents …")
 const paneEmpty   = computed(() => agentCard.value !== null ? "not running" : agentsEmpty.value)
+
+/*  the sources of the definition of the selected agent (once fetched for it), the selected one
+    of them, and the text shown instead of them (while loading, or without any)  */
+const defSources = computed(() => agentSources.value?.name === agentCard.value?.name ? agentSources.value : null)
+const defSource  = computed(() =>
+    defSources.value?.sources[Math.min(agentSource.value, defSources.value.sources.length - 1)] ?? null)
+const defEmpty   = computed(() => agentCard.value === null ? agentsEmpty.value :
+    defSources.value === null ? "loading definition …" : defSources.value.error ?? "(no definition available)")
 
 /*  the numbers of the agents active and of all agents configured in the fleet configuration  */
 const fleetActive     = computed(() => fleet.value?.agents.filter((e) => e.section === "active").length ?? 0)
@@ -286,7 +313,7 @@ const onLogScroll = () => {
 }
 
 /*  keep the agent log scrolled to its bottom on every change while following it  */
-watch(() => [ agentSel.value?.id, agentLogs.value.get(agentSel.value?.id ?? ""), view.value ], async () => {
+watch(() => [ agentSel.value?.id, agentLogs.value.get(agentSel.value?.id ?? ""), view.value, agentDef.value ], async () => {
     await nextTick()
     const el = logEl.value
     if (el !== null && logStick.value)
