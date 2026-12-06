@@ -17,9 +17,31 @@ export const chatBases = { neutral: "#999999", accent: "#336699" }
 const toned = (neutral: QuantoneColor, accent: QuantoneColor, dark: boolean): QuantoneOptions =>
     ({ neutral, accent, shades: 16, ceiling: 5, floor: 5, chromatic: 2, threshold: 0.02, shift: 34, gamma: dark ? 1.4 : 1.0, contrast: 30 })
 
-/*  the mapping rules of the profile, all for foreground colors on any background: green and cyan
-    onto blue, and bright green and bright cyan onto bright blue  */
-const FG_RULES = new Map<number, number>([ [ 2, 4 ], [ 10, 12 ], [ 6, 4 ], [ 14, 12 ] ])
+/*  the color mapping rules "<fg>/<bg>: <fg>/<bg>" of the "default" and "claude" profiles of
+    "ansi-quantone", from a source color pair (with "*" for any color) onto a target color pair
+    (with "*" for the kept color), where all matching rules apply in order, before the quantizing  */
+type RuleColor = ChatColor | "*"
+const RULES: [ RuleColor, RuleColor, RuleColor, RuleColor ][] = [
+    /*  green and cyan onto blue, resp. bright green and bright cyan onto bright blue  */
+    [ 2,         "*",       4,         "*"  ],
+    [ 10,        "*",       12,        "*"  ],
+    [ 6,         "*",       4,         "*"  ],
+    [ 14,        "*",       12,        "*"  ],
+
+    /*  the removed and added lines and words of the unified diffs of Claude Code  */
+    [ "*",       "#ffdcdc", 1,         254  ],
+    [ "*",       "#dcffdc", 4,         153  ],
+    [ "*",       "#ffc7c7", "#ffffff", 164  ],
+    [ "*",       "#b2ffb2", "#ffffff", 62   ],
+
+    /*  the text, bar, and prefix of the sent prompts of Claude Code  */
+    [ "#000000", "#f0f0f0", "#ffffff", 4    ],
+    [ "#666666", "#f0f0f0", "#ffffff", 4    ],
+    [ null,      "#f0f0f0", "#ffffff", 4    ],
+
+    /*  the dimmed text of Claude Code  */
+    [ "#666666", null,      240,       null ]
+]
 
 /*  the largest number of cached mapped colors  */
 const CACHE_MAX = 4096
@@ -98,16 +120,17 @@ export type ChatTerminal = {
 }
 
 /*  the mapping of the colors of a terminal onto the palette of the base colors <neutral> and
-    <accent>, with a text color (the foreground, resp. the background under reverse video) mapped
-    in front of its back color (guarding their lightness contrast), and with the colors of the
-    output inverted onto dark ones (see "darken") before their mapping on a dark terminal  */
+    <accent>, after the mapping rules (see "RULES"), with a text color (the foreground, resp. the
+    background under reverse video) mapped in front of its back color (guarding their lightness
+    contrast), and with the colors of the output inverted onto dark ones (see "darken") before
+    their mapping on a dark terminal  */
 export class ChatColors {
+    readonly fg:     string | null
     private options: QuantoneOptions
     private ansi:    readonly (string | undefined)[]
     private dark:    boolean
-    private fg:      string | null
     private back:    string | undefined
-    private cache  = new Map<string, string>()
+    private cache  = new Map<string, [ string | null, string | null ]>()
 
     constructor (neutral: QuantoneColor, accent: QuantoneColor, terminal: ChatTerminal = {}) {
         const fg = terminal.fg ?? null
@@ -118,39 +141,43 @@ export class ChatColors {
         this.fg      = fg !== null ? quantone(this.options, fg, this.back) : null
     }
 
-    /*  the color of the palette of a color of the output (with the mapping rules for a foreground
-        color), with its lightness contrast to the color <back> (if any) guarded  */
-    private tone (color: number | string, kind: "fg" | "bg", back?: string): string {
-        let source: QuantoneColor = color
-        if (typeof color === "number") {
-            const index = kind === "fg" ? FG_RULES.get(color) ?? color : color
-            source = this.ansi[index] ?? index
-        }
+    /*  the color of the palette of a color of the output, with its lightness contrast to the
+        color <back> (if any) guarded  */
+    private tone (color: number | string, back?: string): string {
+        let source: QuantoneColor = typeof color === "number" ? this.ansi[color] ?? color : color
         if (this.dark)
             source = hexOf(darken(typeof source === "number" ? xterm(source) : rgbOf(source)))
         return quantone(this.options, source, back)
     }
 
-    /*  map a color of the output, as a text color in front of the color <back> of the other kind
-        (null for its default color), else (without <back>) as a back color  */
-    map (color: number | string, kind: "fg" | "bg", back?: ChatColor): string {
-        const key = `${kind}${color}/${back}`
+    /*  map the foreground and background colors of a cell, where the text color is mapped in front
+        of the mapped back color (resp. a default background in front of the one of the terminal),
+        and where a default color stays null, except a mapped default foreground  */
+    cell (fg: ChatColor, bg: ChatColor, inverse = false): [ string | null, string | null ] {
+        const key = `${fg}/${bg}/${inverse}`
         let result = this.cache.get(key)
         if (result === undefined) {
-            const behind = back === undefined ? undefined : back !== null ?
-                this.tone(back, kind === "fg" ? "bg" : "fg") : kind === "fg" ? this.back : undefined
-            result = this.tone(color, kind, behind)
+            const match = (rule: RuleColor, color: ChatColor) => rule === "*" || rule === color
+            let [ f, b ] = [ fg, bg ]
+            for (const [ fromFg, fromBg, toFg, toBg ] of RULES) {
+                if (match(fromFg, fg) && match(fromBg, bg)) {
+                    f = toFg !== "*" ? toFg : f
+                    b = toBg !== "*" ? toBg : b
+                }
+            }
+            if (inverse) {
+                const fgOut = f !== null ? this.tone(f) : null
+                result = [ fgOut ?? this.fg, b !== null ? this.tone(b, fgOut ?? undefined) : null ]
+            }
+            else {
+                const bgOut = b !== null ? this.tone(b) : null
+                result = [ f !== null ? this.tone(f, bgOut ?? this.back) : this.fg, bgOut ]
+            }
             if (this.cache.size >= CACHE_MAX)
                 this.cache.clear()
             this.cache.set(key, result)
         }
         return result
-    }
-
-    /*  map a color of a cell (see "map"), where a default color stays null, except a mapped
-        default foreground  */
-    cell (color: ChatColor, kind: "fg" | "bg", back?: ChatColor): string | null {
-        return color !== null ? this.map(color, kind, back) : kind === "fg" ? this.fg : null
     }
 }
 
@@ -164,26 +191,24 @@ const TAIL_RE = /\x1b(?:\[[\d;]*)?$/
 /*  the rewriting of the output of a program, chunk by chunk, with the colors of its SGR sequences
     mapped onto the palette (as truecolor), and everything else passed byte-identical, where an
     escape sequence at the end of a chunk is held back until the next chunk completes it, and
-    where the current colors and reverse video are tracked, as the text color is mapped in front
-    of the back color: a sequence changing them emits all non-default colors anew, after its
-    other parameters (with a default foreground taken from the terminal, see "cell")  */
+    where the current colors and reverse video are tracked, as the mapping rules match the color
+    pair and the text color is mapped in front of the back color: a sequence changing them emits
+    both mapped colors anew, after its other parameters (see "cell")  */
 export const chatRewriter = (colors: ChatColors): (text: string) => string => {
     let held  = ""
     let state = { fg: null as ChatColor, bg: null as ChatColor, inverse: false }
-    const truecolor = (kind: "fg" | "bg", color: ChatColor, back?: ChatColor): string => {
+    const truecolor = (kind: "fg" | "bg", color: string | null): string => {
         if (color === null)
             return kind === "fg" ? "39" : "49"
-        const c = rgbOf(colors.map(color, kind, back))
+        const c = rgbOf(color)
         return `${kind === "fg" ? 38 : 48};2;${c.r};${c.g};${c.b}`
     }
     const rewrite = (params: string): string => {
         const p   = params.split(";")
         const out = [] as string[]
-        const set = { fg: false, bg: false }
         let touched = false
         const color = (kind: "fg" | "bg", value: ChatColor) => {
             state[kind] = value
-            set[kind]   = true
             touched     = true
         }
         for (let i = 0; i < p.length; i++) {
@@ -213,10 +238,8 @@ export const chatRewriter = (colors: ChatColors): (text: string) => string => {
                 out.push(p[i])
         }
         if (touched) {
-            if (state.fg !== null || set.fg)
-                out.push(truecolor("fg", state.fg, state.inverse ? undefined : state.bg))
-            if (state.bg !== null || set.bg)
-                out.push(truecolor("bg", state.bg, state.inverse ? state.fg : undefined))
+            const [ fg, bg ] = colors.cell(state.fg, state.bg, state.inverse)
+            out.push(truecolor("fg", fg), truecolor("bg", bg))
         }
         return out.join(";")
     }

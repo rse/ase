@@ -20,6 +20,13 @@ export type PtyRun = {
     bold: boolean, italic: boolean, underline: boolean, inverse: boolean, dim: boolean, strike: boolean
 }
 
+/*  a color of a cell (an ANSI color index, "#rrggbb", or null for the default one) as understood by
+    Ink, and the recoloring of the foreground and background colors of a cell (with its reverse video)  */
+const inkColor = (color: number | string | null): string | undefined =>
+    typeof color === "number" ? `ansi256(${color})` : color ?? undefined
+type PtyColor = number | string | null
+export type PtyRecolor = (fg: PtyColor, bg: PtyColor, inverse: boolean) => [ string | undefined, string | undefined ]
+
 /*  the foreground and background colors of the terminal of this process (as answered to the
     queries OSC 10 and 11, i.e. "rgb:<r>/<g>/<b>"), its ANSI colors (as answered to the queries
     OSC 4, as "#rrggbb"), and whether it supports the kitty keyboard protocol, unknown until
@@ -173,12 +180,10 @@ export class PtyTerm {
         this.term.scrollToBottom()
     }
 
-    /*  the shown lines as runs of equally styled cells, with the colors of the cells (an ANSI color
-        index, "#rrggbb", or null for the default one) as understood by Ink, resp. mapped by <recolor>,
-        which gets the text color (the foreground, resp. the background under reverse video) with
-        the color behind it  */
-    lines (recolor: (color: number | string | null, kind: "fg" | "bg", back?: number | string | null) => string | undefined =
-        (color) => typeof color === "number" ? `ansi256(${color})` : color ?? undefined): PtyRun[][] {
+    /*  the shown lines as runs of equally styled cells, with the foreground and background colors of
+        the cells (an ANSI color index, "#rrggbb", or null for the default one) as understood by Ink,
+        resp. mapped together by <recolor>, which also gets their reverse video  */
+    lines (recolor: PtyRecolor = (fg, bg) => [ inkColor(fg), inkColor(bg) ]): PtyRun[][] {
         const buf  = this.term.buffer.active
         const cell = buf.getNullCell()
         const out  = [] as PtyRun[][]
@@ -198,11 +203,12 @@ export class PtyTerm {
                 const fg      = color(cell.isFgPalette(), cell.isFgRGB(), cell.getFgColor())
                 const bg      = color(cell.isBgPalette(), cell.isBgRGB(), cell.getBgColor())
                 const inverse = cell.isInverse() !== 0
+                const colors  = recolor(fg, bg, inverse)
                 const run: PtyRun = {
                     text:      cell.isInvisible() !== 0 ? " ".repeat(width) : (cell.getChars() || " "),
                     width,
-                    fg:        inverse ? recolor(fg, "fg") : recolor(fg, "fg", bg),
-                    bg:        inverse ? recolor(bg, "bg", fg) : recolor(bg, "bg"),
+                    fg:        colors[0],
+                    bg:        colors[1],
                     bold:      cell.isBold()          !== 0,
                     italic:    cell.isItalic()        !== 0,
                     underline: cell.isUnderline()     !== 0,

@@ -299,7 +299,8 @@ export const paneBar = (width: number, place: PanePlace, target: ChatTarget) => 
     by the pane kind (as the rows of the plan resp. the editor pane and the chat pane below it are
     siblings)  */
 export const renderTermRows = (pane: TermPane, width: number, height: number) => {
-    const lines = pane.term.lines((color, kind, back) => pane.colors.cell(color, kind, back) ?? undefined)
+    const lines = pane.term.lines((fg, bg, inverse) =>
+        pane.colors.cell(fg, bg, inverse).map((c) => c ?? undefined) as [ string | undefined, string | undefined ])
     return Array.from({ length: height }, (_, y) => {
         const runs = [] as PtyRun[]
         let   used = 0

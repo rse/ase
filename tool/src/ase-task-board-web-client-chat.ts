@@ -242,19 +242,23 @@ const DA_QUERY     = /\x1b\[(>?)0?c/g
     the web board, see "chatTaskStart"): the color configuration of a Ghostty, in its format,
     with its 16 ANSI colors (the light sources of the mapped colors of the output, see
     "ChatColors") and the xterm palette for the other ones, where its default, cursor, and
-    selection colors are inverted onto dark ones (see "darken") for the dark color theme  */
-// background           = #ddeeff
-// palette              = 1=#a37116
+    selection colors are inverted onto dark ones (see "darken") for the dark color theme, with its
+    background dimmed a little further by CHAT_BG_DIM  */
+const CHAT_BG_DIM = 0.75
 const CHAT_COLORS = (dark: boolean): string => {
     const c = (hex: string): string => dark ? hexOf(darken(rgbOf(hex))) : hex
+    const d = (hex: string): string => {
+        const { r, g, b } = rgbOf(hex)
+        return hexOf({ r: Math.round(r * CHAT_BG_DIM), g: Math.round(g * CHAT_BG_DIM), b: Math.round(b * CHAT_BG_DIM) })
+    }
     return `
-    background           = ${c("#ffffff")}
+    background           = ${dark ? d(c("#ddeeff")) : c("#ddeeff")}
     foreground           = ${c("#000000")}
-    cursor-color         = ${c("#7db4ea")}
+    cursor-color         = ${c("#336699")}
     selection-background = ${c("#b2d7ff")}
     selection-foreground = cell-foreground
     palette              = 0=#000000
-    palette              = 1=#cc3333
+    palette              = 1=#a37116
     palette              = 2=#009640
     palette              = 3=#999900
     palette              = 4=#2c70bb
@@ -364,7 +368,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
             dark
         })
         const rewrite = chatRewriter(colors)
-        theme.colors.foreground = rgbOf(colors.cell(null, "fg") ?? "#000000")
+        theme.colors.foreground = rgbOf(colors.fg ?? "#000000")
         if (root.parentElement !== null)
             root.parentElement.style.background = `rgb(${bg.r}, ${bg.g}, ${bg.b})`
 
