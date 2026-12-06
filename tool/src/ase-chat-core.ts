@@ -27,7 +27,7 @@ import type { Tool }         from "./ase-setup-common.js"
 import { ptyTermEnv }        from "./ase-pty-process.js"
 import type { PtySpec }      from "./ase-pty-process.js"
 import type { PtyClient }    from "./ase-pty-client.js"
-import type { ChatButton }   from "./ase-task-chat-buttons.js"
+import type { ChatButton }   from "./ase-chat-buttons.js"
 
 /*  the options of a chat: the agent tool, the name of the session ("" for a new, unnamed one),
     the forced start of a new session under the name, the task id ("" for none), the additional

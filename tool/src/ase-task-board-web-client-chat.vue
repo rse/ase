@@ -37,7 +37,7 @@ import { chatAttach, chatFocused, chatEnded } from "./ase-task-board-web-client-
 import type { ChatAttached, ChatTarget } from "./ase-task-board-web-client-chat"
 import { surface } from "./ase-task-board-web-client-model"
 import { chatPlace } from "./ase-task-board-web-client-control"
-import type { ChatButton } from "./ase-task-chat-buttons"
+import type { ChatButton } from "./ase-chat-buttons"
 
 const props = defineProps<{ target: ChatTarget }>()
 

@@ -15,13 +15,13 @@ import { PtyClient, DETACH }                  from "./ase-pty-client.js"
 import type { PtyStream }                     from "./ase-pty-client.js"
 import { PtyTerm, ptyTermColors }             from "./ase-pty-term.js"
 import type { PtyRun }                        from "./ase-pty-term.js"
-import { ChatColors, chatBases, hexOf, rgbOf } from "./ase-task-chat-colors.js"
+import { ChatColors, chatBases, hexOf, rgbOf } from "./ase-chat-colors.js"
 import { webColorNames }                      from "./ase-config-schema.js"
 import type { EditorKeymap }                  from "./ase-task-board-client.js"
 import { CHAT_LAYOUT, CHAT_SHARE_MIN, CHAT_SHARE_MAX, viewCycleHint } from "./ase-task-board-core.js"
 import type { ChatLayout }                    from "./ase-task-board-core.js"
-import { chatButtonSend }                     from "./ase-task-chat-buttons.js"
-import type { ChatButton }                    from "./ase-task-chat-buttons.js"
+import { chatButtonSend }                     from "./ase-chat-buttons.js"
+import type { ChatButton }                    from "./ase-chat-buttons.js"
 import { h, keysHint }                        from "./ase-task-board-tui-view.js"
 import { cx, palette }                        from "./ase-task-board-tui-style.js"
 import { useStdinData }                       from "./ase-task-board-tui-hooks.js"
@@ -71,7 +71,7 @@ export type TermPane = {
     ended:  boolean
 }
 
-/*  the base color of the palette of the chat colors (see "ase-task-chat-colors") of a color of
+/*  the base color of the palette of the chat colors (see "ase-chat-colors") of a color of
     the board (see "board.tui.color.<role>"): a name as its base color of the web board (else as
     the ANSI color of the name), "ansi256(<n>)" as the ANSI color <n> of the terminal,
     "rgb(<r>,<g>,<b>)" as "#rrggbb", "#rgb" and "#rrggbb" as is, and the default color as <dflt>  */

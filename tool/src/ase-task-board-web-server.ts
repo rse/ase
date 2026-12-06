@@ -1090,7 +1090,7 @@ const chatFonts = new Map<string, { data: Buffer, hash: string } | null>([
     agent tool (else the one of "$ASE_TOOL" of the service, else "claude"), at the terminal size of
     the requesting client, answering the WebSocket path of attaching to it with its capability (as
     the browser sends no headers on the handshake), and the base colors of the dim and accent roles
-    (for the palette of its colors, see "ase-task-chat-colors"), and the start of a board chat (see
+    (for the palette of its colors, see "ase-chat-colors"), and the start of a board chat (see
     "chatBoardChatStart"), not bound to a task, in the same way, but always with Claude  */
 const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty: PtyBinding): void => {
     /*  the fonts (public like all page assets, as they carry no task data)  */

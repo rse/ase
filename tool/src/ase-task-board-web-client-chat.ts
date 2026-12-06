@@ -11,9 +11,9 @@ import {
     api, openTask, task, view, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen, newChat, chatNames,
     SHARE_MIN, SHARE_MAX, SPLIT_DEFAULT
 } from "./ase-task-board-web-client-model"
-import { chatButtons, chatButtonSend }          from "./ase-task-chat-buttons"
-import type { ChatButton }                      from "./ase-task-chat-buttons"
-import { ChatColors, chatRewriter, rgbOf, hexOf, darken, xterm } from "./ase-task-chat-colors"
+import { chatButtons, chatButtonSend }          from "./ase-chat-buttons"
+import type { ChatButton }                      from "./ase-chat-buttons"
+import { ChatColors, chatRewriter, rgbOf, hexOf, darken, xterm } from "./ase-chat-colors"
 
 /*  the task whose task dialog shows the chat about it (as opening another task must not start
     its chat), cleared on closing the task dialog resp. switching it to another task (as opening
@@ -356,7 +356,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
     /*  start the emulator, attached to the chat, in the light resp. dark color theme of the board  */
     const start = (dark: boolean) => {
         /*  the colors of the output quantized onto the palette of the base colors of the board
-            (see "ase-task-chat-colors"), with the ANSI colors of the terminal as their light
+            (see "ase-chat-colors"), with the ANSI colors of the terminal as their light
             sources, its default foreground mapped onto the palette, too, and the margins of the
             chat around the emulator in its default background  */
         const theme  = chatTheme(emulator, dark)

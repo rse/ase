@@ -13,8 +13,8 @@ import type Log                                 from "./ase-lib-log.js"
 import { serviceEnsure, serviceAuth, SERVICE_HOST, loadServiceContext, probe } from "./ase-service.js"
 import { PTY_KEY_RE }                           from "./ase-pty-server.js"
 import type { PtyStart }                        from "./ase-pty-server.js"
-import { chatButtonSend }                       from "./ase-task-chat-buttons.js"
-import type { ChatButton }                      from "./ase-task-chat-buttons.js"
+import { chatButtonSend }                       from "./ase-chat-buttons.js"
+import type { ChatButton }                      from "./ase-chat-buttons.js"
 
 /*  the time the ASE service may take to answer, and the size of a terminal
     which does not tell its own (the usual default of terminals)  */

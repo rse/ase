@@ -13,7 +13,7 @@ import {
 }                                             from "./ase-task-board-core.js"
 import type { Board, Surface, SurfaceFlag, SurfaceList, SurfaceView, StoreState, AgentsState, ChatLayout } from "./ase-task-board-core.js"
 import type { BoardClient, BoardModel, BoardChats } from "./ase-task-board-client.js"
-import { chatButtons }                        from "./ase-task-chat-buttons.js"
+import { chatButtons }                        from "./ase-chat-buttons.js"
 import type * as TaskFormat                   from "./ase-task-format.js"
 import { filterBoard, dropStandalone }        from "./ase-task-board-filter.js"
 import { statsRanges }                        from "./ase-task-board-stats.js"

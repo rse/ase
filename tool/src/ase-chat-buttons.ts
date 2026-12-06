@@ -4,8 +4,8 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-/*  a button of the button bar above the terminal of a task chat (in the web and terminal board,
-    shared by both): its id, its label (prefixed by a glyph of a single column), and the
+/*  a button of the button bar above the terminal of a chat (a task or board chat in the web and
+    terminal board, shared by both): its id, its label (prefixed by a glyph of a single column), and the
     keystrokes it sends to the agent tool, where "\n" stands for the Enter key  */
 export type ChatButton = {
     id:    "exit" | "esc" | "reboot" | "research" | "edit" | "grill" | "condense" | "estimate" | "draft",

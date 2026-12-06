@@ -7,9 +7,9 @@
 import { quantone }                            from "quantone"
 import type { QuantoneOptions, QuantoneColor } from "quantone"
 
-/*  the colors of the terminal of a task chat (in the web and terminal board, shared by both):
-    all colors of the output of its program quantized onto a toned palette by Quantone, with the
-    parameters of the "default" profile of "ansi-quantone", whose neutral and accent base colors
+/*  the colors of the terminal of a chat (a task or board chat in the web and terminal board, shared
+    by both): all colors of the output of its program quantized onto a toned palette by Quantone,
+    with the parameters of the "default" profile of "ansi-quantone", whose neutral and accent base colors
     are the ones of the dim and accent roles of the board (defaulting to the ones of the profile),
     plus a lightness gamma (neutral, resp. lifting the middle tones on a dark terminal) and a
     lightness contrast of text colors of at least 30%  */
