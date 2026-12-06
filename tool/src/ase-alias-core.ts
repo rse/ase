@@ -175,14 +175,18 @@ export const skillTaskPrefix = (skill: string): GetoptTaskPrefix | null => {
     return arg1 === skill && isGetoptTaskPrefix(arg3) ? arg3 : null
 }
 
+/*  the text of the frontmatter of a skill of the skills directory <dir> (by default the
+    bundled ASE skills), or null without one  */
+export const skillFront = (skill: string, dir = skillsDir()): string | null => {
+    const md = readText(path.join(dir, skill, "SKILL.md"))
+    const m  = md !== null ? /^---\r?\n([\s\S]*?)\r?\n---/.exec(md) : null
+    return m !== null ? m[1] : null
+}
+
 /*  the argument hint of a skill of the skills directory <dir> (by default the bundled ASE skills),
     which is the "argument-hint" of its frontmatter, or empty  */
 export const skillHint = (skill: string, dir = skillsDir()): string => {
-    const md = readText(path.join(dir, skill, "SKILL.md"))
-    const m  = md !== null ? /^---\r?\n([\s\S]*?)\r?\n---/.exec(md) : null
-    if (m === null)
-        return ""
-    const front = YAML.parse(m[1]) as Record<string, unknown> | null
+    const front = YAML.parse(skillFront(skill, dir) ?? "") as Record<string, unknown> | null
     const hint  = front?.["argument-hint"]
     return typeof hint === "string" ? hint : ""
 }

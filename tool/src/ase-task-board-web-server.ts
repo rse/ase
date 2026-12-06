@@ -1253,7 +1253,9 @@ const cliError = (result: { stderr: string, shortMessage?: string }): string => 
     fleet (see "fleetStart"), both refused (like the pseudo-terminal sessions, see
     "registerPtyRoutes") unless the service authenticates, as every local user could else choose
     the programs the fleet runs, answering 404 for an unknown agent, 409 for a conflicting change
-    resp. start, and 422 for an invalid configuration (with its error)  */
+    resp. start, and 422 for an invalid configuration (with its error), and the reading of the
+    definition of an agent, which changes nothing and hence needs no such authentication (but
+    redacts the tokens of agent relay URLs)  */
 const registerFleetRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): void => {
     server.route({
         method:  "POST",
@@ -1281,6 +1283,30 @@ const registerFleetRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): vo
                 throw err
             }
             return h.response({ ok: true })
+        })
+    })
+
+    /*  the sources of the definition of an agent (see "fleetDefinition"), a read-only request like
+        the other GET routes of the board API, answering 404 for an unknown agent  */
+    server.route({
+        method:  "GET",
+        path:    "/task-board/api/fleet/agent/{name}/definition",
+        handler: guarded(async (request, h) => {
+            const name = String(request.params.name)
+            if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(name))
+                return h.response({ error: "invalid fleet agent request" }).code(400)
+
+            /*  imported dynamically, as the fleet core pulls in the agent runtime (see
+                "watchFleet")  */
+            const { fleetDefinition, FleetRefusal } = await import("./ase-agent-fleet-core.js")
+            try {
+                return h.response({ sources: await fleetDefinition(log, name) })
+            }
+            catch (err: unknown) {
+                if (err instanceof FleetRefusal)
+                    return h.response({ error: err.message }).code(FLEET_STATUS[err.reason])
+                throw err
+            }
         })
     })
 
