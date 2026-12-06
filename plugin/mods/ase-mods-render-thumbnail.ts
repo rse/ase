@@ -18,9 +18,11 @@ import type { Engine, BandRender } from "./ase-mods-common"
 
 /*  the interval of polling the prompt (as a fallback only, as its edits and
     changes poll it at once, but an image paste might raise neither), the
-    decreasing largest pixel widths and heights tried for a thumbnail until its
-    base64 PNG fits the byte budget (as tmux discards an escape sequence beyond
-    its "input-buffer-size" of 1 MiB, leaving a blank box), the image formats of
+    decreasing largest pixel widths and heights of the variants of a thumbnail,
+    the byte budget of a base64 PNG variant (as tmux discards an escape sequence
+    beyond its "input-buffer-size" of 1 MiB, leaving a blank box), the decoded
+    bytes of all drawn pictures together (as Claude Code draws all pictures of a
+    band blank beyond 2 MiB), the image formats of
     "ase_rasterize" (others are converted by "sips" on macOS first), the
     failed rasterizings of an image until it is given up, the number of kept
     thumbnails, the share of the terminal height taken by the thumbnails resp.
@@ -29,7 +31,8 @@ import type { Engine, BandRender } from "./ase-mods-common"
 const POLL     = 1000
 const PIXELS   = [ 640, 480, 320, 240, 160 ]
 const BUDGET   = 512 * 1024
-const FORMATS  = /\.(?:png|jpe?g|gif)$/i
+const TOTAL    = 1792 * 1024
+const FORMATS = /\.(?:png|jpe?g|gif)$/i
 const ATTEMPTS = 3
 const KEEP     = 32
 const BAND     = 0.25
@@ -51,8 +54,10 @@ const CHROME_ROWS    = 2
 const CHROME_COLUMNS = 2
 const GAP            = 0
 
-/*  a rasterized thumbnail: its PNG (base64) and its pixel size  */
-type Thumb = { png: string, width: number, height: number }
+/*  a rasterized thumbnail: its pixel size and its variants of decreasing
+    resolution, each a PNG (base64) and its decoded bytes  */
+type Variant = { png: string, bytes: number }
+type Thumb   = { width: number, height: number, variants: Variant[] }
 
 /*  a tile of a pasted image: its number, and its thumbnail, or "null" if it
     cannot be shown, resp. "undefined" while it is still searched  */
@@ -130,7 +135,7 @@ export const modRenderThumbnail = () => {
     const failures = new Map<string, number>()
     const resent   = new Map<string, string>()
     let busy = false
-    let mounted: { requestId: string, key: string, thumb: Thumb, box: Cells }[] = []
+    let mounted: { requestId: string, key: string, thumb: Thumb, png: string, box: Cells }[] = []
     let turn = 0
 
     /*  locate the image cache "<tmp>/claude-<uid>/<project>/<session>/images" of
@@ -190,17 +195,26 @@ export const modRenderThumbnail = () => {
             }
         }
         const thumb = await (async (): Promise<Thumb | null> => {
-            for (const [ i, maximum ] of PIXELS.entries()) {
+            const variants: Variant[] = []
+            let size: { width: number, height: number } | undefined
+            let last: string | undefined
+            for (const maximum of PIXELS) {
                 const result = await engine.rasterize({ file: source, scale: 1, maximum, output: "file" })
                 const m = result.isError ? null : result.content.map((block) => block.text ?? "")
                     .map((text) => /^\[PNG: (.+), (\d+)x(\d+)\]$/.exec(text)).find((m) => m !== null) ?? null
                 if (m === null)
-                    return null
+                    break
                 const png = await engine.bytes(m[1]!)
-                if (png.length <= BUDGET || i === PIXELS.length - 1)
-                    return { png, width: Number(m[2]), height: Number(m[3]) }
+                size ??= { width: Number(m[2]), height: Number(m[3]) }
+                last   = png
+                if (png.length <= BUDGET && variants.at(-1)?.png !== png)
+                    variants.push({ png, bytes: Math.floor(png.length * 3 / 4) })
             }
-            return null
+
+            /*  keep the smallest variant, even beyond the byte budget  */
+            if (variants.length === 0 && last !== undefined)
+                variants.push({ png: last, bytes: Math.floor(last.length * 3 / 4) })
+            return size !== undefined && variants.length > 0 ? { ...size, variants } : null
         })().catch(() => null)
         if (thumb !== null)
             return settle(thumb)
@@ -256,8 +270,8 @@ export const modRenderThumbnail = () => {
         if (mounted.length === 0)
             return
         turn = turn % mounted.length
-        const { requestId, key, thumb, box } = mounted[turn++]!
-        await engine.blit({ requestId, key, source: { png: thumb.png }, ...box })
+        const { requestId, key, png, box } = mounted[turn++]!
+        await engine.blit({ requestId, key, source: { png }, ...box })
     }
 
     /*  poll the prompt at once (once started), on an edit or a change of it  */
@@ -316,11 +330,35 @@ export const modRenderThumbnail = () => {
         const hidden  = tiles.length - cells.length
         const { Box, Text, Image } = ui
 
-        /*  draw a keyed picture, remembering it for sending it again  */
-        const pictures: { key: string, thumb: Thumb, box: Cells }[] = []
+        /*  lay out the tiles, each with the cell box of its enlarged copy, as far as
+            the rows of an enlarged one and the columns right of it allow, and the
+            thumbnail of this copy (if it is revealed on hovering)  */
+        let offset = 0
+        const layout = tiles.slice(0, cells.length).map((tile, i) => {
+            const box   = cells[i]!
+            const label = labels[i]!
+            const width = inner(box, label)
+            const x     = offset
+            offset += width + CHROME_COLUMNS + GAP
+            const scale = Math.min(ZOOM, (bigRows - CHROME_ROWS) / box.rows,
+                (e.props.bodyColumns - x - CHROME_COLUMNS) / Math.max(box.columns, label.length))
+            const zoom  = { columns: Math.floor(box.columns * scale), rows: Math.floor(box.rows * scale) }
+            const thumb = i !== big && zoom.rows > box.rows ? tile.thumb : undefined
+            return { tile, box, label, width, zoom, thumb }
+        })
+
+        /*  share the decoded bytes of all pictures evenly among them (including
+            the never revealed ones, as they are drawn, too)  */
+        const count = layout.reduce((sum, l) => sum + (l.tile.thumb ? 1 : 0) + (l.thumb ? 1 : 0), 0)
+        const share = Math.floor(TOTAL / Math.max(1, count))
+
+        /*  draw a keyed picture in its largest variant fitting its share,
+            remembering it for sending it again  */
+        const pictures: { key: string, thumb: Thumb, png: string, box: Cells }[] = []
         const picture = (key: string, thumb: Thumb, box: Cells, n: number): RenderElement => {
-            pictures.push({ key, thumb, box })
-            return Image({ key, source: { png: thumb.png }, columns: box.columns, rows: box.rows,
+            const { png } = thumb.variants.find((variant) => variant.bytes <= share) ?? thumb.variants.at(-1)!
+            pictures.push({ key, thumb, png, box })
+            return Image({ key, source: { png }, columns: box.columns, rows: box.rows,
                 alt: `[Image #${n}]` })
         }
 
@@ -345,21 +383,10 @@ export const modRenderThumbnail = () => {
             a revealed spacer (so the band grows upward and the tile stays under the
             pointer), pushing the tiles right of it aside by another revealed spacer
             (so they stay reachable by the pointer), and revealing an enlarged copy
-            over both spacers and itself, as far as the rows of an enlarged one and
-            the columns right of it allow, where the spacers and the copy are always
+            over both spacers and itself, where the spacers and the copy are always
             drawn (just never revealed), as a changed sequence of the children would
             remount the pictures, which the terminal then sporadically misses  */
-        let offset = 0
-        const drawn = tiles.slice(0, cells.length).flatMap((tile, i) => {
-            const box   = cells[i]!
-            const label = labels[i]!
-            const width = inner(box, label)
-            const x     = offset
-            offset += width + CHROME_COLUMNS + GAP
-            const scale = Math.min(ZOOM, (bigRows - CHROME_ROWS) / box.rows,
-                (e.props.bodyColumns - x - CHROME_COLUMNS) / Math.max(box.columns, label.length))
-            const zoom  = { columns: Math.floor(box.columns * scale), rows: Math.floor(box.rows * scale) }
-            const thumb = i !== big && zoom.rows > box.rows ? tile.thumb : undefined
+        const drawn = layout.flatMap(({ tile, box, label, width, zoom, thumb }) => {
             const scope = `ase-thumb-${tile.n}`
             const aside = inner(zoom, label) - width
             const grow  = thumb ? { hover: { scope, display: "flex" as const } } : {}
@@ -386,7 +413,7 @@ export const modRenderThumbnail = () => {
         const requestId = e.requestId
         const set       = tiles.map((tile) => tile.n).join(",")
         mounted = pictures.map((picture) => ({ requestId, ...picture }))
-        for (const { key, thumb, box } of pictures) {
+        for (const { key, thumb, png, box } of pictures) {
             const stamp = `${box.columns}x${box.rows}@${set}`
             if (resent.get(key) === stamp)
                 continue
@@ -396,7 +423,7 @@ export const modRenderThumbnail = () => {
                     await engine.sleep(ms)
                     if (resent.get(key) !== stamp || !tiles.some((tile) => tile.thumb === thumb))
                         break
-                    await engine.blit({ requestId, key, source: { png: thumb.png }, ...box })
+                    await engine.blit({ requestId, key, source: { png }, ...box })
                 }
             }
             resend().catch(() => {
