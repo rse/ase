@@ -776,9 +776,10 @@
 #flow .edge.sel
     marker-end: url(#flow-arrow-sel)
 
-/*  the chats view: the framed tabs of the board chats above the chat filling the rest, where the
-    button starting a new chat is outlined in accent color (as it is no chat), and the note
-    without any chat shown is muted, centered in the rest  */
+/*  the chats view: the framed tabs of the board chats (left-aligned with the buttons of the
+    chat below) above the chat filling the rest, where the button starting a new chat is
+    outlined in accent color (as it is no chat), and the note without any chat shown is muted,
+    centered in the rest  */
 #chats
     flex: 1
     min-height: 0
@@ -787,6 +788,9 @@
     border: 1px solid var(--c-border)
     border-radius: 8px
     overflow: hidden
+    > .dtabs
+        padding-left: 8px
+        padding-right: 8px
     .tab.new
         background: var(--c-paper)
         color: var(--c-accent)
