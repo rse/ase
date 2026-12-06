@@ -294,7 +294,10 @@ the chat (or `Alt`+`Y` again) to the chat again, and `Alt`+`X` (resp.
 as `x` does it otherwise): it is hidden, while the agent tool keeps
 running. The chat shows light colors, with Claude in
 its light color theme, mapped onto dark ones while the board shows
-its dark color theme.
+its dark color theme. All its colors are quantized onto a toned
+palette of the dim and accent colors of the board (see
+`board.web.color.*` resp. `board.tui.color.*`), so the agent tool
+matches the color scheme of the board.
 
 The button bar above the chat suspends the chat like `Alt`+`X`
 (`SUSPEND`) and sends keystrokes to the agent tool, without taking the
@@ -328,7 +331,8 @@ same as a detachable chat (the optional dependency `node-pty` and a
 `project.service.auth` other than `none`), else `x` is refused with a
 notice naming the reason. Like the web board, the terminal board starts
 the chat through the *ASE* service, so the chat runs in the same light
-theme in both. The plan editor of `e` and `N` runs in the *editor
+theme in both, whose colors the terminal board maps onto dark ones on
+a terminal with a dark background. The plan editor of `e` and `N` runs in the *editor
 pane*, a text editor within the task dialog (resp. the window of a new
 task), like the Markdown editor of the web board. Closing the task
 dialog suspends the chat, while a running editor keeps it open until it

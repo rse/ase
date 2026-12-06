@@ -164,7 +164,9 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         server, and the run of a detachable chat in a pseudo-terminal
         session of the service), where `task-chat` uses the named sessions
         `task:<id>`, and `tool/src/ase-task-chat-buttons.ts`: the buttons of
-        the bar above the terminal of a task chat, sending keystrokes, shared
+        the bar above the terminal of a task chat, sending keystrokes, and
+        `tool/src/ase-task-chat-colors.ts`: the colors of the terminal of a
+        task chat, quantized onto a toned palette (on `quantone`), both shared
         by the web board client and the terminal board
 
     -   `tool/src/ase-pty-*.ts`: the detachable pseudo-terminal sessions

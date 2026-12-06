@@ -1,0 +1,216 @@
+/*
+**  Agentic Software Engineering (ASE)
+**  Copyright (c) 2025-2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+import { quantone }                            from "quantone"
+import type { QuantoneOptions, QuantoneColor } from "quantone"
+
+/*  the colors of the terminal of a task chat (in the web and terminal board, shared by both):
+    all colors of the output of its program quantized onto a toned palette by Quantone, with the
+    parameters of the "default" profile of "ansi-quantone", whose neutral and accent base colors
+    are the ones of the dim and accent roles of the board (defaulting to the ones of the profile),
+    plus a neutral lightness gamma and a lightness contrast of text colors of at least 30%  */
+export const chatBases = { neutral: "#999999", accent: "#336699" }
+const toned = (neutral: QuantoneColor, accent: QuantoneColor): QuantoneOptions =>
+    ({ neutral, accent, shades: 16, ceiling: 5, floor: 5, chromatic: 2, threshold: 0.02, shift: 34, gamma: 1.0, contrast: 30 })
+
+/*  the mapping rules of the profile, all for foreground colors on any background: green and cyan
+    onto blue, and bright green and bright cyan onto bright blue  */
+const FG_RULES = new Map<number, number>([ [ 2, 4 ], [ 10, 12 ], [ 6, 4 ], [ 14, 12 ] ])
+
+/*  the largest number of cached mapped colors  */
+const CACHE_MAX = 4096
+
+/*  an RGB color, and its conversions from and to "#rrggbb"  */
+export type RGB = { r: number, g: number, b: number }
+export const rgbOf = (hex: string): RGB => {
+    const n = parseInt(hex.substring(1), 16)
+    return { r: (n >> 16) & 0xFF, g: (n >> 8) & 0xFF, b: n & 0xFF }
+}
+export const hexOf = (c: RGB): string =>
+    "#" + ((1 << 24) | (c.r << 16) | (c.g << 8) | c.b).toString(16).slice(1)
+
+/*  the dark colors of a terminal, mapped from its light ones (as the agent tool keeps drawing
+    in its light color theme) in the OKLab color space: hue and chroma are kept, while the
+    lightness is inverted, from the one of the background (becoming DARK_GROUND) down to black
+    (becoming DARK_INK), with the middle tones lifted by DARK_GAMMA  */
+export const DARK_GROUND = 0.22
+export const DARK_INK    = 0.93
+export const DARK_GAMMA  = 0.7
+export const oklab = (c: RGB): [ number, number, number ] => {
+    const lin = (v: number): number => v <= 10.31475 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4
+    const [ r, g, b ] = [ lin(c.r), lin(c.g), lin(c.b) ]
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return [
+        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+    ]
+}
+export const darken = (c: RGB, ground: number): RGB => {
+    const [ L, A, B ] = oklab(c)
+    const d = 1 - L / ground
+    const k = DARK_GROUND + (DARK_INK - DARK_GROUND) * Math.sign(d) * Math.abs(d) ** DARK_GAMMA
+    const l = (k + 0.3963377774 * A + 0.2158037573 * B) ** 3
+    const m = (k - 0.1055613458 * A - 0.0638541728 * B) ** 3
+    const s = (k - 0.0894841775 * A - 1.2914855480 * B) ** 3
+    const enc = (v: number): number =>
+        Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)))
+    return {
+        r: enc( 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+        g: enc(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+        b: enc(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+    }
+}
+
+/*  a color of a terminal cell: an ANSI color index (0-255), an RGB color "#rrggbb", or null for
+    the default color of the terminal  */
+export type ChatColor = number | string | null
+
+/*  a terminal: the RGB colors of its ANSI colors (else the ones of xterm), its default foreground
+    color (mapped onto the palette, else kept) and background color (always kept, else unknown),
+    and whether it is dark, while its program draws in its light color theme on white  */
+export type ChatTerminal = {
+    ansi?: readonly (string | undefined)[]
+    fg?:   string | null
+    bg?:   string | null
+    dark?: boolean
+}
+
+/*  the mapping of the colors of a terminal onto the palette of the base colors <neutral> and
+    <accent>, with a text color (the foreground, resp. the background under reverse video) mapped
+    in front of its back color (guarding their lightness contrast), and with the mapped colors
+    (except the default ones) inverted onto dark ones on a dark terminal  */
+export class ChatColors {
+    private options: QuantoneOptions
+    private ansi:    readonly (string | undefined)[]
+    private fg:      string | null
+    private back:    string | undefined
+    private ground:  number | null
+    private cache  = new Map<string, string>()
+
+    constructor (neutral: QuantoneColor, accent: QuantoneColor, terminal: ChatTerminal = {}) {
+        const fg = terminal.fg ?? null
+        this.options = toned(neutral, accent)
+        this.ansi    = terminal.ansi ?? []
+        this.fg      = fg !== null ? quantone(this.options, fg, terminal.bg ?? undefined) : null
+        this.back    = terminal.dark ? "#ffffff" : terminal.bg ?? undefined
+        this.ground  = terminal.dark ? 1 : null
+    }
+
+    /*  the light color of the palette of a color of the output (with the mapping rules for a
+        foreground color), with its lightness contrast to the light color <back> (if any) guarded  */
+    private tone (color: number | string, kind: "fg" | "bg", back?: string): string {
+        let source: QuantoneColor = color
+        if (typeof color === "number") {
+            const index = kind === "fg" ? FG_RULES.get(color) ?? color : color
+            source = this.ansi[index] ?? index
+        }
+        return quantone(this.options, source, back)
+    }
+
+    /*  map a color of the output, as a text color in front of the color <back> of the other kind
+        (null for its default color), else (without <back>) as a back color  */
+    map (color: number | string, kind: "fg" | "bg", back?: ChatColor): string {
+        const key = `${kind}${color}/${back}`
+        let result = this.cache.get(key)
+        if (result === undefined) {
+            const behind = back === undefined ? undefined : back !== null ?
+                this.tone(back, kind === "fg" ? "bg" : "fg") : kind === "fg" ? this.back : undefined
+            result = this.tone(color, kind, behind)
+            if (this.ground !== null)
+                result = hexOf(darken(rgbOf(result), this.ground))
+            if (this.cache.size >= CACHE_MAX)
+                this.cache.clear()
+            this.cache.set(key, result)
+        }
+        return result
+    }
+
+    /*  map a color of a cell (see "map"), where a default color stays null, except a mapped
+        default foreground  */
+    cell (color: ChatColor, kind: "fg" | "bg", back?: ChatColor): string | null {
+        return color !== null ? this.map(color, kind, back) : kind === "fg" ? this.fg : null
+    }
+}
+
+/*  the SGR sequences (with numeric parameters only), and an escape sequence at the end of a chunk,
+    which could still become one  */
+/*  eslint-disable no-control-regex  */
+const SGR_RE  = /\x1b\[([\d;]*)m/g
+const TAIL_RE = /\x1b(?:\[[\d;]*)?$/
+/*  eslint-enable no-control-regex  */
+
+/*  the rewriting of the output of a program, chunk by chunk, with the colors of its SGR sequences
+    mapped onto the palette (as truecolor), and everything else passed byte-identical, where an
+    escape sequence at the end of a chunk is held back until the next chunk completes it, and
+    where the current colors and reverse video are tracked, as the text color is mapped in front
+    of the back color: a sequence changing them emits all non-default colors anew, after its
+    other parameters (with a default foreground taken from the terminal, see "cell")  */
+export const chatRewriter = (colors: ChatColors): (text: string) => string => {
+    let held  = ""
+    let state = { fg: null as ChatColor, bg: null as ChatColor, inverse: false }
+    const truecolor = (kind: "fg" | "bg", color: ChatColor, back?: ChatColor): string => {
+        if (color === null)
+            return kind === "fg" ? "39" : "49"
+        const c = rgbOf(colors.map(color, kind, back))
+        return `${kind === "fg" ? 38 : 48};2;${c.r};${c.g};${c.b}`
+    }
+    const rewrite = (params: string): string => {
+        const p   = params.split(";")
+        const out = [] as string[]
+        const set = { fg: false, bg: false }
+        let touched = false
+        const color = (kind: "fg" | "bg", value: ChatColor) => {
+            state[kind] = value
+            set[kind]   = true
+            touched     = true
+        }
+        for (let i = 0; i < p.length; i++) {
+            const n = Number(p[i])
+            if (n === 0 || n === 7 || n === 27) {
+                out.push(p[i])
+                state   = n === 0 ? { fg: null, bg: null, inverse: false } : { ...state, inverse: n === 7 }
+                touched = true
+            }
+            else if (n === 39 || n === 49)
+                color(n === 39 ? "fg" : "bg", null)
+            else if ((n >= 30 && n <= 37) || (n >= 40 && n <= 47))
+                color(n < 40 ? "fg" : "bg", n % 10)
+            else if ((n >= 90 && n <= 97) || (n >= 100 && n <= 107))
+                color(n < 100 ? "fg" : "bg", n % 10 + 8)
+            else if ((n === 38 || n === 48) && p[i + 1] === "5" && i + 2 < p.length && Number(p[i + 2]) <= 255) {
+                color(n === 38 ? "fg" : "bg", Number(p[i + 2]))
+                i += 2
+            }
+            else if ((n === 38 || n === 48) && p[i + 1] === "2" && i + 4 < p.length
+                && p.slice(i + 2, i + 5).every((v) => Number(v) <= 255)) {
+                const [ r, g, b ] = p.slice(i + 2, i + 5).map(Number)
+                color(n === 38 ? "fg" : "bg", hexOf({ r, g, b }))
+                i += 4
+            }
+            else
+                out.push(p[i])
+        }
+        if (touched) {
+            if (state.fg !== null || set.fg)
+                out.push(truecolor("fg", state.fg, state.inverse ? undefined : state.bg))
+            if (state.bg !== null || set.bg)
+                out.push(truecolor("bg", state.bg, state.inverse ? state.fg : undefined))
+        }
+        return out.join(";")
+    }
+    return (text) => {
+        let data = held + text
+        const tail = TAIL_RE.exec(data)
+        held = tail !== null ? tail[0] : ""
+        if (tail !== null)
+            data = data.substring(0, tail.index)
+        return data.replace(SGR_RE, (_, params: string) => `\x1b[${rewrite(params)}m`)
+    }
+}
+

@@ -30,6 +30,11 @@ ChangeLog
     terminal panes (`@xterm/headless`) of the task dialog, like the web board, instead of taking over
     the terminal, focused via `Alt`+`Y`, and require `node-pty` and service authentication.
 
+-   IMPROVEMENT [code, docs]: Toned Colors of the Task Chats
+    The task chats of both task boards quantize all colors of the agent tool onto a toned palette of
+    the dim and accent colors of the board (via `quantone`, with the defaults of `ansi-quantone` and
+    a guarded text contrast), mapped onto dark ones on a dark terminal.
+
 -   IMPROVEMENT [code, docs]: Task Plan Editor of the Terminal Task Board
     The keys `e` and `N` of the terminal board edit the task plan in the editor pane with the
     embedded editor of `@rse/ink-editor` instead of `$EDITOR`, like the web board, with the key

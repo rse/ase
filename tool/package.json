@@ -128,6 +128,7 @@
         "pure-uuid":                        "2.0.0",
         "ws":                               "8.23.1",
         "@rse/mrcs":                        "0.9.3",
+        "quantone":                         "0.9.7",
         "@octokit/core":                    "7.0.8",
         "@octokit/plugin-rest-endpoint-methods": "18.0.0",
         "@octokit/plugin-paginate-rest":    "16.0.0",

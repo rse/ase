@@ -13,6 +13,9 @@ import {
 } from "./ase-task-board-web-client-model"
 import { chatButtonSend }                       from "./ase-task-chat-buttons"
 import type { ChatButton }                      from "./ase-task-chat-buttons"
+import {
+    ChatColors, chatRewriter, rgbOf, hexOf, oklab, darken, DARK_GROUND, DARK_INK, DARK_GAMMA
+} from "./ase-task-chat-colors"
 
 /*  the task whose task dialog shows the chat about it (as opening another task must not start
     its chat), cleared on closing the task dialog resp. switching it to another task (as opening
@@ -108,14 +111,16 @@ const xterm = (i: number): { r: number, g: number, b: number } => {
 /*  the light colors of the terminal, as the agent tool draws in its light color theme (as
     started for the web board, see "chatTaskStart"): the color configuration of a Ghostty, in
     its format, with its 16 ANSI colors and the xterm palette for the other ones  */
+// background           = #ddeeff
+// palette              = 1=#a37116
 const CHAT_COLORS = `
-    background           = #ddeeff
+    background           = #ffffff
     foreground           = #000000
     cursor-color         = #7db4ea
     selection-background = #b2d7ff
     selection-foreground = cell-foreground
     palette              = 0=#000000
-    palette              = 1=#a37116
+    palette              = 1=#cc3333
     palette              = 2=#009640
     palette              = 3=#999900
     palette              = 4=#2c70bb
@@ -138,43 +143,8 @@ const chatTheme = (emulator: typeof import("restty")): GhosttyTheme => {
     return theme
 }
 
-/*  the dark colors of the terminal, mapped from its light ones (as the agent tool keeps drawing
-    in its light color theme) on each pixel in the OKLab color space: hue and chroma are kept,
-    while the lightness is inverted, from the one of the background (becoming DARK_GROUND) down
-    to black (becoming DARK_INK), with the middle tones lifted by DARK_GAMMA  */
-const DARK_GROUND = 0.22
-const DARK_INK    = 0.93
-const DARK_GAMMA  = 0.7
-type RGB = { r: number, g: number, b: number }
-const oklab = (c: RGB): [ number, number, number ] => {
-    const lin = (v: number): number => v <= 10.31475 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4
-    const [ r, g, b ] = [ lin(c.r), lin(c.g), lin(c.b) ]
-    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
-    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
-    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-    return [
-        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
-    ]
-}
-const darken = (c: RGB, ground: number): RGB => {
-    const [ L, A, B ] = oklab(c)
-    const d = 1 - L / ground
-    const k = DARK_GROUND + (DARK_INK - DARK_GROUND) * Math.sign(d) * Math.abs(d) ** DARK_GAMMA
-    const l = (k + 0.3963377774 * A + 0.2158037573 * B) ** 3
-    const m = (k - 0.1055613458 * A - 0.0638541728 * B) ** 3
-    const s = (k - 0.0894841775 * A - 1.2914855480 * B) ** 3
-    const enc = (v: number): number =>
-        Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)))
-    return {
-        r: enc( 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
-        g: enc(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
-        b: enc(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
-    }
-}
-
-/*  the same mapping as a shader stage of the emulator (with the lightness of the background,
+/*  the mapping of the light colors of the terminal onto its dark ones (see "darken") as a shader
+    stage of the emulator, on each pixel (with the lightness of the background,
     DARK_GROUND, DARK_INK, DARK_GAMMA, and whether WebGPU pixels are sRGB-encoded as its
     parameters), in GLSL for WebGL, whose pixels are sRGB-encoded, resp. in WGSL for WebGPU,
     whose pixels are linear in sRGB textures only (see "gpuEncoded"), generated from one body  */
@@ -290,7 +260,7 @@ export const chatAttach = async (id: string, root: HTMLElement,
     const unattached: ChatAttached = { detach: () => {}, press: () => {} }
     chatEnded.value = false
     const [ state, emulator ] = await Promise.all([
-        api<{ url: string }>(`/task-chat/${encodeURIComponent(id)}`, {
+        api<{ url: string, neutral: string, accent: string }>(`/task-chat/${encodeURIComponent(id)}`, {
             method:  "POST",
             headers: { "Content-Type": "application/json" },
             body:    JSON.stringify({ cols: COLS_INIT, rows: ROWS_INIT })
@@ -306,9 +276,21 @@ export const chatAttach = async (id: string, root: HTMLElement,
         return unattached
     }
 
+    /*  the colors of the output quantized onto the palette of the base colors of the board (see
+        "ase-task-chat-colors"), with the ANSI colors of the terminal as their sources, and its
+        default foreground mapped onto the palette, too  */
+    const theme   = chatTheme(emulator)
+    const colors  = new ChatColors(state.neutral, state.accent, {
+        ansi: theme.colors.palette.map((c) => c !== undefined ? hexOf(c) : undefined),
+        fg:   hexOf(theme.colors.foreground ?? { r: 0, g: 0, b: 0 }),
+        bg:   hexOf(theme.colors.background ?? { r: 255, g: 255, b: 255 })
+    })
+    const rewrite = chatRewriter(colors)
+    theme.colors.foreground = rgbOf(colors.cell(null, "fg") ?? "#000000")
+
     /*  report the end and the failure of the agent tool, which only the WebSocket tells
-        (as the emulator shows neither), by wrapping the callbacks of its transport, and set
-        the answers of the emulator right (see below)  */
+        (as the emulator shows neither), by wrapping the callbacks of its transport, recolor
+        its output (see above), and set the answers of the emulator right (see below)  */
     const transport = emulator.createWebSocketPtyTransport()
     const queried: ("da1" | "da2")[] = []
     let   blurred = false
@@ -325,12 +307,12 @@ export const chatAttach = async (id: string, root: HTMLElement,
             callbacks: {
                 ...options.callbacks,
 
-                /*  note the device attributes queries of the output, which the emulator answers
-                    while processing it (see below)  */
+                /*  note the device attributes queries of the output (before its recoloring), which
+                    the emulator answers while processing it (see below)  */
                 onData: (text) => {
                     for (const m of text.matchAll(DA_QUERY))
                         queried.push(m[1] === ">" ? "da2" : "da1")
-                    options.callbacks.onData?.(text)
+                    options.callbacks.onData?.(rewrite(text))
                     queried.length = 0
                 },
                 onExit: (code) => {
@@ -396,7 +378,6 @@ export const chatAttach = async (id: string, root: HTMLElement,
 
     /*  the light colors of the terminal, mapped onto its dark ones for the dark color theme of
         the board, with the margins of the chat around the emulator in its background  */
-    const theme  = chatTheme(emulator)
     const bg     = theme.colors.background ?? { r: 255, g: 255, b: 255 }
     const ground = oklab(bg)[0]
     const stage: ResttyShaderStage = {

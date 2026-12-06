@@ -1062,7 +1062,8 @@ const chatFonts = new Map<string, { data: Buffer, hash: string } | null>([
     of "ase task chat --detachable", see "chatTaskStart"), unless it runs already, with the requested
     agent tool (else the one of "$ASE_TOOL" of the service, else "claude"), at the terminal size of
     the requesting client, answering the WebSocket path of attaching to it with its capability (as
-    the browser sends no headers on the handshake)  */
+    the browser sends no headers on the handshake), and the base colors of the dim and accent roles
+    (for the palette of its colors, see "ase-task-chat-colors")  */
 const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty: PtyBinding): void => {
     /*  the fonts (public like all page assets, as they carry no task data)  */
     server.route({
@@ -1112,7 +1113,8 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
             }
             const key   = chatKey(tool, `task:${id}`)
             const route = pty.path(key)
-            const state = { url: `${route}?cap=${auth.capability(route)}` }
+            const bases = colorBases(log)
+            const state = { url: `${route}?cap=${auth.capability(route)}`, neutral: bases.dim, accent: bases.accent }
             if (pty.running(key))
                 return h.response(state)
             if (pty.full())

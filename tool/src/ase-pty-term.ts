@@ -21,9 +21,21 @@ export type PtyRun = {
 }
 
 /*  the foreground and background colors of the terminal of this process (as answered to the
-    queries OSC 10 and 11, i.e. "rgb:<r>/<g>/<b>"), and whether it supports the kitty keyboard
-    protocol, unknown until probed (see "ptyTermProbe")  */
-const outer = { fg: null as string | null, bg: null as string | null, kitty: false }
+    queries OSC 10 and 11, i.e. "rgb:<r>/<g>/<b>"), its ANSI colors (as answered to the queries
+    OSC 4, as "#rrggbb"), and whether it supports the kitty keyboard protocol, unknown until
+    probed (see "ptyTermProbe")  */
+const outer = { fg: null as string | null, bg: null as string | null, ansi: [] as (string | undefined)[], kitty: false }
+
+/*  the color "#rrggbb" of an answer "rgb:<r>/<g>/<b>" (with 1 to 4 hex digits per channel)  */
+const rgbHex = (spec: string): string => "#" + spec.substring(4).split("/").map((c) =>
+    Math.round(parseInt(c, 16) / (16 ** c.length - 1) * 255).toString(16).padStart(2, "0")).join("")
+
+/*  the probed colors of the terminal of this process (as "#rrggbb", null resp. undefined where unknown)  */
+export const ptyTermColors = () => ({
+    fg:   outer.fg !== null ? rgbHex(outer.fg) : null,
+    bg:   outer.bg !== null ? rgbHex(outer.bg) : null,
+    ansi: outer.ansi as readonly (string | undefined)[]
+})
 
 /*  probe the colors and the keyboard protocol of the terminal of this process once, before an
     emulated terminal answers the same queries of its program with them (as the keys of the
@@ -39,6 +51,10 @@ export const ptyTermProbe = (): Promise<void> => {
             clearTimeout(timer)
             process.stdin.off("data", onData)
             process.stdin.pause()
+            /*  eslint-disable-next-line no-control-regex  */
+            for (const m of data.matchAll(/\x1b\]4;(\d+);(rgb:[0-9a-fA-F]+\/[0-9a-fA-F]+\/[0-9a-fA-F]+)(?:\x07|\x1b\\)/g))
+                if (Number(m[1]) <= 255)
+                    outer.ansi[Number(m[1])] = rgbHex(m[2])
             resolve()
         }
         const onData = (chunk: Buffer | string) => {
@@ -53,7 +69,8 @@ export const ptyTermProbe = (): Promise<void> => {
         }
         const timer = setTimeout(done, 200)
         process.stdin.on("data", onData)
-        process.stdout.write("\x1b]10;?\x1b\\\x1b]11;?\x1b\\\x1b[?u\x1b[c")
+        process.stdout.write("\x1b]10;?\x1b\\\x1b]11;?\x1b\\" +
+            Array.from({ length: 256 }, (_, i) => `\x1b]4;${i};?\x1b\\`).join("") + "\x1b[?u\x1b[c")
     })
 }
 
@@ -156,13 +173,17 @@ export class PtyTerm {
         this.term.scrollToBottom()
     }
 
-    /*  the shown lines as runs of equally styled cells  */
-    lines (): PtyRun[][] {
+    /*  the shown lines as runs of equally styled cells, with the colors of the cells (an ANSI color
+        index, "#rrggbb", or null for the default one) as understood by Ink, resp. mapped by <recolor>,
+        which gets the text color (the foreground, resp. the background under reverse video) with
+        the color behind it  */
+    lines (recolor: (color: number | string | null, kind: "fg" | "bg", back?: number | string | null) => string | undefined =
+        (color) => typeof color === "number" ? `ansi256(${color})` : color ?? undefined): PtyRun[][] {
         const buf  = this.term.buffer.active
         const cell = buf.getNullCell()
         const out  = [] as PtyRun[][]
         const color = (palette: boolean, rgb: boolean, value: number) =>
-            palette ? `ansi256(${value})` : rgb ? `#${value.toString(16).padStart(6, "0")}` : undefined
+            palette ? value : rgb ? `#${value.toString(16).padStart(6, "0")}` : null
         for (let y = 0; y < this.term.rows; y++) {
             const line = buf.getLine(buf.viewportY + y)
             const runs = [] as PtyRun[]
@@ -174,15 +195,18 @@ export class PtyTerm {
                 const width = cell.getWidth()
                 if (width === 0)
                     continue
+                const fg      = color(cell.isFgPalette(), cell.isFgRGB(), cell.getFgColor())
+                const bg      = color(cell.isBgPalette(), cell.isBgRGB(), cell.getBgColor())
+                const inverse = cell.isInverse() !== 0
                 const run: PtyRun = {
                     text:      cell.isInvisible() !== 0 ? " ".repeat(width) : (cell.getChars() || " "),
                     width,
-                    fg:        color(cell.isFgPalette(), cell.isFgRGB(), cell.getFgColor()),
-                    bg:        color(cell.isBgPalette(), cell.isBgRGB(), cell.getBgColor()),
+                    fg:        inverse ? recolor(fg, "fg") : recolor(fg, "fg", bg),
+                    bg:        inverse ? recolor(bg, "bg", fg) : recolor(bg, "bg"),
                     bold:      cell.isBold()          !== 0,
                     italic:    cell.isItalic()        !== 0,
                     underline: cell.isUnderline()     !== 0,
-                    inverse:   cell.isInverse()       !== 0,
+                    inverse,
                     dim:       cell.isDim()           !== 0,
                     strike:    cell.isStrikethrough() !== 0
                 }

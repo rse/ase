@@ -13,15 +13,17 @@ import type { EditorMode, EditorModeFactory, EditorHost, EditorResult, Syntax } 
 import type Log                               from "./ase-lib-log.js"
 import { PtyClient, DETACH }                  from "./ase-pty-client.js"
 import type { PtyStream }                     from "./ase-pty-client.js"
-import { PtyTerm }                            from "./ase-pty-term.js"
+import { PtyTerm, ptyTermColors }             from "./ase-pty-term.js"
 import type { PtyRun }                        from "./ase-pty-term.js"
+import { ChatColors, chatBases, hexOf, rgbOf } from "./ase-task-chat-colors.js"
+import { webColorNames }                      from "./ase-config-schema.js"
 import type { BoardClient, EditorKeymap }     from "./ase-task-board-client.js"
 import { CHAT_LAYOUT, CHAT_SHARE_MIN, CHAT_SHARE_MAX } from "./ase-task-board-core.js"
 import type { ChatLayout }                    from "./ase-task-board-core.js"
 import { chatButtons, chatButtonSend }        from "./ase-task-chat-buttons.js"
 import type { ChatButton }                    from "./ase-task-chat-buttons.js"
 import { h }                                  from "./ase-task-board-tui-view.js"
-import { cx }                                 from "./ase-task-board-tui-style.js"
+import { cx, palette }                        from "./ase-task-board-tui-style.js"
 import { useStdinData }                       from "./ase-task-board-tui-hooks.js"
 import { DIALOG_BODY, DIALOG_WIDTH, dialogChrome } from "./ase-task-board-tui-popup.js"
 
@@ -37,18 +39,49 @@ export type PanePlace = ChatLayout["place"]
 export type TermSize  = { cols: number, rows: number }
 export type TermArea  = { x: number, y: number, w: number, h: number }
 
-/*  the chat pane: its task id, the client and key of its session, its emulated terminal,
-    its stream, its terminal size, and whether its program ended (with the pane kept,
-    showing its last screen)  */
+/*  the chat pane: its task id, the client and key of its session, its emulated terminal and
+    the colors of its cells, its stream, its terminal size, and whether its program ended (with
+    the pane kept, showing its last screen)  */
 export type TermPane = {
     kind:   "chat"
     id:     string
     client: PtyClient
     key:    string
     term:   PtyTerm
+    colors: ChatColors
     stream: PtyStream
     size:   TermSize
     ended:  boolean
+}
+
+/*  the base color of the palette of the chat colors (see "ase-task-chat-colors") of a color of
+    the board (see "board.tui.color.<role>"): a name as its base color of the web board (else as
+    the ANSI color of the name), "ansi256(<n>)" as the ANSI color <n> of the terminal,
+    "rgb(<r>,<g>,<b>)" as "#rrggbb", "#rgb" and "#rrggbb" as is, and the default color as <dflt>  */
+const baseColor = (color: string | undefined, dflt: string, ansi: readonly (string | undefined)[]): string | number => {
+    const index = /^ansi256\(\s?(\d+)\s?\)$/.exec(color ?? "")
+    const rgb   = /^rgb\(\s?(\d+),\s?(\d+),\s?(\d+)\s?\)$/.exec(color ?? "")
+    const level = (n: string) => Math.min(255, Number(n))
+    if (color === undefined)
+        return dflt
+    else if (index !== null)
+        return Number(index[1]) <= 255 ? ansi[Number(index[1])] ?? Number(index[1]) : dflt
+    else if (rgb !== null)
+        return hexOf({ r: level(rgb[1]), g: level(rgb[2]), b: level(rgb[3]) })
+    return webColorNames[color] ?? color
+}
+
+/*  the colors of the cells of a chat pane, mapped onto the palette of the dim and accent colors of
+    the board, with the probed colors of the terminal of this process as the sources of the ANSI
+    colors and the default foreground, and inverted onto dark colors on a dark terminal (by the luma
+    of its background, else light), as the agent tool draws in its light color theme on white
+    (see "chatTaskStart"), while the default colors stay the ones of the terminal  */
+const chatColors = (): ChatColors => {
+    const { fg, bg, ansi } = ptyTermColors()
+    const c    = rgbOf(bg ?? "#ffffff")
+    const dark = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < 128
+    return new ChatColors(baseColor(palette.dim, chatBases.neutral, ansi),
+        baseColor(palette.accent, chatBases.accent, ansi), { ansi, fg, bg, dark })
 }
 
 /*  the editor pane: its task id (null for a new task), its file name, its editing mode (created
@@ -220,10 +253,11 @@ export const paneBar = (width: number, place: PanePlace) => {
 }
 
 /*  render the shown lines of the terminal of the chat pane into an area of a width and height,
-    with every cell written (with spaces), cut resp. padded to the area, keyed by the pane kind
-    (as the rows of the plan resp. the editor pane and the chat pane below it are siblings)  */
+    with every cell written (with spaces) in its mapped colors, cut resp. padded to the area, keyed
+    by the pane kind (as the rows of the plan resp. the editor pane and the chat pane below it are
+    siblings)  */
 export const renderTermRows = (pane: TermPane, width: number, height: number) => {
-    const lines = pane.term.lines()
+    const lines = pane.term.lines((color, kind, back) => pane.colors.cell(color, kind, back) ?? undefined)
     return Array.from({ length: height }, (_, y) => {
         const runs = [] as PtyRun[]
         let   used = 0
@@ -486,7 +520,7 @@ export const useTermPanes = (log: Log, board: BoardClient, setNotice: (notice: s
             exit:   (code) => { end(code) },
             error:  (err)  => { end(err) }
         })
-        const pane: TermPane = { kind: "chat", id, client, key, term, stream, size, ended: false }
+        const pane: TermPane = { kind: "chat", id, client, key, term, colors: chatColors(), stream, size, ended: false }
         stream.resize(size.cols, size.rows)
         return pane
     }
