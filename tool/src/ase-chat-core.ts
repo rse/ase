@@ -28,6 +28,7 @@ import { ptyTermEnv }        from "./ase-pty-process.js"
 import type { PtySpec }      from "./ase-pty-process.js"
 import type { PtyClient }    from "./ase-pty-client.js"
 import type { ChatButton }   from "./ase-task-chat-buttons.js"
+import { Meta }              from "./ase-util-meta.js"
 
 /*  the options of a chat: the agent tool, the name of the session ("" for a new, unnamed one),
     the forced start of a new session under the name, the task id ("" for none), the additional
@@ -323,6 +324,17 @@ const chatBoardStart = async (log: Log, opts: ChatOptions, cols: number, rows: n
 export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: number, rows: number): Promise<PtySpec> => {
     Task.validateId(id)
     const opts = { tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable: true }
+    return chatBoardStart(log, opts, cols, rows)
+}
+
+/*  the start of the detachable board chat <name> by the ASE service itself (see "chatBoardStart"),
+    not bound to a task, in the session "board:<name>", always with Claude, which gets the
+    instructions of the board chat (see "ase-chat-board" of the plugin meta files) appended to
+    its system prompt  */
+export const chatBoardChatStart = async (log: Log, name: string, cols: number, rows: number): Promise<PtySpec> => {
+    validateSessionName(name)
+    const args = [ "--append-system-prompt", Meta.read("chat-board") ]
+    const opts: ChatOptions = { tool: "claude", session: `board:${name}`, fresh: false, task: "", args, detachable: true }
     return chatBoardStart(log, opts, cols, rows)
 }
 

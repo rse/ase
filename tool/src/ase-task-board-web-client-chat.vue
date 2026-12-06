@@ -4,12 +4,12 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 -->
 
-<!--  a chat (about a task, resp. the fleet): the bar of the buttons of its target sending keystrokes
-      (in the style of the tabs of the task), with the buttons placing and closing the chat flush
-      right, above the terminal emulator attached to the chat kept running by the ASE service,
-      which takes all keys while it has the focus, with a note on its start, end, or failure (a
-      box over the emulator, as it is empty until the agent tool draws), where the buttons never
-      take the focus from the emulator  -->
+<!--  a chat (about a task, resp. a board chat): the bar of the buttons of its target sending
+      keystrokes (in the style of the tabs of the task), with the buttons placing (if its target is
+      placed) and closing the chat flush right, above the terminal emulator attached to the chat
+      kept running by the ASE service, which takes all keys while it has the focus, with a note on
+      its start, end, or failure (a box over the emulator, as it is empty until the agent tool
+      draws), where the buttons never take the focus from the emulator  -->
 <template>
     <div id="chat">
         <div class="dtabs cbar">
@@ -17,7 +17,7 @@
                 :title="button.keys === null ? 'suspend chat (x, Alt+X)' : `send ${JSON.stringify(button.keys)}`"
                 @mousedown.prevent @click="press(button)">{{ button.label }}</button>
             <span class="cgap"></span>
-            <button class="dbtn" :title="surface.beside ? 'place chat below (X)' : 'place chat beside (X)'"
+            <button v-if="target.place" class="dbtn" :title="surface.beside ? 'place chat below (X)' : 'place chat beside (X)'"
                 @mousedown.prevent @click="chatPlace()">{{ surface.beside ? "⬓" : "◧" }}</button>
             <button class="dbtn" title="close chat (x, Alt+X)" @click="target.toggle()">✕</button>
         </div>

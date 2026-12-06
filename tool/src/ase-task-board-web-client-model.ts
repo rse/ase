@@ -21,7 +21,7 @@ export type Board   = { mode: string, project: string, version: string, warnings
 export type Tone    = "active" | "done" | "idle"
 export type Ref     = { id: string, tone: Tone }
 export type Task    = { id: string, title: string, tone: Tone, status: string, group: string, epic: string, doc: string, plan: { keys: [ string, string ][], body: string }, tabs: string[], pred: Ref[], succ: Ref[] }
-export type View    = "lanes" | "graph" | "stats" | "agents" | "flow"
+export type View    = "lanes" | "graph" | "stats" | "agents" | "flow" | "chats"
 
 /*  the displayed names of the views (the persisted view ids being kept short)  */
 export const viewLabels: Record<View, string> = {
@@ -29,15 +29,18 @@ export const viewLabels: Record<View, string> = {
     graph:  "task-graph",
     stats:  "task-stats",
     agents: "agent-logs",
-    flow:   "agent-graph"
+    flow:   "agent-graph",
+    chats:  "agent-chats"
 }
 
-/*  the cycle order of the views (with the agent views only with an agent relay), and
-    the action of the key hint cycling them forward ("v") and backward ("V")  */
-export const viewOrder = (relay: boolean): View[] =>
-    relay ? [ "lanes", "graph", "stats", "agents", "flow" ] : [ "lanes", "graph", "stats" ]
-export const viewCycleHint = (v: View, relay: boolean): string => {
-    const views = viewOrder(relay)
+/*  the cycle order of the views (with the agent views only with an agent relay, and the chats view
+    only with enabled pseudo-terminal sessions), and the action of the key hint cycling them
+    forward ("v") and backward ("V")  */
+export const viewOrder = (relay: boolean, chats: boolean): View[] => [
+    "lanes", "graph", "stats", ...(relay ? [ "agents", "flow" ] as const : []), ...(chats ? [ "chats" ] as const : [])
+]
+export const viewCycleHint = (v: View, relay: boolean, chats: boolean): string => {
+    const views = viewOrder(relay, chats)
     const i     = views.indexOf(v)
     return `view ${viewLabels[views[(i + 1) % views.length]]}/${viewLabels[views[(i + views.length - 1) % views.length]]}`
 }
@@ -337,6 +340,7 @@ export const confirmDel  = ref<string | null>(null)
 export const transfer    = ref<{ id: string, at: string } | null>(null)
 export const assign      = ref<{ id: string, name: string, typed: string } | null>(null)
 export const prompt      = ref<{ id: string, text: string, name: string | null } | null>(null)
+export const newChat     = ref<{ name: string } | null>(null)
 export const scroll      = reactive({ all: true, info: "" })
 export const tab         = ref(0)
 export const tabDocs     = ref<Record<number, string>>({})
@@ -347,7 +351,7 @@ export const filter      = ref("")
 
 /*  whether a popup (resp. the busy popup) is open, which takes all keys  */
 export const popupOpen = computed(() => confirmDel.value !== null || transfer.value !== null
-    || assign.value !== null || prompt.value !== null || busy.value !== null)
+    || assign.value !== null || prompt.value !== null || newChat.value !== null || busy.value !== null)
 
 /*  show a transient (resp. with <keep>, a lasting) non-warning notice of a performed (resp.
     cancelled) action in the status line (replacing an error notice, as it is newer), stop the
@@ -415,6 +419,12 @@ export const drag = ref<{ id: string, from: string, moves?: string[], over: stri
 export const agents      = shallowRef<Agents | null>(null)
 export const agentsKnown = ref(false)
 
+/*  the board chats, as reported by the service: whether its pseudo-terminal sessions are enabled
+    (once known), and the names of the running chats, in the order of their start  */
+export const chatsEnabled = ref(false)
+export const chatsKnown   = ref(false)
+export const chatNames    = ref<string[]>([])
+
 /*  the recent processing log lines per agent (keeping the most recent ones only), held apart
     from the agents and replaced as a whole on each change, so that their frequent changes
     re-render only the agent log (see AgentLog), and neither the lanes nor the agents  */
@@ -475,7 +485,7 @@ const surfaceParse = (text: string | null): Surface => {
     const heights = typeof s.heights === "object" && s.heights !== null && !Array.isArray(s.heights) ? s.heights : {}
     const split   = (typeof s.split === "object" && s.split !== null ? s.split : {}) as Partial<Record<keyof Split, unknown>>
     return {
-        view:       viewOrder(true).find((v) => v === s.view) ?? "lanes",
+        view:       viewOrder(true, true).find((v) => v === s.view) ?? "lanes",
         minimized:  strings(s.minimized),
         collapsed:  strings(s.collapsed),
         heights:    Object.fromEntries(Object.entries(heights)
@@ -491,7 +501,7 @@ const surfaceLoad  = (project: string): Surface => {
     try {
         const s    = surfaceParse(localStorage.getItem(surfaceKey(project)))
         const view = sessionStorage.getItem(surfaceKey(project))
-        return { ...s, view: viewOrder(true).find((v) => v === view) ?? s.view }
+        return { ...s, view: viewOrder(true, true).find((v) => v === view) ?? s.view }
     }
     catch (_err: unknown) {
         return surfaceParse(null)
@@ -608,6 +618,12 @@ export const beatOf = (id: string) =>
 /*  fall back to the lanes view once it is known that no agent relay is configured  */
 watch(() => [ agentsKnown.value, agents.value, view.value ], () => {
     if (agentsKnown.value && agents.value === null && (view.value === "agents" || view.value === "flow"))
+        setView("lanes")
+})
+
+/*  fall back to the lanes view once it is known that no pseudo-terminal sessions are enabled  */
+watch(() => [ chatsKnown.value, chatsEnabled.value, view.value ], () => {
+    if (chatsKnown.value && !chatsEnabled.value && view.value === "chats")
         setView("lanes")
 })
 
@@ -1002,13 +1018,14 @@ export const snapLane = (g: number, l: number, geom: LaneGeometry, dy: number): 
     return true
 }
 
-/*  cycle (forward or backward) through the views: lanes, graph, stats, and (with an agent relay) agents and flow  */
+/*  cycle (forward or backward) through the views: lanes, graph, stats, (with an agent relay) agents and flow,
+    and (with enabled pseudo-terminal sessions) chats  */
 export const cycleView = (back = false) => {
-    const views = viewOrder(agents.value !== null)
+    const views = viewOrder(agents.value !== null, chatsEnabled.value)
     setView(views[(views.indexOf(view.value) + (back ? views.length - 1 : 1)) % views.length])
 }
 
-/*  show one of the lanes, the graph, the stats, the agents, and the flow view  */
+/*  show one of the lanes, the graph, the stats, the agents, the flow, and the chats view  */
 const showView = (v: View) => {
     view.value = v
     if (v !== "lanes" && drag.value !== null) {
@@ -1068,6 +1085,12 @@ const connect = () => {
             renderFlow(true)
     })
     events.addEventListener("logs", (ev) => applyAgentLogs(JSON.parse((ev as MessageEvent<string>).data) as AgentLogs))
+    events.addEventListener("chats", (ev) => {
+        const chats = JSON.parse((ev as MessageEvent<string>).data) as { enabled: boolean, names: string[] }
+        chatsEnabled.value = chats.enabled
+        chatNames.value    = chats.names
+        chatsKnown.value   = true
+    })
 }
 
 /*  start the connection to the service: the change event stream, and the

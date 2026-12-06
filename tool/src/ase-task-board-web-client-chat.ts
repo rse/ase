@@ -4,11 +4,11 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { ref, watch } from "vue"
+import { ref, watch, nextTick } from "vue"
 import type { GhosttyTheme, ResttyFontInput, ResttyShaderStage, Restty, PtyTransport } from "restty"
 
 import {
-    api, openTask, task, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen,
+    api, openTask, task, view, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen, newChat, chatNames,
     SHARE_MIN, SHARE_MAX, SPLIT_DEFAULT
 } from "./ase-task-board-web-client-model"
 import { chatButtons, chatButtonSend }          from "./ase-task-chat-buttons"
@@ -71,12 +71,13 @@ export const toggleChat = (id: string): void => {
 }
 
 /*  the chat a Chat component attaches to: its start route, label (naming it in the notes), and buttons
-    of the button bar, how to toggle it, and how to hide it (answering whether it was shown)  */
+    of the button bar, whether the bar offers to place the chat, how to toggle it, and how to hide it
+    (answering whether it was shown)  */
 export type ChatTarget = {
-    route: string, label: string, buttons: ChatButton[], toggle: () => void, close: () => boolean
+    route: string, label: string, buttons: ChatButton[], place: boolean, toggle: () => void, close: () => boolean
 }
 export const taskChat = (id: string): ChatTarget => ({
-    route: `/task-chat/${encodeURIComponent(id)}`, label: taskLabel(id), buttons: chatButtons,
+    route: `/task-chat/${encodeURIComponent(id)}`, label: taskLabel(id), buttons: chatButtons, place: true,
     toggle: () => toggleChat(id),
     close: () => {
         const shown = chatTask.value === id
@@ -85,6 +86,106 @@ export const taskChat = (id: string): ChatTarget => ({
         return shown
     }
 })
+
+/*  the board chat shown by the chats view: the selected one (none once suspended or ended), where
+    the first one running is selected initially only, and one ended (by the service) stays selected
+    while shown, so its note stays readable, but not while another view is shown  */
+export const chatSel = ref("")
+let chatsInit = true
+watch(chatNames, (names, prev) => {
+    if (chatsInit && chatSel.value === "")
+        chatSel.value = names[0] ?? ""
+    else if (view.value !== "chats" && prev.includes(chatSel.value) && !names.includes(chatSel.value))
+        chatSel.value = ""
+    chatsInit = false
+})
+
+/*  whether a chat is shown: in the task dialog, resp. without it in the chats view  */
+export const chatShown = (): boolean =>
+    task.value !== null ? chatTask.value === task.value.id : view.value === "chats" && chatSel.value !== ""
+
+/*  the board chat of a name: only suspended and exited by the buttons of its bar, and not placed  */
+export const boardChat = (name: string): ChatTarget => {
+    const label = `board chat "${name}"`
+    return {
+        route: `/board-chat/${encodeURIComponent(name)}`, label,
+        buttons: chatButtons.filter((button) => [ "SUSPEND", "EXIT" ].includes(button.label)), place: false,
+        toggle: () => {
+            chatSel.value = ""
+            notify(chatGone(label))
+        },
+        close: () => {
+            const shown = chatSel.value === name
+            if (shown)
+                chatSel.value = ""
+            return shown
+        }
+    }
+}
+
+/*  the name field of the new chat popup, and its opening and cancelling  */
+export const newChatEl = ref<HTMLInputElement | null>(null)
+export const openNewChat = () => {
+    newChat.value = { name: "" }
+    nextTick(() => newChatEl.value?.focus())
+}
+export const cancelNewChat = () => {
+    if (newChat.value !== null)
+        notify("starting a board chat cancelled")
+    newChat.value = null
+}
+
+/*  start the board chat of the name of the new chat popup (by showing it, which starts it unless it
+    runs already, where the service refuses an invalid name)  */
+export const submitNewChat = () => {
+    const name = newChat.value?.name ?? ""
+    if (name === "") {
+        newChatEl.value?.focus()
+        return
+    }
+    newChat.value = null
+
+    /*  re-show an ended chat, to restart it  */
+    const restart = chatSel.value === name && !chatNames.value.includes(name)
+    chatSel.value = restart ? "" : name
+    if (restart)
+        nextTick(() => { chatSel.value = name })
+    notify(chatNames.value.includes(name) ? `board chat "${name}" selected` : `starting board chat "${name}"`)
+}
+
+/*  answer the new chat popup: RETURN starts the chat, ESC cancels, and all other keys belong to the
+    name field, as do all keys while an input method composes text  */
+export const onNewChatKey = (ev: KeyboardEvent) => {
+    if (ev.isComposing || ev.keyCode === 229)
+        return
+    if (ev.key === "Enter" && !(ev.target instanceof HTMLButtonElement)) {
+        ev.preventDefault()
+        submitNewChat()
+    }
+    else if (ev.key === "Escape") {
+        ev.preventDefault()
+        cancelNewChat()
+    }
+    else if (ev.key === "Tab")
+        ev.preventDefault()
+}
+
+/*  in the chats view, the left/right arrows select the previous/next board chat (staying on the
+    first resp. last one), and "n" opens the popup starting a new one  */
+export const onChatsKey = (ev: KeyboardEvent) => {
+    if (ev.target instanceof HTMLInputElement || ev.ctrlKey || ev.metaKey || ev.altKey)
+        return
+    const names = chatNames.value
+    if ((ev.key === "ArrowLeft" || ev.key === "ArrowRight") && names.length > 0) {
+        const i = names.indexOf(chatSel.value) + (ev.key === "ArrowLeft" ? -1 : 1)
+        chatSel.value = names[Math.max(0, Math.min(names.length - 1, i))]
+    }
+    else if (ev.key === "n")
+        openNewChat()
+    else
+        return
+    ev.preventDefault()
+}
 
 /*  the terminal size a chat starts with, until the emulator tells its own  */
 const COLS_INIT = 80
@@ -308,21 +409,21 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
     note: (text: string | null) => void, hidden: () => boolean): Promise<ChatAttached> => {
     const unattached: ChatAttached = { detach: () => {}, press: () => {} }
     chatEnded.value = false
-    const [ state, emulator ] = await Promise.all([
+    const [ state, emulator, encoded ] = await Promise.all([
         api<{ url: string }>(target.route, {
             method:  "POST",
             headers: { "Content-Type": "application/json" },
             body:    JSON.stringify({ cols: COLS_INIT, rows: ROWS_INIT })
         }, true),
-        import("restty").catch((err: unknown) => err instanceof Error ? err : new Error(String(err)))
+        import("restty").catch((err: unknown) => err instanceof Error ? err : new Error(String(err))),
+        gpuEncodedOnce ??= gpuEncoded()
     ])
     if (hidden())
         return unattached
     if (state.error !== undefined || emulator instanceof Error) {
         chatEnded.value = true
         note(`starting the chat failed: ${state.error ?? (emulator as Error).message}`)
-        actionError.value =
-            `${target.label} failed: ${state.error ?? (emulator as Error).message}`
+        actionError.value = `starting the ${target.label} failed: ${state.error ?? (emulator as Error).message}`
         return unattached
     }
 
@@ -420,7 +521,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
     const stage: ResttyShaderStage = {
         id:       "dark",
         mode:     "after-main",
-        uniforms: [ ground, DARK_GROUND, DARK_INK, DARK_GAMMA, await (gpuEncodedOnce ??= gpuEncoded()) ? 1 : 0 ],
+        uniforms: [ ground, DARK_GROUND, DARK_INK, DARK_GAMMA, encoded ? 1 : 0 ],
         shader:   { glsl: DARK_STAGE(false), wgsl: DARK_STAGE(true) }
     }
     const stages = (): ResttyShaderStage[] => {
