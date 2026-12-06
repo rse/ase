@@ -118,6 +118,10 @@ ChangeLog
     `ase task request` declares its prompt as a variadic argument Commander recognizes, so the
     prompt no longer fails with `prompt.join is not a function` and may consist of multiple words.
 
+-   BUGFIX [code]: Centered Error Box of the Lanes View
+    The error box of a failed board loading in the lanes view of the web board replaces the groups
+    of a last loaded board, so it stays centered instead of sitting beside the first group.
+
 -   REFACTOR [code]: Surface State of Terminal Task Board as Sub-Hook
     The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and
     flags) and its persisting actions moved out of the overlong board state hook into a sub-hook.

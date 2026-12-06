@@ -7,8 +7,9 @@
 <!--  the lanes view: the groups of lanes with the task boxes  -->
 <template>
     <div v-show="view === 'lanes'" id="board" ref="boardEl" :class="{ titles, grown }" @scroll="updateScroll">
+        <!--  the error box replaces the groups of a last loaded board, as it is centered only as the sole flex item  -->
         <div v-if="boardError !== null" class="berror">{{ boardError }}</div>
-        <template v-for="(g, gi) in board?.groups ?? []" :key="g.title">
+        <template v-for="(g, gi) in boardError === null ? board?.groups ?? [] : []" :key="g.title">
             <!--  render each lane of a collapsed phase as a narrow box with its
                   vertically written status and number of cards (expanding the phase on double click)  -->
             <div v-if="surface.collapsed.includes(g.title)" class="group coll">
