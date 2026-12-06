@@ -5,7 +5,7 @@
 */
 
 import { ref, watch } from "vue"
-import type { GhosttyTheme, ResttyFontInput, ResttyShaderStage, Restty, PtyTransport } from "restty"
+import type { GhosttyTheme, ResttyFontInput, Restty, PtyTransport } from "restty"
 
 import {
     api, openTask, task, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen,
@@ -13,9 +13,7 @@ import {
 } from "./ase-task-board-web-client-model"
 import { chatButtonSend }                       from "./ase-task-chat-buttons"
 import type { ChatButton }                      from "./ase-task-chat-buttons"
-import {
-    ChatColors, chatRewriter, rgbOf, hexOf, oklab, darken, DARK_GROUND, DARK_INK, DARK_GAMMA
-} from "./ase-task-chat-colors"
+import { ChatColors, chatRewriter, rgbOf, hexOf, darken, xterm } from "./ase-task-chat-colors"
 
 /*  the task whose task dialog shows the chat about it (as opening another task must not start
     its chat), cleared on closing the task dialog resp. switching it to another task (as opening
@@ -100,24 +98,20 @@ const DA2_ANSWER   = "\x1b[>1;10;0c"
 /*  eslint-disable-next-line no-control-regex  */
 const DA_QUERY     = /\x1b\[(>?)0?c/g
 
-/*  the RGB color of an index from 16 to 255 of the xterm palette (its color cube and grey ramp)  */
-const xterm = (i: number): { r: number, g: number, b: number } => {
-    if (i >= 232)
-        return { r: 8 + (i - 232) * 10, g: 8 + (i - 232) * 10, b: 8 + (i - 232) * 10 }
-    const level = (n: number): number => n === 0 ? 0 : 55 + n * 40
-    return { r: level(Math.floor((i - 16) / 36)), g: level(Math.floor((i - 16) / 6) % 6), b: level((i - 16) % 6) }
-}
-
-/*  the light colors of the terminal, as the agent tool draws in its light color theme (as
-    started for the web board, see "chatTaskStart"): the color configuration of a Ghostty, in
-    its format, with its 16 ANSI colors and the xterm palette for the other ones  */
+/*  the colors of the terminal, as the agent tool draws in its light color theme (as started for
+    the web board, see "chatTaskStart"): the color configuration of a Ghostty, in its format,
+    with its 16 ANSI colors (the light sources of the mapped colors of the output, see
+    "ChatColors") and the xterm palette for the other ones, where its default, cursor, and
+    selection colors are inverted onto dark ones (see "darken") for the dark color theme  */
 // background           = #ddeeff
 // palette              = 1=#a37116
-const CHAT_COLORS = `
-    background           = #ffffff
-    foreground           = #000000
-    cursor-color         = #7db4ea
-    selection-background = #b2d7ff
+const CHAT_COLORS = (dark: boolean): string => {
+    const c = (hex: string): string => dark ? hexOf(darken(rgbOf(hex))) : hex
+    return `
+    background           = ${c("#ffffff")}
+    foreground           = ${c("#000000")}
+    cursor-color         = ${c("#7db4ea")}
+    selection-background = ${c("#b2d7ff")}
     selection-foreground = cell-foreground
     palette              = 0=#000000
     palette              = 1=#cc3333
@@ -136,82 +130,13 @@ const CHAT_COLORS = `
     palette              = 14=#00e5e5
     palette              = 15=#f0f0f0
 `
-const chatTheme = (emulator: typeof import("restty")): GhosttyTheme => {
-    const theme = emulator.parseGhosttyTheme(CHAT_COLORS)
+}
+const chatTheme = (emulator: typeof import("restty"), dark: boolean): GhosttyTheme => {
+    const theme = emulator.parseGhosttyTheme(CHAT_COLORS(dark))
     for (let i = 16; i < 256; i++)
         theme.colors.palette[i] ??= xterm(i)
     return theme
 }
-
-/*  the mapping of the light colors of the terminal onto its dark ones (see "darken") as a shader
-    stage of the emulator, on each pixel (with the lightness of the background,
-    DARK_GROUND, DARK_INK, DARK_GAMMA, and whether WebGPU pixels are sRGB-encoded as its
-    parameters), in GLSL for WebGL, whose pixels are sRGB-encoded, resp. in WGSL for WebGPU,
-    whose pixels are linear in sRGB textures only (see "gpuEncoded"), generated from one body  */
-const DARK_STAGE = (wgsl: boolean): string => {
-    const decode = "c = mix(c / 12.92, pow((c + 0.055) / 1.055, V3(2.4)), step(V3(0.04045), c));"
-    const encode = "c = mix(c * 12.92, 1.055 * pow(c, V3(1.0 / 2.4)) - 0.055, step(V3(0.0031308), c));"
-    const body = `
-        VEC c = color.rgb;
-        ${wgsl ? `if (q.x > 0.5) { ${decode} }` : decode}
-        VEC lms = pow(max(V3(
-            dot(c, V3(0.4122214708, 0.5363325363, 0.0514459929)),
-            dot(c, V3(0.2119034982, 0.6806995451, 0.1073969566)),
-            dot(c, V3(0.0883024619, 0.2817188376, 0.6299787005))), V3(0.0)), V3(1.0 / 3.0));
-        VEC lab = V3(
-            dot(lms, V3(0.2104542553, 0.7936177850, -0.0040720468)),
-            dot(lms, V3(1.9779984951, -2.4285922050, 0.4505937099)),
-            dot(lms, V3(0.0259040371, 0.7827717662, -0.8086757660)));
-        SCALAR d = 1.0 - lab.x / p.x;
-        lab.x = p.y + (p.z - p.y) * sign(d) * pow(abs(d), p.w);
-        lms = V3(
-            dot(lab, V3(1.0, 0.3963377774, 0.2158037573)),
-            dot(lab, V3(1.0, -0.1055613458, -0.0638541728)),
-            dot(lab, V3(1.0, -0.0894841775, -1.2914855480)));
-        lms = lms * lms * lms;
-        c = clamp(V3(
-            dot(lms, V3(4.0767416621, -3.3077115913, 0.2309699292)),
-            dot(lms, V3(-1.2684380046, 2.6097574011, -0.3413193965)),
-            dot(lms, V3(-0.0041960863, -0.7034186147, 1.7076147010))), V3(0.0), V3(1.0));
-        ${wgsl ? `if (q.x > 0.5) { ${encode} }` : encode}
-        return V4(c, color.a);`
-        .replaceAll("V3(",     wgsl ? "vec3f(" : "vec3(")
-        .replaceAll("V4(",     wgsl ? "vec4f(" : "vec4(")
-        .replaceAll("VEC ",    wgsl ? "var "   : "vec3 ")
-        .replaceAll("SCALAR ", wgsl ? "let "   : "float ")
-    return wgsl ?
-        `fn resttyStage(color: vec4f, uv: vec2f, time: f32, p: vec4f, q: vec4f) -> vec4f {${body}\n}\n` :
-        `vec4 resttyStage(vec4 color, vec2 uv, float time, vec4 p, vec4 q) {${body}\n}\n`
-}
-
-/*  whether the WebGPU renderer of the emulator has sRGB-encoded pixels, like its WebGL one: it
-    tries an sRGB format for its canvas first, which only some browsers accept (not Chrome), and
-    else falls back to the plain format, so the same attempt tells  */
-const gpuEncoded = async (): Promise<boolean> => {
-    if (!("gpu" in navigator))
-        return true
-    let device: GPUDevice | null = null
-    try {
-        const adapter = await navigator.gpu.requestAdapter()
-        if (adapter === null)
-            return true
-        device = await adapter.requestDevice()
-        const preferred = navigator.gpu.getPreferredCanvasFormat()
-        const format    = preferred === "bgra8unorm" ? "bgra8unorm-srgb" : preferred === "rgba8unorm" ? "rgba8unorm-srgb" : preferred
-        const context   = document.createElement("canvas").getContext("webgpu") as GPUCanvasContext | null
-        if (context === null || !format.endsWith("-srgb"))
-            return true
-        context.configure({ device, format, alphaMode: "opaque" })
-        return false
-    }
-    catch {
-        return true
-    }
-    finally {
-        device?.destroy()
-    }
-}
-let gpuEncodedOnce: Promise<boolean> | null = null
 
 /*  whether the board shows its dark color theme, by the lightness of its paper color, resolved by
     the browser from its CSS variable  */
@@ -276,160 +201,176 @@ export const chatAttach = async (id: string, root: HTMLElement,
         return unattached
     }
 
-    /*  the colors of the output quantized onto the palette of the base colors of the board (see
-        "ase-task-chat-colors"), with the ANSI colors of the terminal as their sources, and its
-        default foreground mapped onto the palette, too  */
-    const theme   = chatTheme(emulator)
-    const colors  = new ChatColors(state.neutral, state.accent, {
-        ansi: theme.colors.palette.map((c) => c !== undefined ? hexOf(c) : undefined),
-        fg:   hexOf(theme.colors.foreground ?? { r: 0, g: 0, b: 0 }),
-        bg:   hexOf(theme.colors.background ?? { r: 255, g: 255, b: 255 })
-    })
-    const rewrite = chatRewriter(colors)
-    theme.colors.foreground = rgbOf(colors.cell(null, "fg") ?? "#000000")
-
-    /*  report the end and the failure of the agent tool, which only the WebSocket tells
-        (as the emulator shows neither), by wrapping the callbacks of its transport, recolor
-        its output (see above), and set the answers of the emulator right (see below)  */
-    const transport = emulator.createWebSocketPtyTransport()
-    const queried: ("da1" | "da2")[] = []
-    let   blurred = false
-
     /*  a failed agent tool gives the keys back to the task dialog, like in the terminal board  */
+    const focused = () => document.activeElement instanceof HTMLElement && root.contains(document.activeElement)
     const release = () => {
-        if (document.activeElement instanceof HTMLElement && root.contains(document.activeElement))
-            document.activeElement.blur()
-    }
-    const reporting: PtyTransport = {
-        ...transport,
-        connect: (options) => transport.connect({
-            ...options,
-            callbacks: {
-                ...options.callbacks,
-
-                /*  note the device attributes queries of the output (before its recoloring), which
-                    the emulator answers while processing it (see below)  */
-                onData: (text) => {
-                    for (const m of text.matchAll(DA_QUERY))
-                        queried.push(m[1] === ">" ? "da2" : "da1")
-                    options.callbacks.onData?.(rewrite(text))
-                    queried.length = 0
-                },
-                onExit: (code) => {
-                    options.callbacks.onExit?.(code)
-
-                    /*  a regular end (like "/exit") hides the chat, a failed one stays with its note  */
-                    if (code === 0 && chatTask.value === id) {
-                        chatTask.value = null
-                        notify(`chat about task "${id}" ended`)
-                    }
-                    else if (code !== 0) {
-                        chatEnded.value = true
-                        release()
-                        note(`agent tool ended (exit code ${code}, show the chat again to restart it)`)
-                        notify(`chat about task "${id}": agent tool ended (exit code ${code})`)
-                    }
-                },
-                onError: (message) => {
-                    options.callbacks.onError?.(message)
-                    chatEnded.value = true
-                    release()
-                    note(message)
-                    notify(`chat about task "${id}": agent tool failed: ${message}`)
-                }
-            }
-        }),
-
-        /*  the answers of the emulator to the queries of the program, set right for Claude: the
-            emulator answers the device attributes query (DA1, which Claude sends after its other
-            queries as their end) before the queries sent ahead of it, so that answer goes out a
-            moment later, it answers the secondary one (DA2) like DA1, which a program like tmux
-            takes as a key then, so that answer becomes the one of Ghostty, and it names itself
-            "libghostty" (resp. its core) where Claude only knows "ghostty" for the terminal
-            images it renders  */
-        sendInput: (data) => {
-            /*  drop the focus-out/focus-in pair the emulator reports on each press of a mouse
-                button (as it moves the focus from its input to its canvas and back), which makes
-                Claude cancel the drag of the press (and hence its selection), by holding back a
-                focus-out until the handling of the event is done  */
-            if (data === "\x1b[O") {
-                blurred = true
-                queueMicrotask(() => {
-                    if (blurred) {
-                        blurred = false
-                        transport.sendInput(data)
-                    }
-                })
-                return true
-            }
-            if (data === "\x1b[I" && blurred) {
-                blurred = false
-                return true
-            }
-            if (data.startsWith("\x1b[?") && data.endsWith("c") && /^[\d;]*$/.test(data.slice(3, -1))) {
-                const answer = queried.shift() === "da2" ? DA2_ANSWER : data
-                setTimeout(() => { transport.sendInput(answer) }, DA1_DELAY_MS)
-                return true
-            }
-            return transport.sendInput(data.replace("\x1bP>|libghostty", "\x1bP>|ghostty"))
-        }
+        if (focused())
+            (document.activeElement as HTMLElement).blur()
     }
     supersample()
 
-    /*  the light colors of the terminal, mapped onto its dark ones for the dark color theme of
-        the board, with the margins of the chat around the emulator in its background  */
-    const bg     = theme.colors.background ?? { r: 255, g: 255, b: 255 }
-    const ground = oklab(bg)[0]
-    const stage: ResttyShaderStage = {
-        id:       "dark",
-        mode:     "after-main",
-        uniforms: [ ground, DARK_GROUND, DARK_INK, DARK_GAMMA, await (gpuEncodedOnce ??= gpuEncoded()) ? 1 : 0 ],
-        shader:   { glsl: DARK_STAGE(false), wgsl: DARK_STAGE(true) }
-    }
-    const stages = (): ResttyShaderStage[] => {
-        const dark = boardDark()
-        const c    = dark ? darken(bg, ground) : bg
+    /*  start the emulator, attached to the chat, in the light resp. dark color theme of the board  */
+    const start = (dark: boolean) => {
+        /*  the colors of the output quantized onto the palette of the base colors of the board
+            (see "ase-task-chat-colors"), with the ANSI colors of the terminal as their light
+            sources, its default foreground mapped onto the palette, too, and the margins of the
+            chat around the emulator in its default background  */
+        const theme  = chatTheme(emulator, dark)
+        const bg     = theme.colors.background ?? { r: 255, g: 255, b: 255 }
+        const colors = new ChatColors(state.neutral, state.accent, {
+            ansi: theme.colors.palette.map((c) => c !== undefined ? hexOf(c) : undefined),
+            fg:   hexOf(theme.colors.foreground ?? { r: 0, g: 0, b: 0 }),
+            bg:   hexOf(bg),
+            dark
+        })
+        const rewrite = chatRewriter(colors)
+        theme.colors.foreground = rgbOf(colors.cell(null, "fg") ?? "#000000")
         if (root.parentElement !== null)
-            root.parentElement.style.background = `rgb(${c.r}, ${c.g}, ${c.b})`
-        return dark ? [ stage ] : []
-    }
-    const restty: Restty = new emulator.Restty({
-        root,
+            root.parentElement.style.background = `rgb(${bg.r}, ${bg.g}, ${bg.b})`
 
-        /*  the pane transparent and undimmed, as its default black background shines through
-            the fractional pixels of the canvas edges as a thin grey line  */
-        surface: {
-            paneStyles: { paneBackground: "transparent", splitBackground: "transparent", inactivePaneOpacity: 1 }
-        },
+        /*  report the end and the failure of the agent tool, which only the WebSocket tells
+            (as the emulator shows neither), unless the emulator was replaced meanwhile, by
+            wrapping the callbacks of its transport, recolor its output (see above), and set the
+            answers of the emulator right (see below)  */
+        const transport = emulator.createWebSocketPtyTransport()
+        const queried: ("da1" | "da2")[] = []
+        let   blurred = false
+        let   live    = true
+        const reporting: PtyTransport = {
+            ...transport,
+            connect: (options) => transport.connect({
+                ...options,
+                callbacks: {
+                    ...options.callbacks,
 
-        /*  the font size as the em size (instead of the font height), yielding the glyph size
-            and nearly the line height of a Ghostty terminal with "font-size = 15"  */
-        terminal: {
-            fonts, ligatures: false, theme,
-            fontSize: 15, fontSizeMode: "em",
-            fontHinting: true, fontHintTarget: "light", alphaBlending: "linear-corrected"
-        },
-        services: {
-            ptyTransport:       reporting,
-            beforeRenderOutput: () => { note(null) }
+                    /*  note the device attributes queries of the output (before its recoloring),
+                        which the emulator answers while processing it (see below)  */
+                    onData: (text) => {
+                        for (const m of text.matchAll(DA_QUERY))
+                            queried.push(m[1] === ">" ? "da2" : "da1")
+                        options.callbacks.onData?.(rewrite(text))
+                        queried.length = 0
+                    },
+                    onExit: (code) => {
+                        options.callbacks.onExit?.(code)
+                        if (!live)
+                            return
+
+                        /*  a regular end (like "/exit") hides the chat, a failed one stays with its note  */
+                        if (code === 0 && chatTask.value === id) {
+                            chatTask.value = null
+                            notify(`chat about task "${id}" ended`)
+                        }
+                        else if (code !== 0) {
+                            chatEnded.value = true
+                            release()
+                            note(`agent tool ended (exit code ${code}, show the chat again to restart it)`)
+                            notify(`chat about task "${id}": agent tool ended (exit code ${code})`)
+                        }
+                    },
+                    onError: (message) => {
+                        options.callbacks.onError?.(message)
+                        if (!live)
+                            return
+                        chatEnded.value = true
+                        release()
+                        note(message)
+                        notify(`chat about task "${id}": agent tool failed: ${message}`)
+                    }
+                }
+            }),
+
+            /*  the answers of the emulator to the queries of the program, set right for Claude:
+                the emulator answers the device attributes query (DA1, which Claude sends after
+                its other queries as their end) before the queries sent ahead of it, so that
+                answer goes out a moment later, it answers the secondary one (DA2) like DA1, which
+                a program like tmux takes as a key then, so that answer becomes the one of
+                Ghostty, and it names itself "libghostty" (resp. its core) where Claude only knows
+                "ghostty" for the terminal images it renders  */
+            sendInput: (data) => {
+                /*  drop the focus-out/focus-in pair the emulator reports on each press of a mouse
+                    button (as it moves the focus from its input to its canvas and back), which
+                    makes Claude cancel the drag of the press (and hence its selection), by holding
+                    back a focus-out until the handling of the event is done  */
+                if (data === "\x1b[O") {
+                    blurred = true
+                    queueMicrotask(() => {
+                        if (blurred) {
+                            blurred = false
+                            transport.sendInput(data)
+                        }
+                    })
+                    return true
+                }
+                if (data === "\x1b[I" && blurred) {
+                    blurred = false
+                    return true
+                }
+                if (data.startsWith("\x1b[?") && data.endsWith("c") && /^[\d;]*$/.test(data.slice(3, -1))) {
+                    const answer = queried.shift() === "da2" ? DA2_ANSWER : data
+                    setTimeout(() => { transport.sendInput(answer) }, DA1_DELAY_MS)
+                    return true
+                }
+                return transport.sendInput(data.replace("\x1bP>|libghostty", "\x1bP>|ghostty"))
+            }
         }
-    })
-    restty.connectPty(`${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${state.url}`)
+        const restty: Restty = new emulator.Restty({
+            root,
+
+            /*  the pane transparent and undimmed, as its default black background shines through
+                the fractional pixels of the canvas edges as a thin grey line, and created without
+                taking the keys (which only "focus" gives it, see below)  */
+            surface: {
+                paneStyles: { paneBackground: "transparent", splitBackground: "transparent", inactivePaneOpacity: 1 },
+                createInitialPane: { focus: false }
+            },
+
+            /*  the font size as the em size (instead of the font height), yielding the glyph size
+                and nearly the line height of a Ghostty terminal with "font-size = 15"  */
+            terminal: {
+                fonts, ligatures: false, theme,
+                fontSize: 15, fontSizeMode: "em",
+                fontHinting: true, fontHintTarget: "light", alphaBlending: "linear-corrected"
+            },
+            services: {
+                ptyTransport:       reporting,
+                beforeRenderOutput: () => { note(null) }
+            }
+        })
+        restty.connectPty(`${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${state.url}`)
+        return {
+            dark, restty, transport,
+            stop: () => {
+                live = false
+                restty.destroy()
+            }
+        }
+    }
+    let current = start(boardDark())
 
     /*  the chat takes the keys on its start, unless a popup took them meanwhile, and never once
         its agent tool ended, like in the terminal board  */
     const focus = () => {
         if (!popupOpen.value && !chatEnded.value)
-            restty.focus()
+            current.restty.focus()
     }
     focus()
     focuser = focus
 
     /*  follow the color theme of the board, which is cycled by the board, resp. changed by the
-        system for the theme "auto", by observing both, with the stages set on the emulator (before
-        its first frame), as the ones of its terminal configuration would stay below them  */
-    const recolor = () => { restty.setShaderStages(stages()) }
-    recolor()
+        system for the theme "auto", by observing both, with the emulator started again in the
+        other color theme (keeping the keys), as the colors of its output are mapped on their
+        receipt, where the service replays the screen and scrollback of the chat on attaching  */
+    const recolor = () => {
+        const dark = boardDark()
+        if (dark === current.dark)
+            return
+        const keys = focused()
+        current.stop()
+        current = start(dark)
+        if (keys)
+            focus()
+    }
     const watcher = new MutationObserver(recolor)
     const scheme  = window.matchMedia("(prefers-color-scheme: dark)")
     watcher.observe(document.documentElement, { attributes: true, attributeFilter: [ "data-theme" ] })
@@ -440,14 +381,14 @@ export const chatAttach = async (id: string, root: HTMLElement,
                 focuser = null
             watcher.disconnect()
             scheme.removeEventListener("change", recolor)
-            restty.destroy()
+            current.stop()
         },
 
         /*  send the keystrokes of a button as input of the terminal (bypassing the filtering of the
             answers of the emulator above), keeping the keys where they are (as the buttons never take
             them, like in the terminal board)  */
         press: (button) => {
-            chatButtonSend(button, (data) => { transport.sendInput(data) }).catch(() => {})
+            chatButtonSend(button, (data) => { current.transport.sendInput(data) }).catch(() => {})
         }
     }
 }

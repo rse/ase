@@ -33,7 +33,8 @@ ChangeLog
 -   IMPROVEMENT [code, docs]: Toned Colors of the Task Chats
     The task chats of both task boards quantize all colors of the agent tool onto a toned palette of
     the dim and accent colors of the board (via `quantone`, with the defaults of `ansi-quantone` and
-    a guarded text contrast), mapped onto dark ones on a dark terminal.
+    a guarded text contrast), inverted onto dark ones before their quantizing on a dark terminal
+    resp. in the dark color theme of the web board (instead of a shader on its rendered pixels).
 
 -   IMPROVEMENT [code, docs]: Task Plan Editor of the Terminal Task Board
     The keys `e` and `N` of the terminal board edit the task plan in the editor pane with the

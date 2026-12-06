@@ -11,10 +11,11 @@ import type { QuantoneOptions, QuantoneColor } from "quantone"
     all colors of the output of its program quantized onto a toned palette by Quantone, with the
     parameters of the "default" profile of "ansi-quantone", whose neutral and accent base colors
     are the ones of the dim and accent roles of the board (defaulting to the ones of the profile),
-    plus a neutral lightness gamma and a lightness contrast of text colors of at least 30%  */
+    plus a lightness gamma (neutral, resp. lifting the middle tones on a dark terminal) and a
+    lightness contrast of text colors of at least 30%  */
 export const chatBases = { neutral: "#999999", accent: "#336699" }
-const toned = (neutral: QuantoneColor, accent: QuantoneColor): QuantoneOptions =>
-    ({ neutral, accent, shades: 16, ceiling: 5, floor: 5, chromatic: 2, threshold: 0.02, shift: 34, gamma: 1.0, contrast: 30 })
+const toned = (neutral: QuantoneColor, accent: QuantoneColor, dark: boolean): QuantoneOptions =>
+    ({ neutral, accent, shades: 16, ceiling: 5, floor: 5, chromatic: 2, threshold: 0.02, shift: 34, gamma: dark ? 1.4 : 1.0, contrast: 30 })
 
 /*  the mapping rules of the profile, all for foreground colors on any background: green and cyan
     onto blue, and bright green and bright cyan onto bright blue  */
@@ -32,14 +33,29 @@ export const rgbOf = (hex: string): RGB => {
 export const hexOf = (c: RGB): string =>
     "#" + ((1 << 24) | (c.r << 16) | (c.g << 8) | c.b).toString(16).slice(1)
 
-/*  the dark colors of a terminal, mapped from its light ones (as the agent tool keeps drawing
-    in its light color theme) in the OKLab color space: hue and chroma are kept, while the
-    lightness is inverted, from the one of the background (becoming DARK_GROUND) down to black
-    (becoming DARK_INK), with the middle tones lifted by DARK_GAMMA  */
-export const DARK_GROUND = 0.22
-export const DARK_INK    = 0.93
-export const DARK_GAMMA  = 0.7
-export const oklab = (c: RGB): [ number, number, number ] => {
+/*  the RGB color of an index of the xterm palette (its 16 ANSI colors, color cube, and grey ramp)  */
+const XTERM_ANSI = [
+    "#000000", "#cd0000", "#00cd00", "#cdcd00", "#0000ee", "#cd00cd", "#00cdcd", "#e5e5e5",
+    "#7f7f7f", "#ff0000", "#00ff00", "#ffff00", "#5c5cff", "#ff00ff", "#00ffff", "#ffffff"
+]
+export const xterm = (i: number): RGB => {
+    if (i < 16)
+        return rgbOf(XTERM_ANSI[i])
+    if (i >= 232)
+        return { r: 8 + (i - 232) * 10, g: 8 + (i - 232) * 10, b: 8 + (i - 232) * 10 }
+    const level = (n: number): number => n === 0 ? 0 : 55 + n * 40
+    return { r: level(Math.floor((i - 16) / 36)), g: level(Math.floor((i - 16) / 6) % 6), b: level((i - 16) % 6) }
+}
+
+/*  the dark color of a light one (as the agent tool keeps drawing in its light color theme on
+    white), before its quantizing onto the palette, in the OKLab color space: hue and chroma are
+    kept, while the lightness is inverted, from white (becoming DARK_GROUND, the one of the paper
+    of the dark web board) down to black (becoming DARK_INK), with the middle tones lifted by
+    DARK_GAMMA  */
+const DARK_GROUND = 0.22
+const DARK_INK    = 0.93
+const DARK_GAMMA  = 0.55
+const oklab = (c: RGB): [ number, number, number ] => {
     const lin = (v: number): number => v <= 10.31475 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4
     const [ r, g, b ] = [ lin(c.r), lin(c.g), lin(c.b) ]
     const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
@@ -51,9 +67,9 @@ export const oklab = (c: RGB): [ number, number, number ] => {
         0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
     ]
 }
-export const darken = (c: RGB, ground: number): RGB => {
+export const darken = (c: RGB): RGB => {
     const [ L, A, B ] = oklab(c)
-    const d = 1 - L / ground
+    const d = 1 - L
     const k = DARK_GROUND + (DARK_INK - DARK_GROUND) * Math.sign(d) * Math.abs(d) ** DARK_GAMMA
     const l = (k + 0.3963377774 * A + 0.2158037573 * B) ** 3
     const m = (k - 0.1055613458 * A - 0.0638541728 * B) ** 3
@@ -83,33 +99,35 @@ export type ChatTerminal = {
 
 /*  the mapping of the colors of a terminal onto the palette of the base colors <neutral> and
     <accent>, with a text color (the foreground, resp. the background under reverse video) mapped
-    in front of its back color (guarding their lightness contrast), and with the mapped colors
-    (except the default ones) inverted onto dark ones on a dark terminal  */
+    in front of its back color (guarding their lightness contrast), and with the colors of the
+    output inverted onto dark ones (see "darken") before their mapping on a dark terminal  */
 export class ChatColors {
     private options: QuantoneOptions
     private ansi:    readonly (string | undefined)[]
+    private dark:    boolean
     private fg:      string | null
     private back:    string | undefined
-    private ground:  number | null
     private cache  = new Map<string, string>()
 
     constructor (neutral: QuantoneColor, accent: QuantoneColor, terminal: ChatTerminal = {}) {
         const fg = terminal.fg ?? null
-        this.options = toned(neutral, accent)
+        this.dark    = terminal.dark ?? false
+        this.options = toned(neutral, accent, this.dark)
         this.ansi    = terminal.ansi ?? []
-        this.fg      = fg !== null ? quantone(this.options, fg, terminal.bg ?? undefined) : null
-        this.back    = terminal.dark ? "#ffffff" : terminal.bg ?? undefined
-        this.ground  = terminal.dark ? 1 : null
+        this.back    = terminal.bg ?? undefined
+        this.fg      = fg !== null ? quantone(this.options, fg, this.back) : null
     }
 
-    /*  the light color of the palette of a color of the output (with the mapping rules for a
-        foreground color), with its lightness contrast to the light color <back> (if any) guarded  */
+    /*  the color of the palette of a color of the output (with the mapping rules for a foreground
+        color), with its lightness contrast to the color <back> (if any) guarded  */
     private tone (color: number | string, kind: "fg" | "bg", back?: string): string {
         let source: QuantoneColor = color
         if (typeof color === "number") {
             const index = kind === "fg" ? FG_RULES.get(color) ?? color : color
             source = this.ansi[index] ?? index
         }
+        if (this.dark)
+            source = hexOf(darken(typeof source === "number" ? xterm(source) : rgbOf(source)))
         return quantone(this.options, source, back)
     }
 
@@ -122,8 +140,6 @@ export class ChatColors {
             const behind = back === undefined ? undefined : back !== null ?
                 this.tone(back, kind === "fg" ? "bg" : "fg") : kind === "fg" ? this.back : undefined
             result = this.tone(color, kind, behind)
-            if (this.ground !== null)
-                result = hexOf(darken(rgbOf(result), this.ground))
             if (this.cache.size >= CACHE_MAX)
                 this.cache.clear()
             this.cache.set(key, result)
