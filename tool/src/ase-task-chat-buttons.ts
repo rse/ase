@@ -5,16 +5,25 @@
 */
 
 /*  a button of the button bar above the terminal of a task chat (in the web and terminal board,
-    shared by both): its label and the keystrokes it sends to the agent tool, where "\n" stands
-    for the Enter key  */
-export type ChatButton = { label: string, keys: string }
+    shared by both): its id, its label (prefixed by a glyph of a single column), and the
+    keystrokes it sends to the agent tool, where "\n" stands for the Enter key  */
+export type ChatButton = {
+    id:    "exit" | "esc" | "reboot" | "research" | "edit" | "grill" | "condense" | "estimate" | "draft",
+    label: string,
+    keys:  string
+}
 
 /*  the buttons of the button bar  */
 export const chatButtons: ChatButton[] = [
-    { label: "EXIT",   keys: "/exit\n" },
-    { label: "EDIT",   keys: "/ase-task-edit --quiet --interactive\n" },
-    { label: "GRILL",  keys: "/ase-task-grill --until MUST --force\n" },
-    { label: "REBOOT", keys: "/ase-task-reboot --ground\n" }
+    { id: "exit",     label: "⏻ EXIT",     keys: "/exit\n" },
+    { id: "esc",      label: "⎋ ESC",      keys: "\x1b" },
+    { id: "reboot",   label: "↻ REBOOT",   keys: "/ase-task-reboot --ground\n" },
+    { id: "research", label: "⌕ RESEARCH", keys: "/ase-task-research --refine\n" },
+    { id: "edit",     label: "✎ EDIT",     keys: "/ase-task-edit --quiet --interactive\n" },
+    { id: "grill",    label: "⁇ GRILL",    keys: "/ase-task-grill --until MUST --force\n" },
+    { id: "condense", label: "⇲ CONDENSE", keys: "/ase-task-condense\n" },
+    { id: "estimate", label: "≈ ESTIMATE", keys: "/ase-task-estimate --force\n" },
+    { id: "draft",    label: "▶ DRAFT",    keys: "/ase-task-implement --draft\n" }
 ]
 
 /*  the delay between the input chunks of the keystrokes of a button  */

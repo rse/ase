@@ -303,10 +303,16 @@ palette of the dim and accent colors of the board (see
 matches the color scheme of the board.
 
 The button bar above the chat sends keystrokes to the agent tool,
-without taking the keys from the chat: `EXIT` sends `/exit`, `EDIT`
-sends `/ase-task-edit --quiet --interactive`, `GRILL` sends
-`/ase-task-grill --until MUST --force`, and `REBOOT` sends
-`/ase-task-reboot --ground`, each followed by `Enter`.
+without taking the keys from the chat: `⎋ ESC` sends `Escape` (interrupting
+the running turn), and `⏻ EXIT` sends `/exit`, `↻ REBOOT`
+sends `/ase-task-reboot --ground`, `⌕ RESEARCH` sends
+`/ase-task-research --refine`, `✎ EDIT` sends
+`/ase-task-edit --quiet --interactive`, `⁇ GRILL` sends
+`/ase-task-grill --until MUST --force`, `⇲ CONDENSE` sends
+`/ase-task-condense`, `≈ ESTIMATE` sends `/ase-task-estimate --force`, and
+`▶ DRAFT` sends `/ase-task-implement --draft`, each followed by `Enter`.
+Buttons not fitting into the width of the chat are left out for an
+ellipsis `…`.
 
 The button `◧` in the button bar places the chat beside the task plan
 in a wide task dialog, resp. the button `⬓` below it again, remembered
@@ -536,11 +542,11 @@ relay, the agent graph view is skipped.
 
 Where the pseudo-terminal sessions of the *ASE* service are enabled
 (a `project.service.auth` other than `none`, see `ase-chat`(1)), the
-boards show, as their last view, the *board chats* view: one tab per
-running *board chat*, a chat with `claude` not bound to a task, for
-coordinating the project, its tasks, and its agent fleet. Each runs in
-a detachable session shared by all boards, and its button bar offers
-only `EXIT` (see **Task Chat**). The button `＋ new chat`
+boards show, as their last view, the *board chats* view: one tab
+`❯` *name* per running *board chat*, a chat with `claude` not bound to
+a task, for coordinating the project, its tasks, and its agent fleet.
+Each runs in a detachable session shared by all boards, and its button
+bar offers only `⏻ EXIT` and `⎋ ESC` (see **Task Chat**). The button `＋ new chat`
 (`+ new chat` in the terminal board) asks for the name of a board chat
 and starts it, resp. selects it if it runs already.
 

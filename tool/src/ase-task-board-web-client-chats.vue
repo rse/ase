@@ -13,7 +13,7 @@
         <div class="dtabs">
             <div class="tlist">
                 <button v-for="name in chatNames" :key="name" class="tab" :class="{ sel: name === chatSel }"
-                    :title="`show chat ${name} (←/→)`" @click="chatSel = name">{{ name }}</button>
+                    :title="`show chat ${name} (←/→)`" @click="chatSel = name">❯ {{ name }}</button>
                 <button class="tab new" title="start a new chat (n)" @click="openNewChat">＋ new chat</button>
             </div>
         </div>

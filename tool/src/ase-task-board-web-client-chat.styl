@@ -4,6 +4,17 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
+/*  the glyphs of the buttons of the chat bar lacking in "Source Sans 3", taken from the
+    (public) fonts of the terminal emulator of the chat, which ship them  */
+@font-face
+    font-family: "ASE Chat Glyphs"
+    src: url("/task-chat/font/DejaVuSans.ttf") format("truetype")
+    unicode-range: U+270E, U+21BB
+@font-face
+    font-family: "ASE Chat Glyphs"
+    src: url("/task-chat/font/NotoSansSymbols2.ttf") format("truetype")
+    unicode-range: U+23FB
+
 /*  the task dialog with the chat beside the task plan: nearly as wide as the window
     (except in the task viewer, whose task dialog spans the entire window anyway)  */
 #dlg.wide:not(.full)
@@ -19,15 +30,32 @@
     display: flex
     flex-direction: column
 
-    /*  the bar of the buttons, a row of tabs left-aligned with the terminal emulator, and the
-        buttons placing and closing the chat flush right (as boxed as in the header)  */
+    /*  the bar of the buttons, a row of tabs left-aligned with the terminal emulator (those not
+        fitting hidden, out of the flow, for an ellipsis), and the buttons placing and closing the
+        chat flush right (as boxed as in the header, and always visible)  */
     .dtabs.cbar
         padding-left: 8px
         padding-right: 8px
-        .tab
-            font-weight: bold
-        .cgap
+        .cbtns
+            position: relative
             flex: 1
+            min-width: 0
+            display: flex
+            align-items: center
+            gap: 6px
+            overflow: hidden
+        .chide
+            position: absolute
+            visibility: hidden
+        .cmore
+            flex-shrink: 0
+            color: var(--c-mute)
+            font-weight: bold
+        .tab
+            font-family: "Source Sans 3", "ASE Chat Glyphs", Helvetica, Arial, sans-serif
+            font-weight: bold
+        .dbtn
+            flex-shrink: 0
         .dbtn + .dbtn
             margin-left: -2px
 

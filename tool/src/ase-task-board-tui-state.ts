@@ -635,7 +635,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             restart: "x closes the chat, x again restarts it",
             task:    null,
             board:   name,
-            buttons: chatButtons.filter((button) => button.label === "EXIT"),
+            buttons: chatButtons.filter((button) => button.id === "exit" || button.id === "esc"),
             place:   false
         }
         setNotice(null)

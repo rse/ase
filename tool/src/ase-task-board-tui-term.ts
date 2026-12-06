@@ -259,8 +259,9 @@ export const renderFrame = (area: TermArea, lines: Lines) => {
 /*  the items of the button bar of the chat pane, in the style of the tab bar of the read dialog
     (behind and before a margin column): the chat buttons of its target on the left, and the buttons
     placing (if its target can be placed) and closing (suspending) the chat on the right (like in
-    the web board), with their columns, where items not fitting into the width are dropped  */
-export type BarAction = ChatButton | "place" | "close"
+    the web board), with their columns, where chat buttons not fitting into the width are dropped
+    for an ellipsis (an inert item), and the other items not fitting are dropped  */
+export type BarAction = ChatButton | "place" | "close" | "more"
 export const paneBar = (width: number, place: PanePlace, target: ChatTarget) => {
     const right = [
         ...(target.place ? [ { text: place === "below" ? " ◧ " : " ⬓ ", action: "place" as BarAction } ] : []),
@@ -268,13 +269,20 @@ export const paneBar = (width: number, place: PanePlace, target: ChatTarget) => 
     ]
     const rightW = right.reduce((n, item) => n + item.text.length + 1, 0)
     const items  = [] as { text: string, x: number, action: BarAction }[]
+    const more   = " … "
+    const limit  = width - rightW
+    const fits   = target.buttons.reduce((n, button) => n + button.label.length + 3, 0) < limit
     let x = 1
     for (const button of target.buttons) {
         const text = ` ${button.label} `
-        if (x + text.length >= width - rightW)
+        if (x + text.length + (fits ? 0 : more.length + 1) >= limit)
             break
         items.push({ text, x, action: button })
         x += text.length + 1
+    }
+    if (!fits && x + more.length < limit) {
+        items.push({ text: more, x, action: "more" })
+        x += more.length + 1
     }
     let r = width - rightW
     for (const item of right) {
@@ -318,7 +326,8 @@ export const renderChatPane = (pane: TermPane, width: number, height: number, pl
     const segs  = [] as React.ReactElement[]
     let   x     = 0
     for (const item of items) {
-        const style = typeof item.action === "string" ? cx("dim", "inverse") : cx("accent", "bold", "inverse")
+        const style = item.action === "more" ? cx("dim", "bold") :
+            typeof item.action === "string" ? cx("dim", "inverse") : cx("accent", "bold", "inverse")
         segs.push(h(Text, { key: `gap-${item.x}` }, " ".repeat(item.x - x)))
         segs.push(h(Text, { key: `item-${item.x}`, ...style }, item.text))
         x = item.x + item.text.length
@@ -328,16 +337,16 @@ export const renderChatPane = (pane: TermPane, width: number, height: number, pl
 }
 
 /*  the tab bar of the chats view within its inner width (see "tabLayout"): the tabs of the
-    running board chats (plus the shown one, if it ended meanwhile), followed by the tab starting
-    a new chat (at the index behind the chats), where the shown chat is selected (else the tab
-    starting a new chat)  */
+    running board chats (plus the shown one, if it ended meanwhile), each with the terminal glyph
+    "❯" before its name, followed by the tab starting a new chat (at the index behind the chats),
+    where the shown chat is selected (else the tab starting a new chat)  */
 export const NEW_CHAT = "+ new chat"
 export const chatsList = (names: string[], shown: string): string[] =>
     shown !== "" && !names.includes(shown) ? [ ...names, shown ] : names
 export const chatsTabs = (names: string[], shown: string, innerW: number) => {
     const chats = chatsList(names, shown)
     const k     = chats.indexOf(shown)
-    return { chats, ...tabLayout([ ...chats, NEW_CHAT ], 0, k >= 0 ? k : chats.length, innerW) }
+    return { chats, ...tabLayout([ ...chats.map((name) => `❯ ${name}`), NEW_CHAT ], 0, k >= 0 ? k : chats.length, innerW) }
 }
 
 /*  render the chats view: within a frame, the tab bar of the board chats (inverse in accent
@@ -731,10 +740,11 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
     }
 
     /*  press an item of the button bar of the chat pane: a chat button sends its keystrokes, and
-        the other buttons place (if it can be placed) resp. close (suspend) the chat  */
+        the other buttons place (if it can be placed) resp. close (suspend) the chat, while the
+        ellipsis is inert  */
     const press = (action: BarAction): void => {
         const chat = current.current.chat
-        if (action === "place" && chat?.target.place === false)
+        if (action === "more" || (action === "place" && chat?.target.place === false))
             return
         if (action === "place") {
             const place = shown.current.place === "below" ? "beside" : "below"

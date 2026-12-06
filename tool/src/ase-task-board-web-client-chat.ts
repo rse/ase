@@ -110,12 +110,12 @@ export const chatShown = (): boolean =>
     board chat selected by its tab does not, like in the terminal board)  */
 let chatFocusNext = ""
 
-/*  the board chat of a name: only exited by the button of its bar, and not placed  */
+/*  the board chat of a name: only exited resp. interrupted by the buttons of its bar, and not placed  */
 export const boardChat = (name: string): ChatTarget => {
     const label = `board chat "${name}"`
     return {
         route: `/board-chat/${encodeURIComponent(name)}`, label,
-        buttons: chatButtons.filter((button) => button.label === "EXIT"), place: false,
+        buttons: chatButtons.filter((button) => button.id === "exit" || button.id === "esc"), place: false,
         focus: () => {
             const take = chatFocusNext === name
             chatFocusNext = ""
