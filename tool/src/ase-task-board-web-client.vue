@@ -13,7 +13,12 @@
             <span class="sep">·</span>project: <span class="emph">{{ board?.project }}</span>
             <span class="sep">·</span>mode: <span class="emph">{{ board?.mode }}</span>
             <span class="sep">·</span>tasks: <span class="emph">{{ taskCount }}</span>
-            <span class="sep">·</span>view: <button class="val toggle view" title="switch view (v, backward: V)" @mousedown.prevent @click="cycleView()"><span v-for="(label, v) in viewLabels" :key="v" :class="{ off: v !== view }">{{ label }}</span></button>
+            <span class="sep">·</span>view: <span class="viewmenu" @mouseenter="viewMenu = true" @mouseleave="viewMenu = false">
+                <span class="val pulldown view"><span v-for="(label, v) in viewLabels" :key="v" :class="{ off: v !== view }">{{ label }}</span></span>
+                <span v-show="viewMenu" class="menu"><span class="items">
+                    <button v-for="v in viewOrder(agents !== null, chatsEnabled)" :key="v" class="item" :class="{ sel: v === view }" @mousedown.prevent @click="selectView(v)">{{ viewLabels[v] }}</button>
+                </span></span>
+            </span>
             <span class="sep">·</span><span class="filter" :class="{ off: unfiltered }">filter:
                 <span class="field">
                     <input ref="filterEl" v-model="filter" class="val" type="text" autocomplete="off" spellcheck="false" :disabled="unfiltered || carrying"
@@ -73,7 +78,7 @@ import TaskDialog                               from "./ase-task-board-web-clien
 import BoardPopup                               from "./ase-task-board-web-client-popup.vue"
 import {
     board, actionError, actionNote, view, sel, drag, scroll, filter, filterEl, agents, agentSel, chatsEnabled, online, store, stats, statsRanges,
-    surface, titles, grown, agentLabel, cycleView, clearFilter, scrollBy, updateScroll, updateTabScroll,
+    surface, titles, grown, agentLabel, setView, viewOrder, clearFilter, scrollBy, updateScroll, updateTabScroll,
     rowLanes, reload, login, startService, stopService, flowSel, flowAgents, viewLabels, viewCycleHint, watched, watchError, type AgentFlow, type View
 } from "./ase-task-board-web-client-model"
 import { stopEdit }                  from "./ase-task-board-web-client-editor"
@@ -96,6 +101,13 @@ const unfiltered = computed(() => view.value === "agents" || view.value === "flo
     and whether the filter field is focused (typed into)  */
 const carrying   = computed(() => drag.value?.key === true)
 const typing     = ref(false)
+
+/*  the pulldown menu of the view value of the header, open while hovered, for selecting a view directly  */
+const viewMenu   = ref(false)
+const selectView = (v: View) => {
+    viewMenu.value = false
+    setView(v)
+}
 
 /*  the selected agent card (its first agent with the number of its merged agents, the
     states it operates on, and the name of its requests), for the info line of the agent graph view  */

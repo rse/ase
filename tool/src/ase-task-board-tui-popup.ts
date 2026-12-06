@@ -8,8 +8,8 @@ import type React                             from "react"
 import { Box, Text }                          from "ink"
 
 import type { TaskParts, TaskAttachment }    from "./ase-task-board-client.js"
-import { cardLabel, groupLabel, attachmentTabs, isDiff, diffTones, dataLang, dataSpans, clampLines } from "./ase-task-board-core.js"
-import type { Card }                          from "./ase-task-board-core.js"
+import { cardLabel, groupLabel, attachmentTabs, isDiff, diffTones, dataLang, dataSpans, clampLines, viewLabels } from "./ase-task-board-core.js"
+import type { Card, SurfaceView }             from "./ase-task-board-core.js"
 import { diffHunks, changedWords }            from "./ase-task-board-diff.js"
 import type { DiffSpan }                      from "./ase-task-board-diff.js"
 import type { AgentPresence, AgentLine }      from "./ase-agent-relay-core.js"
@@ -920,6 +920,20 @@ const renderDialogRow = (key: number, line: DialogLine | undefined, bar: string,
             bold: (line?.bold ?? false) || (run.style & BOLD) !== 0, italic: (run.style & ITALIC) !== 0
         }, run.text)),
         h(Text, cx("signal"), ` ${bar}`))
+}
+
+/*  the box of the pulldown menu of the view value of the header (as screen positions, for the
+    mouse hit-testing): below the view value (given as its measured box), with a row per view  */
+export const viewMenuBox = (head: { x: number, y: number, width: number }, count: number) =>
+    ({ top: head.y + 1, left: head.x - 1, width: head.width + 2, height: count + 2 })
+
+/*  render the pulldown menu of the view value of the header: the views with their labels left-flushed
+    (behind a single blank), the current one in bold, and the hovered one inverse in signal color  */
+export const renderViewMenu = (views: SurfaceView[], view: SurfaceView, hover: SurfaceView | null, box: ReturnType<typeof viewMenuBox>) => {
+    const innerW = box.width - 2
+    return h(Box, { key: "viewmenu", top: box.top, left: box.left, width: box.width, height: box.height, ...cx("popup", "border-dim") },
+        ...views.map((v) => h(Text, { key: v, ...cx(v === hover ? "signal" : "normal", v === view && "bold", v === hover && "inverse") },
+            ` ${viewLabels[v]}`.padEnd(innerW))))
 }
 
 /*  render the read dialog: full height, horizontally centered, with a

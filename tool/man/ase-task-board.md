@@ -58,7 +58,9 @@ the dependency graph of the tasks derived from their `After:` keys
 the *task stats* view with the statistics of the tasks, and with an
 agent relay the *agent logs* view and the *agent graph* view, and with
 pseudo-terminal sessions the *board chats* view. All views are cycled
-via `v` (or a click onto the `view:` value of the header).
+via `v`, while hovering over the `view:` value of the header opens a
+pulldown menu of all views, where a click onto a view selects it
+directly (a click onto the `view:` value itself does nothing).
 
 The last shown view, the minimized lanes, the collapsed phases, the lane
 heights, and the shown flags are persisted per project: for the terminal
@@ -193,8 +195,9 @@ opens it, a double click onto a lane minimizes or maximizes it (resp.
 shrinks a grown lane, resp. expands its collapsed phase), a click
 onto the title of a phase selects it like `←`/`→` (its lane in the row
 of the selected lane), a double click onto it collapses or expands it,
-a click onto
-the `view:` value of the header cycles the view, a click onto the
+hovering over
+the `view:` value of the header opens the pulldown menu of the views
+(where a click onto a view selects it), a click onto the
 `filter:` field focuses it, a click onto its `✕` clears it, and the
 mouse wheel over a lane scrolls it. In the task graph view, a click onto a
 task selects it and a double click opens it.

@@ -14,7 +14,7 @@ import type { PromptFocus }                   from "./ase-task-board-tui-model.j
 import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
 import { gridColumns }                        from "./ase-task-board-tui-view.js"
 import {
-    refSegs, tabFirst, tabLayout, confirmBox, transferBox, assignBox, promptBox, promptIgnored, promptNext, dropFirst, newChatBox,
+    refSegs, tabFirst, tabLayout, confirmBox, transferBox, assignBox, promptBox, promptIgnored, promptNext, dropFirst, newChatBox, viewMenuBox,
     CONFIRM_BUTTON, DIALOG_CLOSE, DROP_ROWS
 }                                             from "./ase-task-board-tui-popup.js"
 import { paneBar, chatsTabs }                 from "./ase-task-board-tui-term.js"
@@ -352,6 +352,40 @@ const handleBoardClick = (ctx: BoardCtx, mx: number, my: number, double: boolean
     }
 }
 
+/*  the position over the view value of the header and its pulldown menu (whether over the value,
+    over the open menu, and over which view of the latter), on the plain board only (without the
+    read dialog, a popup, the busy popup, or the window of a new task), else null  */
+const viewMenuAt = (ctx: BoardCtx, mx: number, my: number) => {
+    const { watched, dialog, confirm, transfer, assign, prompt, newChat, busy, panes, headBoxes, boxAt, viewMenu, viewMenuViews } = ctx
+    const head = headBoxes.current.get("view")
+    const plain = watched === undefined && dialog === null && confirm === null && transfer === null
+        && assign === null && prompt === null && newChat === null && busy === null && panes.editor === null
+    if (head === undefined || !plain)
+        return null
+    const box  = viewMenuBox(measureElement(head), viewMenuViews.length)
+    const menu = viewMenu !== null && mx >= box.left && mx < box.left + box.width && my >= box.top && my < box.top + box.height
+    const k    = my - box.top - 1
+    return {
+        head: boxAt(headBoxes.current, mx, my) === "view",
+        menu,
+        view: menu && k >= 0 && k < viewMenuViews.length && mx > box.left && mx < box.left + box.width - 1 ? viewMenuViews[k] : null
+    }
+}
+
+/*  handle a mouse motion (0-based column/row): hovering over the view value of the header opens
+    its pulldown menu, which stays open (with the hovered view highlighted) while hovering over
+    the view value or the menu  */
+export const handleMotion = (ctx: BoardCtx, mx: number, my: number): void => {
+    const { viewMenu, setViewMenu } = ctx
+    const at = viewMenuAt(ctx, mx, my)
+    if (at === null || (!at.head && !at.menu)) {
+        if (viewMenu !== null)
+            setViewMenu(null)
+    }
+    else if (viewMenu === null || viewMenu.hover !== at.view)
+        setViewMenu({ hover: at.view })
+}
+
 /*  handle a mouse press (0-based column/row, button 0: left press,
     64/65: wheel up/down): a click selects the clicked task and a double click
     opens it, while a click onto its " X " closes an open task view, a click onto a
@@ -359,7 +393,7 @@ const handleBoardClick = (ctx: BoardCtx, mx: number, my: number, double: boolean
 export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): void => {
     const {
         board, surface, view, setFilter, typing, setTyping, sel, setSel, carry, lastClick, laneBoxes, headBoxes,
-        agentBoxes, boxAt, cycleView, agentList, agentIdx, selectAgent, scrollLog, rangeBoxes, setRange, scrollFlow,
+        agentBoxes, boxAt, agentList, agentIdx, selectAgent, scrollLog, rangeBoxes, setRange, scrollFlow,
         panes, inDialog
     } = ctx
 
@@ -369,9 +403,23 @@ export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number):
     if (handlePopupMouse(ctx, btn, mx, my))
         return
 
-    /*  a click onto the view value of the header switches the view, a click
-        onto the filter field starts typing into it, a click onto its clear
-        button clears it (both unless a task is moved), and any other click ends
+    /*  a click onto a view of the open pulldown menu of the view value selects the view (and a
+        click onto its frame does nothing), while a click elsewhere closes the menu  */
+    const menu = btn === 0 ? viewMenuAt(ctx, mx, my) : null
+    if (menu !== null && menu.menu) {
+        if (menu.view !== null) {
+            cancelCarry(ctx)
+            ctx.setView(menu.view)
+            ctx.setViewMenu(null)
+        }
+        return
+    }
+    if (btn === 0 && ctx.viewMenu !== null && (menu === null || !menu.head))
+        ctx.setViewMenu(null)
+
+    /*  a click onto the view value of the header does nothing (as only its pulldown menu
+        selects a view), a click onto the filter field starts typing into it, a click onto
+        its clear button clears it (both unless a task is moved), and any other click ends
         typing (keeping the filter query)  */
     const head = btn === 0 ? boxAt(headBoxes.current, mx, my) : undefined
     if (typing && head !== "filter")
@@ -381,11 +429,8 @@ export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number):
             setFilter("")
         return
     }
-    if (head === "view") {
-        cancelCarry(ctx)
-        cycleView()
+    if (head === "view")
         return
-    }
 
     /*  in the chats view, a click operates its tab bar or its chat pane  */
     if (view === "chats") {

@@ -181,7 +181,7 @@ header
         color: var(--c-text)
         font-weight: bold
 
-    /*  the header values in boxes, with the view as a toggle button  */
+    /*  the header values in boxes, with the view highlighted while hovered (opening its pulldown menu)  */
     .val
         display: inline-block
         margin-left: 0.2rem
@@ -192,8 +192,8 @@ header
         color: var(--c-text)
         font: inherit
         font-weight: bold
-    .toggle
-        cursor: pointer
+    .pulldown
+        cursor: default
         &:hover
             border-color: var(--c-signal)
             background: var(--c-signal-ground)
@@ -208,6 +208,43 @@ header
             grid-area: 1 / 1
             &.off
                 visibility: hidden
+
+    /*  the pulldown menu of the view value, open while hovered, with its views left-flushed and the current
+        one in bold (where its transparent top padding bridges the gap to the view value for the hovering)  */
+    .viewmenu
+        position: relative
+        display: inline-block
+        .menu
+            position: absolute
+            top: 100%
+            left: 50%
+            transform: translateX(-50%)
+            z-index: 10
+            padding-top: 4px
+        .items
+            display: flex
+            flex-direction: column
+            padding: 4px
+            border: 1px solid var(--c-border)
+            border-radius: 6px
+            background: var(--c-paper)
+            box-shadow: 0 4px 12px unquote("color-mix(in srgb, var(--c-shade) 18%, transparent)")
+        .item
+            padding: 1px 12px
+            border: 1px solid transparent
+            border-radius: 4px
+            background: none
+            color: var(--c-text)
+            font: inherit
+            text-align: left
+            white-space: nowrap
+            cursor: pointer
+            &.sel
+                font-weight: bold
+            &:hover
+                border-color: var(--c-signal)
+                background: var(--c-signal-ground)
+                color: var(--c-signal-strong)
 
     /*  the filter input field at the end of the header, with its clear
         button placed inside the field on its right side  */

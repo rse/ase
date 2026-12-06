@@ -127,8 +127,9 @@ export const BUSY_DELAY = 800
     (rendered inverse), and an optional suffix  */
 export type BusyLabel = { text: string, id?: string, suffix?: string }
 
-/*  switch the mouse click reporting of the terminal (xterm, SGR encoding) on or off  */
+/*  switch the mouse click and motion reporting of the terminal (xterm, SGR encoding) on or off,
+    where the motion reports are needed for the hovering over the view value of the header  */
 export const mouseReporting = (on: boolean): void => {
-    process.stdout.write(on ? "\x1b[?1000h\x1b[?1006h" : "\x1b[?1006l\x1b[?1000l")
+    process.stdout.write(on ? "\x1b[?1000h\x1b[?1003h\x1b[?1006h" : "\x1b[?1006l\x1b[?1003l\x1b[?1000l")
 }
 

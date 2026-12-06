@@ -313,6 +313,11 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         setView(views[(views.indexOf(view) + (back ? views.length - 1 : 1)) % views.length])
     }
 
+    /*  the pulldown menu of the view value of the header, open while hovered (with the hovered view
+        highlighted), offering the views of the cycle order for selecting one directly  */
+    const [ viewMenu, setViewMenu ] = React.useState<{ hover: SurfaceView | null } | null>(null)
+    const viewMenuViews = viewOrder(agents !== null, chatsEnabled)
+
     /*  the agent graph of the agents (with the lifecycle states placed as in the lanes), laid out
         only whenever its structure changes (and not on a mere change of the contents of its cards),
         with the selected agent card kept valid  */
@@ -875,7 +880,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         places, graphTitles, boardH, dialogW, dialogBodyH, tabLabels, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
         panes, geo, areas, inDialog, cursor,
         transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, online, store, busy, busyTick,
-        agents, working, cycleView, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
+        agents, working, cycleView, viewMenu, setViewMenu, viewMenuViews, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,
         toggle, toggleFlag, setHeights, startEdit, startChat, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
         startAssign, assignTo, drop,

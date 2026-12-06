@@ -797,6 +797,11 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
             const y = Number(row) - 1 - area.y
             if (x < 0 || y < 0 || x >= area.w || y >= area.h)
                 return ""
+
+            /*  the motion reports (of the motion reporting of the board) only where the program requests them  */
+            const n = Number(code)
+            if ((n & 32) !== 0)
+                return pane.term.motion((n & 3) !== 3) ? `\x1b[<${code};${x + 1};${y + 1}${final}` : ""
             if (pane.term.mouse())
                 return `\x1b[<${code};${x + 1};${y + 1}${final}`
             if (final === "M" && (code === "64" || code === "65"))

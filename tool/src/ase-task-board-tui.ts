@@ -4,7 +4,7 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { render, Box, Text, useInput, useCursor } from "ink"
+import { render, Box, Text, useInput, useCursor, measureElement } from "ink"
 import stringWidth                            from "string-width"
 
 import type Log                               from "./ase-lib-log.js"
@@ -15,10 +15,12 @@ import pkg                                    from "../package.json" with { type
 import { mouseReporting, requestChoices, assignChoices, assignUnknown } from "./ase-task-board-tui-model.js"
 import { useBoardState }                      from "./ase-task-board-tui-state.js"
 import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
-import { handleMouse, handleKey }             from "./ase-task-board-tui-control.js"
+import { handleMouse, handleMotion, handleKey } from "./ase-task-board-tui-control.js"
 import { h, renderLanes, renderGraph, renderAgents, renderFlow, renderStats } from "./ase-task-board-tui-view.js"
 import { palette, applyPalette, cx }          from "./ase-task-board-tui-style.js"
-import { sanitize, renderDialog, renderConfirm, renderTransfer, renderAssign, renderPrompt, renderNewChat, renderBusy } from "./ase-task-board-tui-popup.js"
+import {
+    sanitize, renderDialog, renderConfirm, renderTransfer, renderAssign, renderPrompt, renderNewChat, renderBusy, renderViewMenu, viewMenuBox
+}                                             from "./ase-task-board-tui-popup.js"
 import { useMouseReports }                    from "./ase-task-board-tui-hooks.js"
 import {
     renderEditorPane, renderChatPane, renderEditorWindow, renderFrame, renderChats, paneLines, windowLines, windowLayout, chatsLines
@@ -103,7 +105,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
     const {
         columns, rows, all, board, surface, view, dialog, notice, confirm, transfer, assign, prompt, newChat,
         tabLabels, dialogW, dialogSel, dialogLines, dialogDiff, transferCard, transferList, dim, busy, busyTick,
-        watched, panes, geo, inDialog, chatShown, chatsGeo, boardH
+        watched, panes, geo, inDialog, chatShown, chatsGeo, boardH, viewMenu, viewMenuViews, headBoxes
     } = ctx
 
     /*  refuse to draw into a too small window (the highest popups, the assign popup and the prompt
@@ -137,8 +139,12 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
                 dialog === null && view === "chats" && panes.focus === "chat" && chatShown !== "" ?
                     renderFrame(chatsGeo.term, chatsLines(columns, chatsGeo.body.y - 1, boardH)) : []
 
-    /*  the dialog and popups on top of the screen  */
+    /*  the pulldown menu of the view value of the header (below the view value, as measured
+        by the last layout), and the dialog and popups on top of the screen  */
+    const head     = viewMenu !== null ? headBoxes.current.get("view") : undefined
     const overlays = [
+        viewMenu !== null && head !== undefined ?
+            renderViewMenu(viewMenuViews, view, viewMenu.hover, viewMenuBox(measureElement(head), viewMenuViews.length)) : null,
         dialog !== null ? renderDialog({
             card:    all.cards.get(dialog.id),
             group:   all.groups.find((g) => g.lanes.some((l) => l.status === all.cards.get(dialog.id)?.status))?.title,
@@ -209,10 +215,12 @@ const App = ({ log, client, initial, watched }: { log: Log, client: BoardClient,
     const { setCursorPosition } = useCursor()
     setCursorPosition(ctx.cursor)
 
-    /*  handle the mouse, but ignore it while the modal busy popup is shown  */
+    /*  handle the mouse (its presses and motions), but ignore it while the modal busy popup is shown  */
     useMouseReports((button, col, row) => {
         if (ctx.busy === null)
             handleMouse(ctx, button, col, row)
+    }, (col, row) => {
+        handleMotion(ctx, col, row)
     })
 
     /*  handle the keyboard  */

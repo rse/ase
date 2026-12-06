@@ -141,8 +141,9 @@ export const useStdinData = (onData: (data: string) => void): void => {
 }
 
 /*  pass each pressed SGR mouse report ("ESC[<b;x;y" plus "M"/"m" for press/release, 1-based)
-    with its 0-based column/row, read directly from stdin (see "useStdinData")  */
-export const useMouseReports = (onPress: (button: number, col: number, row: number) => void): void => {
+    with its 0-based column/row, resp. each motion report (button with bit 32) with its
+    0-based column/row only, read directly from stdin (see "useStdinData")  */
+export const useMouseReports = (onPress: (button: number, col: number, row: number) => void, onMove?: (col: number, row: number) => void): void => {
     const rest = React.useRef("")
     useStdinData((data) => {
         const parts = (rest.current + data).split("\x1b")
@@ -150,7 +151,9 @@ export const useMouseReports = (onPress: (button: number, col: number, row: numb
         rest.current = ""
         parts.forEach((part, i) => {
             const report = /^\[<(\d+);(\d+);(\d+)([Mm])/.exec(part)
-            if (report !== null && report[4] === "M")
+            if (report !== null && report[4] === "M" && (Number(report[1]) & 32) !== 0)
+                onMove?.(Number(report[2]) - 1, Number(report[3]) - 1)
+            else if (report !== null && report[4] === "M")
                 onPress(Number(report[1]), Number(report[2]) - 1, Number(report[3]) - 1)
             else if (report === null && i === last && i > 0 && /^(\[(<[\d;]*)?)?$/.test(part))
                 rest.current = "\x1b" + part
