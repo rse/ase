@@ -12,7 +12,8 @@ import {
     BoardState, byCreation, toneOf, busyAgents, agentsDigest, assignable, viewOrder
 }                                             from "./ase-task-board-core.js"
 import type { Board, Surface, SurfaceFlag, SurfaceList, SurfaceView, StoreState, AgentsState, ChatLayout } from "./ase-task-board-core.js"
-import type { BoardClient, BoardModel }       from "./ase-task-board-client.js"
+import type { BoardClient, BoardModel, BoardChats } from "./ase-task-board-client.js"
+import { chatButtons }                        from "./ase-task-chat-buttons.js"
 import type * as TaskFormat                   from "./ase-task-format.js"
 import { filterBoard, dropStandalone }        from "./ase-task-board-filter.js"
 import { statsRanges }                        from "./ase-task-board-stats.js"
@@ -25,13 +26,13 @@ import { fitGroups }                          from "./ase-task-board-tui-view.js
 import { dialogTabs, planLines, planDiffLines, attachmentLines, dialogFoot } from "./ase-task-board-tui-popup.js"
 import { pulseFrames }                        from "./ase-task-board-tui-style.js"
 import { assignOptions, relocate, transferEntries, mouseReporting } from "./ase-task-board-tui-model.js"
-import type { Sel, Carry, DialogState, Confirm, PromptState, AssignState } from "./ase-task-board-tui-model.js"
+import type { Sel, Carry, DialogState, Confirm, PromptState, AssignState, NewChatState } from "./ase-task-board-tui-model.js"
 import {
     useBusy, useHitBoxes, boxAt, placesOf, useAgentsView, useBeats, usePromptActions, useEditorActions,
     useDialogContent
 }                                             from "./ase-task-board-tui-hooks.js"
-import { useTermPanes, paneLayout, windowLayout, dialogWidth } from "./ase-task-board-tui-term.js"
-import type { TermArea, TermSize }            from "./ase-task-board-tui-term.js"
+import { useTermPanes, paneLayout, windowLayout, dialogWidth, chatsLayout, chatsList } from "./ase-task-board-tui-term.js"
+import type { TermArea, TermSize, ChatTarget } from "./ase-task-board-tui-term.js"
 
 /*  the surface state of the terminal boards (shared with the other terminal boards
     of the project, except the view) and its persisting actions  */
@@ -123,6 +124,8 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const [ transfer, setTransfer ] = React.useState<{ id: string, at: string } | null>(null)
     const [ prompt,  setPrompt  ] = React.useState<PromptState | null>(null)
     const [ assign,  setAssign  ] = React.useState<AssignState | null>(null)
+    const [ newChat, setNewChat ] = React.useState<NewChatState | null>(null)
+    const [ chats,   setChats   ] = React.useState<BoardChats | null>(null)
     const [ online,  setOnline  ] = React.useState(false)
     const [ store,   setStore   ] = React.useState<StoreState | null>(null)
     const [ relayed, setRelayed ] = React.useState<AgentsState | null | undefined>(undefined)
@@ -231,8 +234,9 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         relay, and where, outside of them, a frame of the agents is taken over only if it
         visibly changes the agents there (and not on a mere heartbeat or on new processing log
         lines), in order to not needlessly re-render the board, while the latest frame is taken
-        over as soon as the agents view or the agent graph is entered; a lost connection to the
-        service marks the task store and the agent relay as disconnected  */
+        over as soon as the agents view or the agent graph is entered, and the board chats (null
+        until known); a lost connection to the service marks the task store and the agent relay
+        as disconnected  */
     const viewRef   = React.useRef(view)
     viewRef.current = view
     const latest    = React.useRef<AgentsState | null | undefined>(undefined)
@@ -272,6 +276,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             },
             store:  setStore,
             agents: agentsOf,
+            chats:  setChats,
             online: (up) => {
                 setOnline(up)
                 if (!up) {
@@ -293,9 +298,18 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             setView("lanes")
     }, [ view, relayed ])
 
-    /*  cycle (forward or backward) through the views: lanes, graph, stats, and (with an agent relay) agents and flow  */
+    /*  the chats view falls back to the lanes view once it is known that the service runs no
+        pseudo-terminal sessions  */
+    const chatsEnabled = chats?.enabled ?? false
+    React.useEffect(() => {
+        if (view === "chats" && chats !== null && !chats.enabled)
+            setView("lanes")
+    }, [ view, chats ])
+
+    /*  cycle (forward or backward) through the views: lanes, graph, stats, (with an agent relay)
+        agents and flow, and (with pseudo-terminal sessions) chats  */
     const cycleView = (back = false): void => {
-        const views = viewOrder(agents !== null)
+        const views = viewOrder(agents !== null, chatsEnabled)
         setView(views[(views.indexOf(view) + (back ? views.length - 1 : 1)) % views.length])
     }
 
@@ -382,28 +396,36 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         }
     }, [ log, board, view, graphTitles, graphNodeW ])
 
+    /*  the heights of the header, footer, and board area, and the inner board width  */
+    const headH  = 3
+    const footH  = surface.keys ? ([ "agents", "stats", "flow", "chats" ].includes(view) ? 5 : view === "lanes" ? 7 : 6) : 3
+    const boardH = rows - headH - footH
+    const innerW = columns - 2
+
     /*  the chat pane and the editor pane, the width of the read dialog (widened by a chat pane
-        beside the plan), and the areas of its body, of its panes, and of the window of the editor
-        pane of a new task, where an editor pane runs in the read dialog of its task, else in
-        its own window  */
+        of its task beside the plan), and the areas of its body, of its panes, of the window of the
+        editor pane of a new task, and of the chats view, where an editor pane runs in the read
+        dialog of its task, else in its own window, and a chat pane of a board chat in the chats view  */
     const panes    = useTermPanes(log, setNotice, surface.chat, setChat)
     const dialogAt = (chat: boolean) => {
         const width = dialogWidth(columns, watched !== undefined, chat && panes.place === "beside")
         const foot  = dialogFoot(width, surface.keys, chat, watched !== undefined)
         return { width, foot, ...paneLayout(columns, rows, width, chat, panes.layout, foot) }
     }
-    const geo      = dialogAt(panes.chat !== null)
+    const inChats  = panes.chat !== null && panes.chat.target.board !== null
+    const geo      = dialogAt(panes.chat !== null && !inChats)
+    const chatsGeo = chatsLayout(columns, headH, boardH)
     const winArea  = windowLayout(columns, rows).body
     const inDialog = panes.editor !== null && panes.editor.id !== null && dialog?.id === panes.editor.id
     const areas    = {
-        chat:   geo.chat?.term ?? null,
-        bar:    geo.chat?.bar  ?? null,
+        chat:   inChats ? chatsGeo.term : geo.chat?.term ?? null,
+        bar:    inChats ? chatsGeo.bar  : geo.chat?.bar  ?? null,
         editor: panes.editor === null ? null : inDialog ? geo.plan : winArea
     }
     panes.areas.current = { chat: areas.chat }
-    panes.modal.current = confirm !== null || transfer !== null || assign !== null || prompt !== null || busy !== null
+    panes.modal.current = confirm !== null || transfer !== null || assign !== null || prompt !== null || newChat !== null || busy !== null
 
-    /*  the terminal size of an area, and the size of the chat pane to be opened  */
+    /*  the terminal size of an area, and the size of the chat pane of a task to be opened  */
     const sizeOfArea = (area: TermArea): TermSize => ({ cols: area.w, rows: area.h })
     const sizeOf = (): TermSize => sizeOfArea(dialogAt(true).chat!.term)
 
@@ -577,11 +599,122 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             start:   (size) => client.chatStart(id, size),
             label:   `chat about task "${id}"`,
             restart: "x closes the chat, x again restarts it",
-            task:    id
+            task:    id,
+            board:   null,
+            buttons: chatButtons,
+            place:   true
         }, sizeOf()).catch((err: unknown) => {
             setNotice(`chatting about task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
         })
     }
+
+    /*  the board chat shown in the chats view (else empty), and the last one shown (shown again by
+        "x", resp. on entering the chats view, if it still runs)  */
+    const chatShown = panes.chat?.target.board ?? ""
+    const chatLast  = React.useRef("")
+    if (chatShown !== "")
+        chatLast.current = chatShown
+
+    /*  show the board chat of a name in the chats view (resp. focus it, if shown already and not
+        to be restarted after its end), starting it unless it runs already, always with Claude,
+        and with only the buttons suspending and exiting it, like the web board  */
+    const showBoardChat = (name: string, focus: boolean, restart = false) => {
+        if (chatShown === name && !(restart && panes.chat?.ended === true)) {
+            if (focus)
+                panes.setFocus("chat")
+            return
+        }
+        const target: ChatTarget = {
+            start:   (size) => client.boardChatStart(name, size),
+            label:   `board chat "${name}"`,
+            restart: "x closes the chat, x again restarts it",
+            task:    null,
+            board:   name,
+            buttons: chatButtons.filter((button) => [ "SUSPEND", "EXIT" ].includes(button.label)),
+            place:   false
+        }
+        setNotice(null)
+        panes.openChat(target, sizeOfArea(chatsGeo.term), focus).then(() => {
+            /*  suspend the board chat again, if the chats view was left while it was opened  */
+            if (viewRef.current !== "chats")
+                panes.closeChat()
+        }).catch((err: unknown) => {
+            setNotice(`starting ${target.label} failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
+
+    /*  show the previous (resp. next) board chat of the tabs of the chats view (staying on the
+        first resp. last one), without focusing it  */
+    const selectBoardChat = (step: -1 | 1) => {
+        const list = chatsList(chats?.names ?? [], chatShown)
+        if (list.length === 0) {
+            setNotice("no board chat running: n starts one")
+            return
+        }
+        const i = list.indexOf(chatShown)
+        showBoardChat(list[i < 0 ? (step > 0 ? 0 : list.length - 1) : Math.max(0, Math.min(list.length - 1, i + step))], false)
+    }
+
+    /*  suspend the shown board chat, resp. show and focus the last shown one (restarting it, if it
+        ended), else the first running one  */
+    const toggleBoardChat = () => {
+        const names = chats?.names ?? []
+        if (chatShown !== "")
+            panes.closeChat()
+        else if (chatLast.current !== "" || names.length > 0)
+            showBoardChat(chatLast.current !== "" ? chatLast.current : names[0], true)
+        else
+            setNotice("no board chat running: n starts one")
+    }
+
+    /*  focus the shown board chat, resp. show and focus one (see "toggleBoardChat")  */
+    const focusBoardChat = () => {
+        if (chatShown !== "")
+            panes.setFocus("chat")
+        else
+            toggleBoardChat()
+    }
+
+    /*  open, cancel, and submit the new chat popup, where submitting starts the board chat of its
+        name (resp. shows it, if it runs already), and the service refuses an invalid name  */
+    const startNewChat = () => {
+        setNewChat({ name: "", focus: "name" })
+    }
+    const cancelNewChat = () => {
+        setNewChat(null)
+        setNotice("starting a board chat cancelled")
+    }
+    const submitNewChat = () => {
+        const name = newChat?.name.trim() ?? ""
+        if (name === "") {
+            setNewChat({ name: "", focus: "name" })
+            setNotice("starting a board chat needs its name")
+            return
+        }
+        setNewChat(null)
+        const running = chats?.names.includes(name) ?? false
+        showBoardChat(name, true, true)
+        setNotice(running ? `board chat "${name}" shown` : `starting board chat "${name}"`)
+    }
+
+    /*  suspend the shown board chat on leaving the chats view, and on entering it (resp. once the
+        board chats are known), show the last shown board chat (else the first one), if it still
+        runs, without focusing it  */
+    const entered = React.useRef(false)
+    React.useEffect(() => {
+        if (view !== "chats") {
+            entered.current = false
+            if (chatShown !== "")
+                panes.closeChat()
+            return
+        }
+        if (entered.current || chats === null || !chats.enabled)
+            return
+        entered.current = true
+        const name = chats.names.includes(chatLast.current) ? chatLast.current : chats.names[0]
+        if (name !== undefined && panes.chat === null)
+            showBoardChat(name, false)
+    }, [ view, chats ])
 
     /*  the actions of the prompt popup (with the drafts of its prompts and requests, per task)  */
     const { startPrompt, startRequest, cancelPrompt, submitPrompt } =
@@ -603,12 +736,6 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         if (grow && !growable)
             setGrow(false)
     }, [ grow, growable ])
-
-    /*  the heights of the header, footer, and board area, and the inner board width  */
-    const headH  = 3
-    const footH  = surface.keys ? (view === "agents" || view === "stats" || view === "flow" ? 5 : view === "lanes" ? 7 : 6) : 3
-    const boardH = rows - headH - footH
-    const innerW = columns - 2
 
     /*  the agents view: its agents, the selected one, and the scrolled processing log of the latter  */
     const { agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, focusAgent } =
@@ -709,8 +836,8 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         board.levels.get(a.id)! - board.levels.get(b.id)! || byCreation(a, b))
 
     /*  the board is dimmed while a dialog or popup is shown (incl. the busy popup)  */
-    const dim = dialog !== null || confirm !== null || transfer !== null || assign !== null || prompt !== null || busy !== null
-        || panes.editor !== null
+    const dim = dialog !== null || confirm !== null || transfer !== null || assign !== null || prompt !== null || newChat !== null
+        || busy !== null || panes.editor !== null
 
     /*  pulse the tasks of active lanes (or the active nodes of the graph, or the busy agents), but only while
         any of them (or its pulse) is actually visible, in order to not needlessly re-render the board  */
@@ -751,7 +878,9 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         agents, working, cycleView, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,
         toggle, toggleFlag, setHeights, startEdit, startChat, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
-        startAssign, assignTo, drop
+        startAssign, assignTo, drop,
+        chats, chatsEnabled, chatShown, chatsGeo, showBoardChat, selectBoardChat, toggleBoardChat, focusBoardChat,
+        newChat, setNewChat, startNewChat, cancelNewChat, submitNewChat
     }
 }
 

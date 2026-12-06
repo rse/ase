@@ -4,14 +4,14 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { ref, watch } from "vue"
+import { ref, watch, nextTick } from "vue"
 import type { GhosttyTheme, ResttyFontInput, Restty, PtyTransport } from "restty"
 
 import {
-    api, openTask, task, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen,
+    api, openTask, task, view, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen, newChat, chatNames,
     SHARE_MIN, SHARE_MAX, SPLIT_DEFAULT
 } from "./ase-task-board-web-client-model"
-import { chatButtonSend }                       from "./ase-task-chat-buttons"
+import { chatButtons, chatButtonSend }          from "./ase-task-chat-buttons"
 import type { ChatButton }                      from "./ase-task-chat-buttons"
 import { ChatColors, chatRewriter, rgbOf, hexOf, darken, xterm } from "./ase-task-chat-colors"
 
@@ -22,13 +22,16 @@ import { ChatColors, chatRewriter, rgbOf, hexOf, darken, xterm } from "./ase-tas
 export const chatTask    = ref<string | null>(null)
 export const chatFocused = ref(false)
 export const chatEnded   = ref(false)
-const chatGone = (id: string) => chatEnded.value ?
-    `chat about task "${id}" closed` : `chat about task "${id}" suspended (it keeps running)`
+const chatGone = (label: string) => chatEnded.value ?
+    `${label} closed` : `${label} suspended (it keeps running)`
+const taskLabel = (id: string) => `chat about task "${id}"`
 watch(() => task.value?.id, (shown, prev) => {
     if (chatTask.value !== null && prev === chatTask.value && shown !== chatTask.value) {
         /*  keep an error resp. extend a notice of the action closing the task dialog (like a save)  */
-        if (actionError.value === null)
-            notify(actionNote.value !== null ? `${actionNote.value}; ${chatGone(chatTask.value)}` : chatGone(chatTask.value))
+        if (actionError.value === null) {
+            const gone = chatGone(taskLabel(chatTask.value))
+            notify(actionNote.value !== null ? `${actionNote.value}; ${gone}` : gone)
+        }
         chatTask.value = null
     }
 })
@@ -59,13 +62,150 @@ export const stepSplit = (step: -1 | 0 | 1): void => {
 export const toggleChat = (id: string): void => {
     if (task.value?.id === id && chatTask.value === id) {
         chatTask.value = null
-        notify(chatGone(id))
+        notify(chatGone(taskLabel(id)))
     }
     else {
         chatTask.value = id
         if (task.value?.id !== id)
             openTask(id)
     }
+}
+
+/*  the chat a Chat component attaches to: its start route, label (naming it in the notes), and buttons
+    of the button bar, whether the bar offers to place the chat, whether it takes the keys on its
+    start, how to toggle it, and how to hide it (answering whether it was shown)  */
+export type ChatTarget = {
+    route: string, label: string, buttons: ChatButton[], place: boolean, focus: () => boolean, toggle: () => void, close: () => boolean
+}
+export const taskChat = (id: string): ChatTarget => ({
+    route: `/task-chat/${encodeURIComponent(id)}`, label: taskLabel(id), buttons: chatButtons, place: true,
+    focus: () => true,
+    toggle: () => toggleChat(id),
+    close: () => {
+        const shown = chatTask.value === id
+        if (shown)
+            chatTask.value = null
+        return shown
+    }
+})
+
+/*  the board chat shown by the chats view: the selected one (none once suspended or ended), where
+    the first one running is selected initially only, and one ended (by the service) stays selected
+    while shown, so its note stays readable, but not while another view is shown  */
+export const chatSel = ref("")
+let chatsInit = true
+watch(chatNames, (names, prev) => {
+    if (chatsInit && chatSel.value === "")
+        chatSel.value = names[0] ?? ""
+    else if (view.value !== "chats" && prev.includes(chatSel.value) && !names.includes(chatSel.value))
+        chatSel.value = ""
+    chatsInit = false
+})
+
+/*  whether a chat is shown: in the task dialog, resp. without it in the chats view  */
+export const chatShown = (): boolean =>
+    task.value !== null ? chatTask.value === task.value.id : view.value === "chats" && chatSel.value !== ""
+
+/*  the board chat started by the new chat popup, which takes the keys once on its start (while a
+    board chat selected by its tab does not, like in the terminal board)  */
+let chatFocusNext = ""
+
+/*  the board chat of a name: only suspended and exited by the buttons of its bar, and not placed  */
+export const boardChat = (name: string): ChatTarget => {
+    const label = `board chat "${name}"`
+    return {
+        route: `/board-chat/${encodeURIComponent(name)}`, label,
+        buttons: chatButtons.filter((button) => [ "SUSPEND", "EXIT" ].includes(button.label)), place: false,
+        focus: () => {
+            const take = chatFocusNext === name
+            chatFocusNext = ""
+            return take
+        },
+        toggle: () => {
+            chatSel.value = ""
+            notify(chatGone(label))
+        },
+        close: () => {
+            const shown = chatSel.value === name
+            if (shown)
+                chatSel.value = ""
+            return shown
+        }
+    }
+}
+
+/*  the name field of the new chat popup, and its opening and cancelling  */
+export const newChatEl = ref<HTMLInputElement | null>(null)
+export const openNewChat = () => {
+    newChat.value = { name: "" }
+    nextTick(() => newChatEl.value?.focus())
+}
+export const cancelNewChat = () => {
+    if (newChat.value !== null)
+        notify("starting a board chat cancelled")
+    newChat.value = null
+}
+
+/*  start the board chat of the name of the new chat popup (by showing it, which starts it unless it
+    runs already), where an invalid name keeps the popup open  */
+export const submitNewChat = () => {
+    const name = newChat.value?.name.trim() ?? ""
+    if (name === "") {
+        newChatEl.value?.focus()
+        return
+    }
+    if (!/^[A-Za-z0-9#][A-Za-z0-9#_-]*$/.test(name)) {
+        notify(`invalid board chat name "${name}" (expected [A-Za-z0-9#][A-Za-z0-9#_-]*)`)
+        newChatEl.value?.focus()
+        return
+    }
+    newChat.value = null
+
+    /*  give the keys to the chat on its start (resp. at once, if shown already), and re-show an
+        ended chat, to restart it  */
+    const restart = chatSel.value === name && !chatNames.value.includes(name)
+    if (chatSel.value === name && !restart)
+        focusChat()
+    else
+        chatFocusNext = name
+    chatSel.value = restart ? "" : name
+    if (restart)
+        nextTick(() => { chatSel.value = name })
+    notify(chatNames.value.includes(name) ? `board chat "${name}" selected` : `starting board chat "${name}"`)
+}
+
+/*  answer the new chat popup: RETURN starts the chat, ESC cancels, and all other keys belong to the
+    name field, as do all keys while an input method composes text  */
+export const onNewChatKey = (ev: KeyboardEvent) => {
+    if (ev.isComposing || ev.keyCode === 229)
+        return
+    if (ev.key === "Enter" && !(ev.target instanceof HTMLButtonElement)) {
+        ev.preventDefault()
+        submitNewChat()
+    }
+    else if (ev.key === "Escape") {
+        ev.preventDefault()
+        cancelNewChat()
+    }
+    else if (ev.key === "Tab")
+        ev.preventDefault()
+}
+
+/*  in the chats view, the left/right arrows select the previous/next board chat (staying on the
+    first resp. last one), and "n" opens the popup starting a new one  */
+export const onChatsKey = (ev: KeyboardEvent) => {
+    if (ev.target instanceof HTMLInputElement || ev.ctrlKey || ev.metaKey || ev.altKey)
+        return
+    const names = chatNames.value
+    if ((ev.key === "ArrowLeft" || ev.key === "ArrowRight") && names.length > 0) {
+        const i = names.indexOf(chatSel.value) + (ev.key === "ArrowLeft" ? -1 : 1)
+        chatSel.value = names[Math.max(0, Math.min(names.length - 1, i))]
+    }
+    else if (ev.key === "n")
+        openNewChat()
+    else
+        return
+    ev.preventDefault()
 }
 
 /*  the terminal size a chat starts with, until the emulator tells its own  */
@@ -168,24 +308,24 @@ const supersample = (): void => {
         Object.defineProperty(window, "devicePixelRatio", { configurable: true, get: () => Math.max(2, read() as number) })
 }
 
-/*  attach the terminal emulator in the element <root> to the chat about the task <id>, started by
-    the ASE service unless it runs already (as an ended one starts again when shown again),
-    reporting its starting, its end, and its failures by <note>, following the color theme of the
-    board, and return the detaching of it (on hiding the chat) and the pressing of a button of
-    the button bar above it, where a chat hidden meanwhile (<hidden>) is not attached at all  */
-export type ChatAttached = { detach: () => void, press: (button: ChatButton) => void }
-
 /*  give the keys to the attached chat (if any), like the click into it  */
 let focuser: (() => void) | null = null
 export const focusChat = (): void => {
     focuser?.()
 }
-export const chatAttach = async (id: string, root: HTMLElement,
+
+/*  attach the terminal emulator in the element <root> to the chat <target>, started by
+    the ASE service unless it runs already (as an ended one starts again when shown again),
+    reporting its starting, its end, and its failures by <note>, following the color theme of the
+    board, and return the detaching of it (on hiding the chat) and the pressing of a button of
+    the button bar above it, where a chat hidden meanwhile (<hidden>) is not attached at all  */
+export type ChatAttached = { detach: () => void, press: (button: ChatButton) => void }
+export const chatAttach = async (target: ChatTarget, root: HTMLElement,
     note: (text: string | null) => void, hidden: () => boolean): Promise<ChatAttached> => {
     const unattached: ChatAttached = { detach: () => {}, press: () => {} }
     chatEnded.value = false
     const [ state, emulator ] = await Promise.all([
-        api<{ url: string, neutral: string, accent: string }>(`/task-chat/${encodeURIComponent(id)}`, {
+        api<{ url: string, neutral: string, accent: string }>(target.route, {
             method:  "POST",
             headers: { "Content-Type": "application/json" },
             body:    JSON.stringify({ cols: COLS_INIT, rows: ROWS_INIT })
@@ -197,7 +337,7 @@ export const chatAttach = async (id: string, root: HTMLElement,
     if (state.error !== undefined || emulator instanceof Error) {
         chatEnded.value = true
         note(`starting the chat failed: ${state.error ?? (emulator as Error).message}`)
-        actionError.value = `chatting about task "${id}" failed: ${state.error ?? (emulator as Error).message}`
+        actionError.value = `starting the ${target.label} failed: ${state.error ?? (emulator as Error).message}`
         return unattached
     }
 
@@ -257,15 +397,13 @@ export const chatAttach = async (id: string, root: HTMLElement,
                             return
 
                         /*  a regular end (like "/exit") hides the chat, a failed one stays with its note  */
-                        if (code === 0 && chatTask.value === id) {
-                            chatTask.value = null
-                            notify(`chat about task "${id}" ended`)
-                        }
+                        if (code === 0 && target.close())
+                            notify(`${target.label} ended`)
                         else if (code !== 0) {
                             chatEnded.value = true
                             release()
                             note(`agent tool ended (exit code ${code}, show the chat again to restart it)`)
-                            notify(`chat about task "${id}": agent tool ended (exit code ${code})`)
+                            notify(`${target.label}: agent tool ended (exit code ${code})`)
                         }
                     },
                     onError: (message) => {
@@ -275,7 +413,7 @@ export const chatAttach = async (id: string, root: HTMLElement,
                         chatEnded.value = true
                         release()
                         note(message)
-                        notify(`chat about task "${id}": agent tool failed: ${message}`)
+                        notify(`${target.label}: agent tool failed: ${message}`)
                     }
                 }
             }),
@@ -348,13 +486,14 @@ export const chatAttach = async (id: string, root: HTMLElement,
     }
     let current = start(boardDark())
 
-    /*  the chat takes the keys on its start, unless a popup took them meanwhile, and never once
-        its agent tool ended, like in the terminal board  */
+    /*  the chat takes the keys on its start (if its target does), unless a popup took them
+        meanwhile, and never once its agent tool ended, like in the terminal board  */
     const focus = () => {
         if (!popupOpen.value && !chatEnded.value)
             current.restty.focus()
     }
-    focus()
+    if (target.focus())
+        focus()
     focuser = focus
 
     /*  follow the color theme of the board, which is cycled by the board, resp. changed by the

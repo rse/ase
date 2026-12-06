@@ -15,7 +15,7 @@ import type { DiffSpan }                      from "./ase-task-board-diff.js"
 import type { AgentPresence, AgentLine }      from "./ase-agent-relay-core.js"
 import { h }                                  from "./ase-task-board-tui-view.js"
 import { palette, cx, spinnerFrames, eighths } from "./ase-task-board-tui-style.js"
-import type { TransferEntry, BusyLabel, PromptState, PromptFocus, AssignState, AssignChoice, Confirm } from "./ase-task-board-tui-model.js"
+import type { TransferEntry, BusyLabel, PromptState, PromptFocus, AssignState, AssignChoice, Confirm, NewChatState } from "./ase-task-board-tui-model.js"
 
 /*  a text line with a per-character mask of its inline style
     (bit 0: bold, bit 1: italic, bit 2: code, bit 3: accent, bit 4: signal, bit 5: dim, bit 6: changed)  */
@@ -834,6 +834,65 @@ export const renderAssign = (assign: AssignState, choices: AssignChoice[], unkno
             " ",
             h(Text, cx("button", assign.focus === "cancel" && "button-active"), " cancel "),
             " ".repeat(Math.max(0, innerW - pad - 2 * CONFIRM_BUTTON - 1))),
+        blank("blank-buttons"),
+        h(Text, cx("dim"), keys))
+}
+
+/*  the geometry of the new chat popup: centered on the screen, with the input box of the name of
+    the board chat (its text in the second inner row of it) spanning the inner width (minus a
+    margin), and the start and cancel buttons below it  */
+const NEW_CHAT_START  = " start "
+const NEW_CHAT_CANCEL = " cancel "
+export const newChatBox = (columns: number, rows: number) => {
+    const width  = Math.min(columns - 2, 60)
+    const innerW = width - 2
+    const height = 11
+    const top    = Math.floor((rows - height) / 2)
+    const left   = Math.floor((columns - width) / 2)
+    const pad    = Math.max(0, Math.floor((innerW - (NEW_CHAT_START.length + NEW_CHAT_CANCEL.length + 1)) / 2))
+    return {
+        width, innerW, height, top, left, nameW: innerW - 2, nameX: left + 2, nameY: top + 4, pad,
+        buttonY: top + 7, startX: left + 1 + pad, startW: NEW_CHAT_START.length,
+        cancelX: left + 2 + pad + NEW_CHAT_START.length, cancelW: NEW_CHAT_CANCEL.length
+    }
+}
+
+/*  render the new chat popup of the chats view, in the style of the assign popup (without its
+    drop-down): the name of the board chat in the frame of an input box (in signal color, with an
+    inverse cursor cell behind its end), the start and cancel buttons (the focused one active,
+    while the cursor cell shows only on a focused name), and with every inner cell written (with
+    spaces) to hide the content underneath  */
+export const renderNewChat = (newChat: NewChatState, columns: number, rows: number) => {
+    const { width, innerW, height, top, left, nameW, pad } = newChatBox(columns, rows)
+    const blank = (key: string) => h(Text, { key }, " ".repeat(innerW))
+    const ask   = "Start a board chat named:"
+    const qpad  = Math.max(0, Math.floor((innerW - ask.length) / 2))
+    const hint  = (newChat.focus === "name" ?
+        "⇥: switch field · ⏎: start · ESC: cancel" :
+        "⇥/←/→: switch field · ⏎/SPACE: press · ESC: cancel").slice(0, innerW)
+    const keys  = (" ".repeat(Math.floor((innerW - hint.length) / 2)) + hint).padEnd(innerW)
+
+    /*  the name (its end shown if too long)  */
+    const textW = Math.max(1, nameW - 5)
+    const name  = [ ...sanitize(newChat.name) ].slice(-textW).join("")
+    return h(Box, { key: "newchat", top, left, width, height, ...cx("popup", "border-dim") },
+        h(Text, cx("normal", "bold"), (" ".repeat(qpad) + ask).padEnd(innerW)),
+        blank("blank-above"),
+        h(Text, { key: "name-top", ...cx("signal") }, ` ╭${"─".repeat(nameW - 2)}╮ `),
+        h(Text, { key: "name" },
+            h(Text, cx("signal"), " │ "),
+            h(Text, cx("signal", "bold"), name),
+            h(Text, cx("signal", newChat.focus === "name" && "inverse"), " "),
+            " ".repeat(Math.max(0, textW - name.length)),
+            h(Text, cx("signal"), " │ ")),
+        h(Text, { key: "name-bottom", ...cx("signal") }, ` ╰${"─".repeat(nameW - 2)}╯ `),
+        blank("blank-below"),
+        h(Text, {},
+            " ".repeat(pad),
+            h(Text, cx("button", newChat.focus === "start" && "button-active"), NEW_CHAT_START),
+            " ",
+            h(Text, cx("button", newChat.focus === "cancel" && "button-active"), NEW_CHAT_CANCEL),
+            " ".repeat(Math.max(0, innerW - pad - NEW_CHAT_START.length - NEW_CHAT_CANCEL.length - 1))),
         blank("blank-buttons"),
         h(Text, cx("dim"), keys))
 }

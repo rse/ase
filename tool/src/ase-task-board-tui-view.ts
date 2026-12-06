@@ -37,7 +37,7 @@ const clean = (text: string): string =>
 
 /*  append to the content of an info line (" " if empty) the hint how to show the
     hidden key hints again, so it need not be remembered while the key hints are hidden  */
-const keysHint = (surface: Surface, info: React.ReactNode): React.ReactNode =>
+export const keysHint = (surface: Surface, info: React.ReactNode): React.ReactNode =>
     surface.keys ? info : info === " " ? "?: show key hints" :
         [ ...(Array.isArray(info) ? info : [ info ]), " · ?: show key hints" ]
 
@@ -460,7 +460,7 @@ export const renderLanes = (ctx: BoardCtx) => {
                     `C: ${rowMin ? "expand" : "collapse"} lane row`)),
             h(Box, { key: "keys3", ...cx("bar") },
                 h(Text, cx("hint", dim && "dimmed"),
-                    `t: ${surface.titles ? "collapse" : "expand"} titles · v/V: ${viewCycleHint("lanes", agents !== null)} (cancels move)`)),
+                    `t: ${surface.titles ? "collapse" : "expand"} titles · v/V: ${viewCycleHint("lanes", agents !== null, ctx.chatsEnabled)} (cancels move)`)),
             h(Box, { key: "keys4", ...cx("bar") },
                 h(Text, cx("hint", dim && "dimmed"),
                     `Left-Click: select target lane · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
@@ -479,7 +479,7 @@ export const renderLanes = (ctx: BoardCtx) => {
                     (grown ? "" :
                         `c: ${folded ? "expand" : "collapse"} phase · C: ${rowMin ? "expand" : "collapse"} lane row · +/-/0: resize/reset lane · `) +
                     `t: ${surface.titles ? "collapse" : "expand"} titles · ` +
-                    `/: filter tasks · v/V: ${viewCycleHint("lanes", agents !== null)}`)),
+                    `/: filter tasks · v/V: ${viewCycleHint("lanes", agents !== null, ctx.chatsEnabled)}`)),
             h(Box, { key: "keys4", ...cx("bar") },
                 h(Text, cx("hint", dim && "dimmed"),
                     `Left-Click: select task/lane/phase · Double-Click: ${grown ? "view task / shrink lane" : "view task, collapse/expand lane/phase"} · ` +
@@ -541,7 +541,7 @@ export const renderGraph = (ctx: BoardCtx) => {
                 `s: ${surface.standalone ? "hide" : "show"} standalone tasks`)),
         h(Box, { key: "keys3", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
-                `/: filter tasks · v/V: ${viewCycleHint("graph", agents !== null)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+                `/: filter tasks · v/V: ${viewCycleHint("graph", agents !== null, ctx.chatsEnabled)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
     ]
 }
 
@@ -610,7 +610,7 @@ export const renderFlow = (ctx: BoardCtx) => {
                 "⇈/⇊/⇱/⇲/Wheel: scroll canvas")),
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
-                `v/V: ${viewCycleHint("flow", agents !== null)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+                `v/V: ${viewCycleHint("flow", agents !== null, ctx.chatsEnabled)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
     ]
 }
 
@@ -778,7 +778,7 @@ export const renderAgents = (ctx: BoardCtx) => {
                 "↑/↓/Left-Click: select agent · ⇈/⇊/⇱/⇲: page/top/bottom agent log · ⇧↑/⇧↓/Mouse-Wheel: scroll agent log")),
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
-                `v/V: ${viewCycleHint("agents", agents !== null)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+                `v/V: ${viewCycleHint("agents", agents !== null, ctx.chatsEnabled)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
     ]
 }
 
@@ -1152,7 +1152,7 @@ export const renderStats = (ctx: BoardCtx) => {
             h(Text, cx("hint", dim && "dimmed"), keysHint(ctx.surface, [ "statistics of ", h(Text, { key: "n", ...cx("bold") }, String(shown)),
                 ` ${filter !== "" ? "filtered " : ""}tasks`, ...(range !== "total" ? [ " ", h(Text, { key: "r", ...cx("bold") }, statsRangeLabels[range]) ] : []) ]))),
         h(Box, { key: "keys1", ...cx("bar") },
-            h(Text, cx("hint", dim && "dimmed"), `←/→: select time range · /: filter tasks · v/V: ${viewCycleHint("stats", agents !== null)}`)),
+            h(Text, cx("hint", dim && "dimmed"), `←/→: select time range · /: filter tasks · v/V: ${viewCycleHint("stats", agents !== null, ctx.chatsEnabled)}`)),
         h(Box, { key: "keys2", ...cx("bar") },
             h(Text, cx("hint", dim && "dimmed"),
                 `M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))

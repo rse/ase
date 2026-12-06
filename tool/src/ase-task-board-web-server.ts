@@ -32,8 +32,10 @@ import * as TaskFormat           from "./ase-task-format.js"
 import { parseTool }             from "./ase-setup-common.js"
 import type { Tool }             from "./ase-setup-common.js"
 import { SIZE_MAX }              from "./ase-pty-process.js"
+import type { PtySpec }          from "./ase-pty-process.js"
+import { PTY_KEY_RE }            from "./ase-pty-server.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
-import { chatKey, chatTaskStart } from "./ase-chat-core.js"
+import { chatKey, chatTaskStart, chatBoardChatStart, validateSessionName } from "./ase-chat-core.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
 import pkg                       from "../package.json" with { type: "json" }
 
@@ -153,10 +155,10 @@ const markedLoad = async (remote: boolean): Promise<Marked> => {
     })
 }
 
-/*  render the Markdown body of a task plan (optionally with remote images), including
-    its title, and render its checkboxes (all line rewrites skip the content of fenced code blocks), where
-    the checkbox placeholders carry the box state name instead of the
-    box character, as Markdown rendering would escape e.g. ">"  */
+/*  render the Markdown body of a task plan (optionally with remote images), including its title,
+    and render its checkboxes (all line rewrites skip the content of fenced code blocks), where the
+    checkbox placeholders carry the box state name instead of the box character, as Markdown
+    rendering would escape e.g. ">"  */
 const boxes: Record<string, string> = { "x": "done", "/": "part", "?": "open", "-": "cancel", ">": "defer", " ": "todo" }
 const boxChars = Object.fromEntries(Object.entries(boxes).map(([ char, state ]) => [ state, char ]))
 const renderPlan = async (body: string, remote = false): Promise<string> => {
@@ -253,9 +255,9 @@ const diffDocument = async (before: PlanText, after: PlanText): Promise<string> 
         ...added.map(([ k, v ]): [ string, string, string ] => [ k, v, "add" ])
     ]), await renderPlan(diffMarkdown(before.body, after.body)))
 
-/*  render a task plan attachment as a standalone document: its fields and
-    its content, with images embedded, Markdown rendered, YAML or JSON data syntax-highlighted, a diff
-    colored per line, binary content as a placeholder, and else verbatim text  */
+/*  render a task plan attachment as a standalone document: its fields and its content, with
+    images embedded, Markdown rendered, YAML or JSON data syntax-highlighted, a diff colored per
+    line, binary content as a placeholder, and else verbatim text  */
 const attachmentDocument = async (log: Log, auth: BoardAuth, id: string, n: number): Promise<string | null> => {
     const att = (await Task.attachments(log, id))[n]
     if (att === undefined)
@@ -405,6 +407,26 @@ const pushedAgents = (): { presence: string, logs: AgentsLogs } => ({
     logs:     Object.fromEntries([ ...pushedLogs ].map(([ id, lines ]) => [ id, { reset: true, lines } ]))
 })
 
+/*  the board chats of the web boards (see "chatBoardChatStart"): whether the pseudo-terminal sessions
+    of the service are enabled at all, and the names of the running board chats (in the order of their
+    start), pushed on each change of the running sessions (also of the ones of other web boards), and
+    to each newly connected event stream client  */
+let pushedChats = ""
+const chatsState = (pty: PtyBinding): string => {
+    const prefix = chatKey("claude", "board:")
+    return JSON.stringify({
+        enabled: pty.enabled,
+        names:   pty.keys().filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length))
+    })
+}
+const pushChats = (pty: PtyBinding): void => {
+    const state = chatsState(pty)
+    if (state !== pushedChats) {
+        pushedChats = state
+        emitRaw("chats", state)
+    }
+}
+
 /*  the kind and connection state of the task store, as reported by the change watcher  */
 let storeState: StoreState | null = null
 
@@ -501,10 +523,10 @@ const registerPageRoutes = (server: Hapi.Server, log: Log): void => {
     })
 }
 
-/*  register the login routes of the web board: the issuing of a one-time nonce (to the
-    token holding CLI resp. web board, with its lifetime), its exchange for the token and the event stream capability
-    (public, i.e., by the page of the web board, authenticated by the nonce itself),
-    and the proof of the token for verifying a token kept by the page  */
+/*  register the login routes of the web board: the issuing of a one-time nonce (to the token
+    holding CLI resp. web board, with its lifetime), its exchange for the token and the event
+    stream capability (public, i.e., by the page of the web board, authenticated by the nonce
+    itself), and the proof of the token for verifying a token kept by the page  */
 const registerLoginRoutes = (server: Hapi.Server, auth: BoardAuth): void => {
     /*  drop the expired login nonces  */
     const purge = () => {
@@ -565,8 +587,9 @@ const registerLoginRoutes = (server: Hapi.Server, auth: BoardAuth): void => {
 const filterQuery = (request: Hapi.Request): string =>
     typeof request.query.filter === "string" ? request.query.filter : ""
 
-/*  register the view routes of the web board (and the terminal boards): the board, the board model, the users, the task and
-    agent graphs, the statistics, the new task text, and the tasks with their parts and attachments  */
+/*  register the view routes of the web board (and the terminal boards): the board, the board
+    model, the users, the task and agent graphs, the statistics, the new task text, and the tasks
+    with their parts and attachments  */
 const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): void => {
     /*  the board model, reduced onto the tasks matching the filter query  */
     server.route({
@@ -950,8 +973,9 @@ const registerUpdateRoutes = (server: Hapi.Server, log: Log): void => {
 }
 
 /*  register the stream routes of the web board: keep-alive and change events (the surface
-    state of the web board is kept per browser by the client, and hence not by the service)  */
-const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
+    state of the web board is kept per browser by the client, and hence not by the service), where
+    the stream also passes the running board chats  */
+const registerStreamRoutes = (server: Hapi.Server, log: Log, pty: PtyBinding): void => {
     /*  keep-alive of the service while a board page is open  */
     server.route({
         method:  "GET",
@@ -959,10 +983,9 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
         handler: (_request, h) => h.response({ ok: true, build: BOARD_BUILD })
     })
 
-    /*  the change event stream: the watcher (which also notices changes
-        of the lifecycle mode) and the agents watcher run only while at least one client
-        is connected, and every client gets the task store state and the agents on connect
-        and on each change  */
+    /*  the change event stream: the watcher (which also notices changes of the lifecycle mode)
+        and the agents watcher run only while at least one client is connected, and every client
+        gets the task store state, the agents, and the board chats on connect and on each change  */
     server.route({
         method:  "GET",
         path:    "/task-board/events",
@@ -989,6 +1012,7 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                         log.write("warning", `board: stopping watcher failed: ${err instanceof Error ? err.message : String(err)}`)
                     })
                     stopAgents?.()
+                    pty.watch(null)
                     if (agentsTimer !== null)
                         clearTimeout(agentsTimer)
                     stopWatch   = null
@@ -1013,6 +1037,8 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                     pushedPresence = ""
                     pushedLogs     = new Map()
                     stopAgents     = watchAgents(log, scheduleAgents)
+                    pushedChats    = chatsState(pty)
+                    pty.watch(() => { pushChats(pty) })
                 }
                 catch (err: unknown) {
                     release()
@@ -1030,6 +1056,7 @@ const registerStreamRoutes = (server: Hapi.Server, log: Log): void => {
                     stream.write(`event: logs\ndata: ${JSON.stringify(logs)}\n\n`)
                 }
             }
+            stream.write(`event: chats\ndata: ${chatsState(pty)}\n\n`)
             request.raw.res.on("close", release)
             stream.write(": connected\n\n")
             return h.response(stream)
@@ -1063,7 +1090,8 @@ const chatFonts = new Map<string, { data: Buffer, hash: string } | null>([
     agent tool (else the one of "$ASE_TOOL" of the service, else "claude"), at the terminal size of
     the requesting client, answering the WebSocket path of attaching to it with its capability (as
     the browser sends no headers on the handshake), and the base colors of the dim and accent roles
-    (for the palette of its colors, see "ase-task-chat-colors")  */
+    (for the palette of its colors, see "ase-task-chat-colors"), and the start of a board chat (see
+    "chatBoardChatStart"), not bound to a task, in the same way, but always with Claude  */
 const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty: PtyBinding): void => {
     /*  the fonts (public like all page assets, as they carry no task data)  */
     server.route({
@@ -1084,50 +1112,77 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
         }
     })
 
-    /*  the start of the chat about a task  */
+    /*  the start of the chat in the session <session> by <spec> (with the requested agent tool,
+        resp. the <fixed> one, at the requested terminal size), unless it runs already, answering
+        the WebSocket path of attaching to it  */
     const envTool  = process.env.ASE_TOOL ?? ""
     const toolDflt = envTool !== "" ? envTool : "claude"
     const size     = (value: unknown): number | null =>
         typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= SIZE_MAX ? value : null
+    const start    = async (request: Hapi.Request, h: Hapi.ResponseToolkit, session: string,
+        spec: (tool: Tool, cols: number, rows: number) => Promise<PtySpec>, fixed?: Tool) => {
+        const p    = request.payload as { tool?: unknown, cols?: unknown, rows?: unknown } | null
+        const cols = size(p?.cols)
+        const rows = size(p?.rows)
+        if (cols === null || rows === null)
+            return h.response({ error: `chat: invalid terminal size (expected 1 to ${SIZE_MAX})` }).code(400)
+        if (!pty.enabled)
+            return h.response({ error: pty.disabled }).code(403)
+        let tool: Tool
+        try {
+            tool = fixed ?? parseTool(typeof p?.tool === "string" ? p.tool : toolDflt)
+        }
+        catch (err: unknown) {
+            return h.response({ error: `chat: ${err instanceof Error ? err.message : String(err)}` }).code(400)
+        }
+        const key   = chatKey(tool, session)
+        const route = pty.path(key)
+        const bases = colorBases(log)
+        const state = { url: `${route}?cap=${auth.capability(route)}`, neutral: bases.dim, accent: bases.accent }
+        if (pty.running(key))
+            return h.response(state)
+        if (pty.full())
+            return h.response({ error: "chat: too many running chats" }).code(429)
+        try {
+            await pty.start(key, await spec(tool, cols, rows))
+        }
+        catch (err: unknown) {
+            const message = err instanceof Error ? err.message : String(err)
+            log.write("warning", message)
+            return h.response({ error: message }).code(500)
+        }
+        return h.response(state)
+    }
+
+    /*  the start of the chat about a task  */
     server.route({
         method:  "POST",
         path:    "/task-chat/{id}",
         options: { payload: { parse: true, allow: "application/json" } },
         handler: async (request, h) => {
-            const id   = String(request.params.id)
-            const p    = request.payload as { tool?: unknown, cols?: unknown, rows?: unknown } | null
-            const cols = size(p?.cols)
-            const rows = size(p?.rows)
+            const id = String(request.params.id)
             if (!TaskFormat.TASK_ID_RE.test(id))
                 return h.response({ error: `chat: invalid task id "${id}"` }).code(400)
-            if (cols === null || rows === null)
-                return h.response({ error: `chat: invalid terminal size (expected 1 to ${SIZE_MAX})` }).code(400)
-            if (!pty.enabled)
-                return h.response({ error: pty.disabled }).code(403)
-            let tool: Tool
+            return start(request, h, `task:${id}`, (tool, cols, rows) => chatTaskStart(log, id, tool, cols, rows))
+        }
+    })
+
+    /*  the start of the board chat <name>, always with Claude (ignoring a requested agent tool)  */
+    server.route({
+        method:  "POST",
+        path:    "/board-chat/{name}",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: async (request, h) => {
+            const name = String(request.params.name)
             try {
-                tool = parseTool(typeof p?.tool === "string" ? p.tool : toolDflt)
+                validateSessionName(name)
             }
             catch (err: unknown) {
-                return h.response({ error: `chat: ${err instanceof Error ? err.message : String(err)}` }).code(400)
+                return h.response({ error: err instanceof Error ? err.message : String(err) }).code(400)
             }
-            const key   = chatKey(tool, `task:${id}`)
-            const route = pty.path(key)
-            const bases = colorBases(log)
-            const state = { url: `${route}?cap=${auth.capability(route)}`, neutral: bases.dim, accent: bases.accent }
-            if (pty.running(key))
-                return h.response(state)
-            if (pty.full())
-                return h.response({ error: "chat: too many running chats" }).code(429)
-            try {
-                await pty.start(key, await chatTaskStart(log, id, tool, cols, rows))
-            }
-            catch (err: unknown) {
-                const message = err instanceof Error ? err.message : String(err)
-                log.write("warning", message)
-                return h.response({ error: message }).code(500)
-            }
-            return h.response(state)
+            if (!PTY_KEY_RE.test(chatKey("claude", `board:${name}`)))
+                return h.response({ error: `chat: session name "${name}" too long` }).code(400)
+            return start(request, h, `board:${name}`, (_tool, cols, rows) => chatBoardChatStart(log, name, cols, rows), "claude")
         }
     })
 }
@@ -1138,7 +1193,7 @@ export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAu
     registerLoginRoutes(server, auth)
     registerViewRoutes(server, log, auth)
     registerUpdateRoutes(server, log)
-    registerStreamRoutes(server, log)
+    registerStreamRoutes(server, log, pty)
     registerChatRoutes(server, log, auth, pty)
 }
 

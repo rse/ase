@@ -18,18 +18,19 @@ import type { BoardCtx }                      from "./ase-task-board-tui-state.j
 import { handleMouse, handleKey }             from "./ase-task-board-tui-control.js"
 import { h, renderLanes, renderGraph, renderAgents, renderFlow, renderStats } from "./ase-task-board-tui-view.js"
 import { palette, applyPalette, cx }          from "./ase-task-board-tui-style.js"
-import { sanitize, renderDialog, renderConfirm, renderTransfer, renderAssign, renderPrompt, renderBusy } from "./ase-task-board-tui-popup.js"
+import { sanitize, renderDialog, renderConfirm, renderTransfer, renderAssign, renderPrompt, renderNewChat, renderBusy } from "./ase-task-board-tui-popup.js"
 import { useMouseReports }                    from "./ase-task-board-tui-hooks.js"
 import {
-    renderEditorPane, renderChatPane, renderEditorWindow, renderFrame, paneLines, windowLines, windowLayout
+    renderEditorPane, renderChatPane, renderEditorWindow, renderFrame, renderChats, paneLines, windowLines, windowLayout, chatsLines
 }                                             from "./ase-task-board-tui-term.js"
 import { ptyTermProbe }                       from "./ase-pty-term.js"
 
 /*  render the header, enclosed on its left and right side by the upward lines of the rule below
-    it, with the view value and the filter field (disabled in the agents view and the agent graph,
-    which are not filtered) in boxes of their own, so that they are measurable for the mouse
-    hit-testing; the parts are centered as a single box, as centering them individually places
-    them on half columns, which rounds the text and box parts apart by one column  */
+    it, with the view value and the filter field (disabled in the agents view, the agent graph,
+    and the chats view, which are not filtered) in boxes of their own, so that they are
+    measurable for the mouse hit-testing; the parts are centered as a single box, as centering
+    them individually places them on half columns, which rounds the text and box parts apart by
+    one column  */
 const renderHeader = (ctx: BoardCtx, project: string) => {
     const { board, view, filter, typing, dim, headRef, carry } = ctx
 
@@ -40,8 +41,8 @@ const renderHeader = (ctx: BoardCtx, project: string) => {
     const tasks = [ ...board.cards.values() ].filter((c) => !board.context.has(c.id))
     const field = (sanitize(filter) + (typing ? "▏" : "")).slice(-14).padEnd(14)
 
-    /*  the filter field is disabled (and dimmed) in the agents view and the agent graph, which are not filtered  */
-    const off   = view === "agents" || view === "flow"
+    /*  the filter field is disabled (and dimmed) in the agents view, the agent graph, and the chats view, which are not filtered  */
+    const off   = view === "agents" || view === "flow" || view === "chats"
 
     /*  the view value, centered within the fixed width of the longest view name  */
     const viewW = Math.max(...Object.values(viewLabels).map((v) => v.length))
@@ -100,9 +101,9 @@ const renderStatus = (ctx: BoardCtx) => {
 /*  render the whole screen  */
 const renderScreen = (ctx: BoardCtx, project: string) => {
     const {
-        columns, rows, all, board, surface, view, dialog, notice, confirm, transfer, assign, prompt,
+        columns, rows, all, board, surface, view, dialog, notice, confirm, transfer, assign, prompt, newChat,
         tabLabels, dialogW, dialogSel, dialogLines, dialogDiff, transferCard, transferList, dim, busy, busyTick,
-        watched, panes, geo, inDialog
+        watched, panes, geo, inDialog, chatShown, chatsGeo, boardH
     } = ctx
 
     /*  refuse to draw into a too small window (the highest popups, the assign popup and the prompt
@@ -112,11 +113,12 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
         return h(Box, { width: columns, height: rows, justifyContent: "center", alignItems: "center" },
             h(Text, cx("signal"), `window too small (${columns}×${rows}) — needs at least 40×18`))
 
-    /*  the panes of the read dialog: the editor pane replacing its plan, and the chat pane below
-        resp. beside it, with the key hints of the focused pane  */
+    /*  the panes of the read dialog: the editor pane replacing its plan, and the chat pane (of its
+        task, as the one of a board chat is shown by the chats view) below resp. beside it, with the
+        key hints of the focused pane  */
     const edFocus  = panes.focus === "editor" && !panes.modal.current
     const editor   = panes.editor !== null && inDialog ? renderEditorPane(panes.editor, geo.plan.w, geo.plan.h, edFocus) : null
-    const pane     = panes.chat !== null && geo.chat !== null ? {
+    const pane     = panes.chat !== null && panes.chat.target.task !== null && geo.chat !== null ? {
         below: panes.place === "below",
         size:  panes.place === "below" ? geo.plan.h : geo.plan.w,
         rows:  renderChatPane(panes.chat, geo.chat.bar.w, geo.chat.bar.h + geo.chat.term.h, panes.place)
@@ -125,13 +127,15 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
     const paneKeys = panes.focus === "chat" ? `⌥Y: switch focus · ⌥X: suspend chat · ⌥+/⌥-: resize chat · ${scrolls}` :
         panes.focus === "editor" ? `${panes.chat !== null ? "⌥Y: switch focus · " : ""}write and quit the editor to save the task` : null
 
-    /*  the frame of the focused pane, over the read dialog resp. the window of a new task  */
-    const frame    = dialog !== null && panes.focus === "chat" && geo.chat !== null ?
+    /*  the frame of the focused pane, over the read dialog, the window of a new task, resp. the chats view  */
+    const frame    = dialog !== null && panes.focus === "chat" && pane !== null && geo.chat !== null ?
         renderFrame(geo.chat.term, paneLines(columns, rows, geo.width, true, panes.layout, geo.foot)) :
         dialog !== null && panes.focus === "editor" && inDialog ?
-            renderFrame(geo.plan, paneLines(columns, rows, geo.width, panes.chat !== null, panes.layout, geo.foot)) :
+            renderFrame(geo.plan, paneLines(columns, rows, geo.width, pane !== null, panes.layout, geo.foot)) :
             panes.focus === "editor" && panes.editor !== null && !inDialog ?
-                renderFrame(windowLayout(columns, rows).body, windowLines(columns, rows)) : []
+                renderFrame(windowLayout(columns, rows).body, windowLines(columns, rows)) :
+                dialog === null && view === "chats" && panes.focus === "chat" && chatShown !== "" ?
+                    renderFrame(chatsGeo.term, chatsLines(columns, chatsGeo.body.y - 1, boardH)) : []
 
     /*  the dialog and popups on top of the screen  */
     const overlays = [
@@ -170,6 +174,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
             renderTransfer(transfer.id, transferCard.status, transferList, transfer.at, columns, rows) : null,
         assign !== null ? renderAssign(assign, assignChoices(assign), assignUnknown(assign), columns, rows) : null,
         prompt !== null ? renderPrompt(prompt, columns, rows, prompt.request !== null ? requestChoices(prompt.request) : []) : null,
+        newChat !== null ? renderNewChat(newChat, columns, rows) : null,
         busy !== null ? renderBusy(busy.label, busy.since, busyTick, columns, rows) : null
     ]
 
@@ -187,7 +192,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
             h(Text, cx("signal", "truncate", dim && "dimmed"),
                 board.warnings.length > 0 ? `⚠ ${board.warnings.map(sanitize).join(" · ")}` : " ")),
         ...(view === "lanes" ? renderLanes(ctx) : view === "graph" ? renderGraph(ctx) : view === "stats" ? renderStats(ctx) :
-            view === "flow" ? renderFlow(ctx) : renderAgents(ctx))
+            view === "flow" ? renderFlow(ctx) : view === "chats" ? renderChats(ctx) : renderAgents(ctx))
             .filter((el) => surface.keys || !String(el.key).startsWith("keys")),
 
         /*  the horizontal rule between the key hints and the status line, turning downward with rounded corners at both ends  */

@@ -216,8 +216,10 @@ export class PtyHost {
     private timer:      ReturnType<typeof setInterval>
 
     /*  <busy> tells whether the program of a session is working, which then keeps running without
-        a client beyond its idle time (until it is done)  */
-    constructor (private log: Log, private label: string, private busy: (key: string) => boolean = () => false) {
+        a client beyond its idle time (until it is done), and <changed> is called once the
+        running sessions changed (a session started, ended, or was forgotten)  */
+    constructor (private log: Log, private label: string, private busy: (key: string) => boolean = () => false,
+        private changed: () => void = () => {}) {
         this.timer = setInterval(() => { this.keepalive() }, PING_MS)
         this.timer.unref()
     }
@@ -238,6 +240,11 @@ export class PtyHost {
     }
     full (): boolean {
         return [ ...this.sessions.values() ].filter((s) => s.child !== null || s.pending !== null).length >= SESSIONS_MAX
+    }
+
+    /*  the keys of the running sessions, in the order of their first start  */
+    keys (): string[] {
+        return [ ...this.sessions ].filter(([ , s ]) => s.child !== null || s.pending !== null).map(([ key ]) => key)
     }
 
     /*  start a session, unless it runs already, where an ended session is cleared on its clients,
@@ -289,6 +296,7 @@ export class PtyHost {
             session.pending = { spec, pty, timer: setTimeout(() => { this.launch(key, session) }, START_MS) }
             this.idle(key, session)
         }
+        this.changed()
         return true
     }
 
@@ -318,6 +326,7 @@ export class PtyHost {
             this.log.write("info", `${this.label}: "${key}" ended (exit code ${code})`)
             this.send(session, JSON.stringify({ type: "exit", code }))
             this.idle(key, session)
+            this.changed()
         }
 
         /*  start the program  */
@@ -545,6 +554,7 @@ export class PtyHost {
         }
         if (this.sessions.get(key) === s)
             this.sessions.delete(key)
+        this.changed()
     }
 
     /*  ping all clients, terminating those which have not answered the previous ping  */

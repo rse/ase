@@ -12,8 +12,8 @@
     z-index: 10
 
 /*  the confirmation of a task deletion, the transfer popup, the assign popup,
-    the prompt popup, and the busy popup: a small box, centered over everything  */
-#confirm, #transfer, #assign, #prompt, #busy
+    the prompt popup, the new chat popup, and the busy popup: a small box, centered over everything  */
+#confirm, #transfer, #assign, #prompt, #newchat, #busy
     position: fixed
     inset: 0
     display: flex
@@ -203,8 +203,9 @@
     with the assignee field in the style of the request name field of the prompt popup (in
     signal color, as it is always focused), with a marker of an unknown assignee, and with
     the drop-down of the suggested assignees (with the icons of their kind) directly below
-    it, which stays in the flow of the popup, as it is always shown  */
-#assign
+    it, which stays in the flow of the popup, as it is always shown (the new chat popup shares
+    all but the latter two with its name field)  */
+#assign, #newchat
     .box
         border-color: var(--c-accent)
     .ask
@@ -429,60 +430,6 @@
             margin-right: 6px
             font-size: 1rem
 
-    /*  the tabs: the task plan, followed by its attachments, all filled,
-        the selected one in signal color, the others in accent color  */
-    .dtabs
-        position: relative
-        display: flex
-        align-items: center
-        gap: 6px
-        padding: 4px 20px
-        background: var(--c-ground)
-        border-bottom: 1px solid var(--c-fill)
-
-        /*  the scroll arrows sit in the side paddings, so the tabs start
-            in the same left column as the other rows of the dialog  */
-        .tarr
-            position: absolute
-            top: 50%
-            transform: translateY(-50%)
-            border: 0
-            background: none
-            padding: 0
-            cursor: pointer
-            color: var(--c-mute)
-            font-size: 0.875rem
-            &:first-child
-                left: 5px
-            &:last-child
-                right: 5px
-        .tlist
-            flex: 1
-            min-width: 0
-            display: flex
-            gap: 6px
-            overflow-x: auto
-            scrollbar-width: none
-            &::-webkit-scrollbar
-                display: none
-        .tab
-            flex-shrink: 0
-            border: 1px solid var(--c-accent)
-            border-radius: 4px
-            padding: 1px 8px
-            background: var(--c-accent)
-            color: var(--c-paper)
-            font: inherit
-            font-size: 0.875rem
-            white-space: nowrap
-            cursor: pointer
-            &.sel
-                border-color: var(--c-signal)
-                background: var(--c-signal)
-                font-weight: bold
-            &:hover
-                opacity: 0.8
-
     /*  the content: the task plan (or its editor) and the chat below it, filling the remaining
         height of the fixed-height dialog  */
     .dbody
@@ -614,7 +561,62 @@
         text-align: center
         align-content: center
 
-/*  the icon buttons of the header of the task dialog and of the bar of its chat,
+/*  the tabs: the task plan, followed by its attachments, all filled,
+    the selected one in signal color, the others in accent color
+    (outside the task dialog, too, as the button bar of a chat)  */
+.dtabs
+    position: relative
+    display: flex
+    align-items: center
+    gap: 6px
+    padding: 4px 20px
+    background: var(--c-ground)
+    border-bottom: 1px solid var(--c-fill)
+
+    /*  the scroll arrows sit in the side paddings, so the tabs start
+        in the same left column as the other rows of the dialog  */
+    .tarr
+        position: absolute
+        top: 50%
+        transform: translateY(-50%)
+        border: 0
+        background: none
+        padding: 0
+        cursor: pointer
+        color: var(--c-mute)
+        font-size: 0.875rem
+        &:first-child
+            left: 5px
+        &:last-child
+            right: 5px
+    .tlist
+        flex: 1
+        min-width: 0
+        display: flex
+        gap: 6px
+        overflow-x: auto
+        scrollbar-width: none
+        &::-webkit-scrollbar
+            display: none
+    .tab
+        flex-shrink: 0
+        border: 1px solid var(--c-accent)
+        border-radius: 4px
+        padding: 1px 8px
+        background: var(--c-accent)
+        color: var(--c-paper)
+        font: inherit
+        font-size: 0.875rem
+        white-space: nowrap
+        cursor: pointer
+        &.sel
+            border-color: var(--c-signal)
+            background: var(--c-signal)
+            font-weight: bold
+        &:hover
+            opacity: 0.8
+
+/*  the icon buttons of the header of the task dialog and of the bar of a chat,
     each in a small rounded box with a grey border  */
 .dbtn
     min-width: 24px

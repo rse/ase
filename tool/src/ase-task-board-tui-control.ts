@@ -14,10 +14,10 @@ import type { PromptFocus }                   from "./ase-task-board-tui-model.j
 import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
 import { gridColumns }                        from "./ase-task-board-tui-view.js"
 import {
-    refSegs, tabFirst, tabLayout, confirmBox, transferBox, assignBox, promptBox, promptIgnored, promptNext, dropFirst,
+    refSegs, tabFirst, tabLayout, confirmBox, transferBox, assignBox, promptBox, promptIgnored, promptNext, dropFirst, newChatBox,
     CONFIRM_BUTTON, DIALOG_CLOSE, DROP_ROWS
 }                                             from "./ase-task-board-tui-popup.js"
-import { paneBar }                            from "./ase-task-board-tui-term.js"
+import { paneBar, chatsTabs }                 from "./ase-task-board-tui-term.js"
 import type { TermArea }                      from "./ase-task-board-tui-term.js"
 
 /*  cancel moving the carried task (if any), returning the selection to the task at its
@@ -31,22 +31,19 @@ const cancelCarry = (ctx: BoardCtx): void => {
     setNotice(`moving task "${carry.id}" cancelled`)
 }
 
-/*  handle a mouse press onto the read dialog, its button bar, its chat pane, or its editor pane  */
-const handleDialogMouse = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>, btn: number, mx: number, my: number): void => {
-    const { columns, all, setDialog, setNotice, dialogW, tabLabels, dialogSel, dialogScroll, watched, panes, areas } = ctx
-
-    /*  a click onto an item of the button bar of the chat pane presses it, a click into a pane
-        focuses it (where the input of a focused pane passes on the mouse reports into it, and
-        else the wheel scrolls the scrollback of the chat pane), and while the editor pane runs,
-        a click elsewhere is refused, as the dialog has to stay open, and else focuses the dialog  */
+/*  handle a mouse press onto the button bar of the chat pane (pressing its item), resp. into a
+    pane (focusing it, where the input of a focused pane passes on the mouse reports into it, and
+    else the wheel scrolls the scrollback of the chat pane), answering whether it was one of them  */
+const handlePaneMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): boolean => {
+    const { panes, areas } = ctx
     const inside = (area: TermArea | null) =>
         area !== null && mx >= area.x && mx < area.x + area.w && my >= area.y && my < area.y + area.h
-    if (inside(areas.bar)) {
-        const item = paneBar(areas.bar!.w, panes.place).find((it) =>
+    if (inside(areas.bar) && panes.chat !== null) {
+        const item = paneBar(areas.bar!.w, panes.place, panes.chat.target).find((it) =>
             mx >= areas.bar!.x + it.x && mx < areas.bar!.x + it.x + it.text.length)
         if (btn === 0 && item !== undefined)
             panes.press(item.action)
-        return
+        return true
     }
     for (const kind of [ "chat", "editor" ] as const) {
         if (!inside(areas[kind]))
@@ -55,8 +52,46 @@ const handleDialogMouse = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]
             panes.setFocus(kind)
         else if ((btn === 64 || btn === 65) && kind === "chat" && panes.focus !== kind)
             panes.scroll(btn === 64 ? -3 : 3)
+        return true
+    }
+    return false
+}
+
+/*  handle a mouse press onto the chats view: onto its panes (see "handlePaneMouse"), resp. onto
+    its tab bar (a tab shows its board chat, the scroll arrows show the previous resp. next one,
+    and the tab starting a new chat opens the new chat popup), where any other click focuses the
+    board  */
+const handleChatsMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): void => {
+    const { panes, chats, chatShown, chatsGeo, showBoardChat, selectBoardChat, startNewChat } = ctx
+    if (handlePaneMouse(ctx, btn, mx, my) || btn !== 0)
+        return
+    const area = chatsGeo.tabs
+    if (my === area.y && mx >= area.x && mx < area.x + area.w) {
+        const tabs = chatsTabs(chats?.names ?? [], chatShown, area.w)
+        const x    = mx - area.x
+        const item = tabs.items.find((it) => x >= it.x && x < it.x + it.text.length)
+        if (item !== undefined && item.index === tabs.chats.length)
+            startNewChat()
+        else if (item !== undefined)
+            showBoardChat(tabs.chats[item.index], false)
+        else if (x === 0 && tabs.less)
+            selectBoardChat(-1)
+        else if (x === area.w - 1 && tabs.more)
+            selectBoardChat(1)
         return
     }
+    panes.setFocus("dialog")
+}
+
+/*  handle a mouse press onto the read dialog, its button bar, its chat pane, or its editor pane  */
+const handleDialogMouse = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>, btn: number, mx: number, my: number): void => {
+    const { columns, all, setDialog, setNotice, dialogW, tabLabels, dialogSel, dialogScroll, watched, panes } = ctx
+
+    /*  a click onto the button bar or into a pane (see "handlePaneMouse"), and while the editor
+        pane runs, a click elsewhere is refused, as the dialog has to stay open, and else focuses
+        the dialog  */
+    if (handlePaneMouse(ctx, btn, mx, my))
+        return
     if (panes.editor !== null) {
         if (btn === 0)
             setNotice("write and quit the editor first to save the task")
@@ -118,8 +153,24 @@ const handlePopupMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): b
     const {
         columns, rows, dialog, setNotice, confirm, answerConfirm, transfer, setTransfer,
         assign, setAssign, assignTo, prompt, setPrompt, cancelPrompt, submitPrompt,
-        transferList, transferTo
+        transferList, transferTo, newChat, setNewChat, cancelNewChat, submitNewChat
     } = ctx
+
+    if (newChat !== null) {
+        /*  a click onto the start or cancel button of the new chat popup presses it, a click onto
+            the input box of the name focuses it, and a click outside the popup cancels  */
+        const box = newChatBox(columns, rows)
+        if (btn !== 0)
+            return true
+        if (my === box.buttonY && mx >= box.startX && mx < box.startX + box.startW)
+            submitNewChat()
+        else if ((my === box.buttonY && mx >= box.cancelX && mx < box.cancelX + box.cancelW)
+            || mx < box.left || mx >= box.left + box.width || my < box.top || my >= box.top + box.height)
+            cancelNewChat()
+        else if (mx >= box.nameX && mx < box.nameX + box.nameW && my >= box.nameY - 1 && my <= box.nameY + 1)
+            setNewChat({ ...newChat, focus: "name" })
+        return true
+    }
 
     if (prompt !== null) {
         /*  a click onto a suggested request name of the drop-down picks it (and switches to the
@@ -216,95 +267,13 @@ const showAgent = (ctx: BoardCtx, id: string): void => {
     ctx.setView("agents")
 }
 
-/*  handle a mouse press (0-based column/row, button 0: left press,
-    64/65: wheel up/down): a click selects the clicked task and a double click
-    opens it, while a click onto its " X " closes an open task view, a click onto a
-    predecessor/successor id jumps to its task view, and the wheel scrolls it  */
-export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): void => {
+/*  handle a left click (resp. a double click) onto the agent graph, the lane view, or the
+    dependency graph, selecting (resp. opening) the clicked agent card, phase, lane, or task  */
+const handleBoardClick = (ctx: BoardCtx, mx: number, my: number, double: boolean): void => {
     const {
-        board, surface, view, setFilter, typing, setTyping, sel, setSel, setDialog, scroll, layout,
-        carry, lastClick, cardBoxes, laneBoxes, groupBoxes, headBoxes, agentBoxes, boxAt, graphView, toggle, grown, setGrow,
-        cycleView, agentList, agentIdx, selectAgent, scrollLog, rangeBoxes, setRange, flowLayout, setFlowSel, scrollFlow, panes, inDialog
+        board, surface, view, sel, setSel, setDialog, scroll, layout, carry, cardBoxes, laneBoxes,
+        groupBoxes, boxAt, graphView, toggle, grown, setGrow, flowLayout, setFlowSel
     } = ctx
-
-    /*  the window of the editor pane of a new task takes all mouse reports (see "useTermPanes")  */
-    if (panes.editor !== null && !inDialog)
-        return
-    if (handlePopupMouse(ctx, btn, mx, my))
-        return
-
-    /*  a click onto the view value of the header switches the view, a click
-        onto the filter field starts typing into it, a click onto its clear
-        button clears it (both unless a task is moved), and any other click ends
-        typing (keeping the filter query)  */
-    const head = btn === 0 ? boxAt(headBoxes.current, mx, my) : undefined
-    if (typing && head !== "filter")
-        setTyping(false)
-    if (head === "clear") {
-        if (view !== "agents" && view !== "flow" && carry === null)
-            setFilter("")
-        return
-    }
-    if (head === "view") {
-        cancelCarry(ctx)
-        cycleView()
-        return
-    }
-
-    /*  in the agents view, the wheel scrolls the log of the detail view
-        and a click onto the card of an agent selects the agent  */
-    if (view === "agents") {
-        if (btn === 64 || btn === 65)
-            scrollLog(btn === 64 ? -3 : 3)
-        else if (btn === 0) {
-            const id = boxAt(agentBoxes.current, mx, my)
-            const k  = agentList.findIndex((agent) => agent.id === id)
-            if (k >= 0 && k !== agentIdx)
-                selectAgent(k - agentIdx)
-        }
-        return
-    }
-    if (head === "filter") {
-        if (carry === null && view !== "flow")
-            setTyping(true)
-        return
-    }
-    if (view === "stats") {
-        /*  a click onto a time range button of the statistics view selects the time range  */
-        const range = btn === 0 ? boxAt(rangeBoxes.current, mx, my) : undefined
-        if (range !== undefined)
-            setRange(range)
-        return
-    }
-    if ((btn === 64 || btn === 65) && view === "flow") {
-        /*  the wheel scrolls the viewport of the agent graph  */
-        scrollFlow(0, btn === 64 ? -3 : 3)
-        return
-    }
-    if ((btn === 64 || btn === 65) && view === "lanes") {
-        /*  the wheel over a lane scrolls it, by stepping the selection
-            through its cards (entering the lane at its first card)  */
-        const at = boxAt(laneBoxes.current, mx, my)
-        if (at === undefined)
-            return
-        const [ g, l ] = at.split(":").map(Number)
-        const lane = board.groups[g].lanes[l]
-        const list = board.lanes.get(lane.status) ?? []
-        if (list.length === 0 || surface.minimized.includes(lane.status) || surface.collapsed.includes(board.groups[g].title))
-            return
-        const idx  = sel.g === g && sel.l === l ? list.findIndex((c) => c.id === sel.id) : -1
-        const next = idx < 0 ? 0 : Math.max(0, Math.min(list.length - 1, idx + (btn === 64 ? -1 : 1)))
-        setSel({ g, l, id: list[next].id })
-        return
-    }
-    if (btn !== 0)
-        return
-
-    /*  detect a double click: a second left click onto the same cell within 400ms  */
-    const now    = Date.now()
-    const last   = lastClick.current
-    const double = last !== null && last.x === mx && last.y === my && now - last.at <= 400
-    lastClick.current = double ? null : { x: mx, y: my, at: now }
 
     /*  in the agent graph, a click selects the agent card or state under it (mapped into
         the graph grid via the measured viewport origin), and a double click onto an agent
@@ -381,6 +350,106 @@ export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number):
         if (double)
             setDialog({ id: hit, tab: 0, first: 0, scrolls: {} })
     }
+}
+
+/*  handle a mouse press (0-based column/row, button 0: left press,
+    64/65: wheel up/down): a click selects the clicked task and a double click
+    opens it, while a click onto its " X " closes an open task view, a click onto a
+    predecessor/successor id jumps to its task view, and the wheel scrolls it  */
+export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): void => {
+    const {
+        board, surface, view, setFilter, typing, setTyping, sel, setSel, carry, lastClick, laneBoxes, headBoxes,
+        agentBoxes, boxAt, cycleView, agentList, agentIdx, selectAgent, scrollLog, rangeBoxes, setRange, scrollFlow,
+        panes, inDialog
+    } = ctx
+
+    /*  the window of the editor pane of a new task takes all mouse reports (see "useTermPanes")  */
+    if (panes.editor !== null && !inDialog)
+        return
+    if (handlePopupMouse(ctx, btn, mx, my))
+        return
+
+    /*  a click onto the view value of the header switches the view, a click
+        onto the filter field starts typing into it, a click onto its clear
+        button clears it (both unless a task is moved), and any other click ends
+        typing (keeping the filter query)  */
+    const head = btn === 0 ? boxAt(headBoxes.current, mx, my) : undefined
+    if (typing && head !== "filter")
+        setTyping(false)
+    if (head === "clear") {
+        if (view !== "agents" && view !== "flow" && view !== "chats" && carry === null)
+            setFilter("")
+        return
+    }
+    if (head === "view") {
+        cancelCarry(ctx)
+        cycleView()
+        return
+    }
+
+    /*  in the chats view, a click operates its tab bar or its chat pane  */
+    if (view === "chats") {
+        if (head === undefined)
+            handleChatsMouse(ctx, btn, mx, my)
+        return
+    }
+
+    /*  in the agents view, the wheel scrolls the log of the detail view
+        and a click onto the card of an agent selects the agent  */
+    if (view === "agents") {
+        if (btn === 64 || btn === 65)
+            scrollLog(btn === 64 ? -3 : 3)
+        else if (btn === 0) {
+            const id = boxAt(agentBoxes.current, mx, my)
+            const k  = agentList.findIndex((agent) => agent.id === id)
+            if (k >= 0 && k !== agentIdx)
+                selectAgent(k - agentIdx)
+        }
+        return
+    }
+    if (head === "filter") {
+        if (carry === null && view !== "flow")
+            setTyping(true)
+        return
+    }
+    if (view === "stats") {
+        /*  a click onto a time range button of the statistics view selects the time range  */
+        const range = btn === 0 ? boxAt(rangeBoxes.current, mx, my) : undefined
+        if (range !== undefined)
+            setRange(range)
+        return
+    }
+    if ((btn === 64 || btn === 65) && view === "flow") {
+        /*  the wheel scrolls the viewport of the agent graph  */
+        scrollFlow(0, btn === 64 ? -3 : 3)
+        return
+    }
+    if ((btn === 64 || btn === 65) && view === "lanes") {
+        /*  the wheel over a lane scrolls it, by stepping the selection
+            through its cards (entering the lane at its first card)  */
+        const at = boxAt(laneBoxes.current, mx, my)
+        if (at === undefined)
+            return
+        const [ g, l ] = at.split(":").map(Number)
+        const lane = board.groups[g].lanes[l]
+        const list = board.lanes.get(lane.status) ?? []
+        if (list.length === 0 || surface.minimized.includes(lane.status) || surface.collapsed.includes(board.groups[g].title))
+            return
+        const idx  = sel.g === g && sel.l === l ? list.findIndex((c) => c.id === sel.id) : -1
+        const next = idx < 0 ? 0 : Math.max(0, Math.min(list.length - 1, idx + (btn === 64 ? -1 : 1)))
+        setSel({ g, l, id: list[next].id })
+        return
+    }
+    if (btn !== 0)
+        return
+
+    /*  detect a double click: a second left click onto the same cell within 400ms  */
+    const now    = Date.now()
+    const last   = lastClick.current
+    const double = last !== null && last.x === mx && last.y === my && now - last.at <= 400
+    lastClick.current = double ? null : { x: mx, y: my, at: now }
+
+    handleBoardClick(ctx, mx, my, double)
 }
 
 /*  handle a key press onto the prompt popup  */
@@ -477,18 +546,96 @@ const handlePromptKey = (ctx: BoardCtx, prompt: NonNullable<BoardCtx["prompt"]>,
         insert(input.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n]/gu, " "))
 }
 
+/*  answer the new chat popup: TAB resp. Shift+TAB switch the focus to the next resp. previous
+    field (the name, and the start and cancel buttons), ESC cancels in every field, and on a
+    button RETURN (or SPACE) presses it and the left/right arrows switch between both, while on
+    the name RETURN starts the chat, BACKSPACE removes the last character, and all other input
+    is appended (without control characters, up to the length the service accepts at most)  */
+const handleNewChatKey = (ctx: BoardCtx, newChat: NonNullable<BoardCtx["newChat"]>, input: string, key: Key): void => {
+    const { setNewChat, cancelNewChat, submitNewChat } = ctx
+    const fields = [ "name", "start", "cancel" ] as const
+    if (key.tab) {
+        const i = fields.indexOf(newChat.focus)
+        setNewChat({ ...newChat, focus: fields[(i + (key.shift ? fields.length - 1 : 1)) % fields.length] })
+    }
+    else if (key.escape)
+        cancelNewChat()
+    else if (newChat.focus !== "name") {
+        if ((key.return || input === " ") && newChat.focus === "start")
+            submitNewChat()
+        else if (key.return || input === " ")
+            cancelNewChat()
+        else if (key.leftArrow || key.rightArrow)
+            setNewChat({ ...newChat, focus: newChat.focus === "start" ? "cancel" : "start" })
+    }
+    else if (key.return)
+        submitNewChat()
+    else if (key.backspace || key.delete)
+        setNewChat({ ...newChat, name: [ ...newChat.name ].slice(0, -1).join("") })
+    else if (!key.ctrl && !key.meta && input.replace(/\p{Cc}/gu, "") !== "")
+        setNewChat({ ...newChat, name: (newChat.name + input.replace(/\p{Cc}/gu, "")).slice(0, 100) })
+}
+
+/*  answer the assign popup: TAB resp. Shift+TAB switch the focus to the next resp. previous
+    field (the assignee, and the assign and cancel buttons), ESC cancels in every field,
+    and on a button RETURN (or SPACE) presses it and the left/right arrows switch between
+    both, while on the assignee RETURN assigns the task to it, the up/down arrows cycle
+    through the suggested assignees of the drop-down (matching the assignee as last typed),
+    BACKSPACE removes the last character, and all other input is appended (without control
+    characters and commas)  */
+const handleAssignKey = (ctx: BoardCtx, assign: NonNullable<BoardCtx["assign"]>, input: string, key: Key): void => {
+    const { setNotice, setAssign, assignTo } = ctx
+    const choices = assignChoices(assign).map((choice) => choice.name)
+    const name    = (value: string, typed = value) => setAssign({ ...assign, name: value, typed })
+    const fields  = [ "name", "assign", "cancel" ] as const
+    const cancel  = () => {
+        setNotice(`assigning task "${assign.id}" cancelled`)
+        setAssign(null)
+    }
+    if (key.tab) {
+        const i = fields.indexOf(assign.focus)
+        setAssign({ ...assign, focus: fields[(i + (key.shift ? fields.length - 1 : 1)) % fields.length] })
+    }
+    else if (key.escape)
+        cancel()
+    else if (assign.focus !== "name") {
+        if ((key.return || input === " ") && assign.focus === "assign")
+            assignTo(assign.id, assign.name)
+        else if (key.return || input === " ")
+            cancel()
+        else if (key.leftArrow || key.rightArrow)
+            setAssign({ ...assign, focus: assign.focus === "assign" ? "cancel" : "assign" })
+    }
+    else if (key.return)
+        assignTo(assign.id, assign.name)
+    else if ((key.upArrow || key.downArrow) && choices.length > 0) {
+        const i = choices.indexOf(assign.name)
+        const n = choices.length
+        name(choices[i < 0 ? (key.upArrow ? n - 1 : 0) : (i + (key.upArrow ? n - 1 : 1)) % n], assign.typed)
+    }
+    else if (key.backspace || key.delete)
+        name([ ...assign.name ].slice(0, -1).join(""))
+    else if (!key.ctrl && !key.meta && input.replace(/[\p{Cc},]/gu, "") !== "")
+        name(assign.name + input.replace(/[\p{Cc},]/gu, ""))
+}
+
 /*  handle a key press onto the confirmation popup, the transfer popup, the assign
     popup, the prompt popup, or the filter field (outside of the read dialog)  */
 const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
     const {
         dialog, setFilter, typing, setTyping, setNotice, confirm, setConfirm, answerConfirm,
-        transfer, setTransfer, transferList, transferTo, assign, setAssign, assignTo,
-        prompt
+        transfer, setTransfer, transferList, transferTo, assign, prompt, newChat
     } = ctx
 
     /*  operate the prompt popup  */
     if (prompt !== null) {
         handlePromptKey(ctx, prompt, input, key)
+        return
+    }
+
+    /*  answer the new chat popup (see "handleNewChatKey")  */
+    if (newChat !== null) {
+        handleNewChatKey(ctx, newChat, input, key)
         return
     }
 
@@ -531,46 +678,9 @@ const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
         return
     }
 
-    /*  answer the assign popup: TAB resp. Shift+TAB switch the focus to the next resp. previous
-        field (the assignee, and the assign and cancel buttons), ESC cancels in every field,
-        and on a button RETURN (or SPACE) presses it and the left/right arrows switch between
-        both, while on the assignee RETURN assigns the task to it, the up/down arrows cycle
-        through the suggested assignees of the drop-down (matching the assignee as last typed),
-        BACKSPACE removes the last character, and all other input is appended (without control
-        characters and commas)  */
+    /*  answer the assign popup (see "handleAssignKey")  */
     if (assign !== null) {
-        const choices = assignChoices(assign).map((choice) => choice.name)
-        const name    = (value: string, typed = value) => setAssign({ ...assign, name: value, typed })
-        const fields  = [ "name", "assign", "cancel" ] as const
-        const cancel  = () => {
-            setNotice(`assigning task "${assign.id}" cancelled`)
-            setAssign(null)
-        }
-        if (key.tab) {
-            const i = fields.indexOf(assign.focus)
-            setAssign({ ...assign, focus: fields[(i + (key.shift ? fields.length - 1 : 1)) % fields.length] })
-        }
-        else if (key.escape)
-            cancel()
-        else if (assign.focus !== "name") {
-            if ((key.return || input === " ") && assign.focus === "assign")
-                assignTo(assign.id, assign.name)
-            else if (key.return || input === " ")
-                cancel()
-            else if (key.leftArrow || key.rightArrow)
-                setAssign({ ...assign, focus: assign.focus === "assign" ? "cancel" : "assign" })
-        }
-        else if (key.return)
-            assignTo(assign.id, assign.name)
-        else if ((key.upArrow || key.downArrow) && choices.length > 0) {
-            const i = choices.indexOf(assign.name)
-            const n = choices.length
-            name(choices[i < 0 ? (key.upArrow ? n - 1 : 0) : (i + (key.upArrow ? n - 1 : 1)) % n], assign.typed)
-        }
-        else if (key.backspace || key.delete)
-            name([ ...assign.name ].slice(0, -1).join(""))
-        else if (!key.ctrl && !key.meta && input.replace(/[\p{Cc},]/gu, "") !== "")
-            name(assign.name + input.replace(/[\p{Cc},]/gu, ""))
+        handleAssignKey(ctx, assign, input, key)
         return
     }
 
@@ -848,10 +958,27 @@ const handleTaskKey = (ctx: BoardCtx, input: string, key: Key, target: string): 
     return true
 }
 
-/*  handle a key press within the agents view, the statistics view, or the agent graph  */
+/*  handle a key press within the agents view, the statistics view, the agent graph, or the chats view  */
 const handleViewKey = (ctx: BoardCtx, input: string, key: Key): void => {
-    const { view, toggleFlag, selectAgent, scrollLog, logH, stepRange, flowSel, setFlowSel, flowPlaces, scrollFlow, viewH } = ctx
-    if (view === "agents") {
+    const {
+        view, toggleFlag, selectAgent, scrollLog, logH, stepRange, flowSel, setFlowSel, flowPlaces, scrollFlow, viewH,
+        selectBoardChat, toggleBoardChat, focusBoardChat, startNewChat
+    } = ctx
+    if (view === "chats") {
+        /*  the left/right arrows show the previous/next board chat, "x" shows resp. suspends one,
+            RETURN focuses one, and "n" opens the new chat popup  */
+        if (key.leftArrow || key.rightArrow)
+            selectBoardChat(key.leftArrow ? -1 : 1)
+        else if (input === "x" && !key.shift)
+            toggleBoardChat()
+        else if (key.return)
+            focusBoardChat()
+        else if (input === "n" && !key.shift)
+            startNewChat()
+        else if (input === "?")
+            toggleFlag("keys")
+    }
+    else if (view === "agents") {
         /*  the arrows select an agent of the master list, while Shift with the arrows,
             PgUp/PgDn, and Home/End scroll the log of the detail view  */
         if ((key.upArrow || key.downArrow) && key.shift)
@@ -897,13 +1024,14 @@ const handleViewKey = (ctx: BoardCtx, input: string, key: Key): void => {
 export const handleKey = (ctx: BoardCtx, input: string, key: Key): void => {
     const {
         exit, board, surface, view, typing, setTyping, sel, setSel, dialog, setDialog, notice, setNotice,
-        carry, confirm, transfer, assign, prompt, mouse, setMouse, places, nodes, toggleFlag, startEdit, cycleView
+        carry, confirm, transfer, assign, prompt, newChat, mouse, setMouse, places, nodes, toggleFlag, startEdit, cycleView
     } = ctx
     if (notice !== null)
         setNotice(null)
 
-    /*  answer the deletion confirmation, the transfer popup, the assign popup, the prompt popup, or the filter field  */
-    if (confirm !== null || transfer !== null || assign !== null || prompt !== null || (typing && dialog === null)) {
+    /*  answer the deletion confirmation, the transfer popup, the assign popup, the prompt popup,
+        the new chat popup, or the filter field  */
+    if (confirm !== null || transfer !== null || assign !== null || prompt !== null || newChat !== null || (typing && dialog === null)) {
         handlePopupKey(ctx, input, key)
         return
     }
@@ -917,7 +1045,7 @@ export const handleKey = (ctx: BoardCtx, input: string, key: Key): void => {
     }
 
     /*  request an action on a task in every view (see "handleTaskKey")  */
-    const target = dialog !== null ? dialog.id : view === "agents" || view === "stats" || view === "flow" ? "" : sel.id
+    const target = dialog !== null ? dialog.id : view === "lanes" || view === "graph" ? sel.id : ""
     if (target !== "" && carry === null && handleTaskKey(ctx, input, key, target))
         return
     if (dialog !== null) {
@@ -929,7 +1057,7 @@ export const handleKey = (ctx: BoardCtx, input: string, key: Key): void => {
         return
     }
     if (input === "/") {
-        if (carry === null && view !== "agents" && view !== "flow")
+        if (carry === null && view !== "agents" && view !== "flow" && view !== "chats")
             setTyping(true)
         return
     }
@@ -940,7 +1068,7 @@ export const handleKey = (ctx: BoardCtx, input: string, key: Key): void => {
         cycleView(input === "V" || key.shift)
         return
     }
-    if (view === "agents" || view === "stats" || view === "flow") {
+    if (view !== "lanes" && view !== "graph") {
         handleViewKey(ctx, input, key)
         return
     }

@@ -49,6 +49,11 @@ export type AssignChoice = { name: string, kind: "none" | "user" | "agent" }
 export type AssignFocus  = "name" | "assign" | "cancel"
 export type AssignState  = { id: string, name: string, typed: string, choices: AssignChoice[], self: string, strict: boolean, focus: AssignFocus }
 
+/*  the new chat popup of the chats view: the name of the board chat to start (resp. to select,
+    if it runs already), and the focused field (the name, resp. the start or cancel button)  */
+export type NewChatFocus = "name" | "start" | "cancel"
+export type NewChatState = { name: string, focus: NewChatFocus }
+
 /*  the suggested assignees of the assign popup (with "none" first, then the users, then the
     agents, each sorted, where the users win on name clashes), and those matching the assignee
     as last typed (all of them for an empty or an exactly suggested assignee, to offer the

@@ -30,6 +30,11 @@ ChangeLog
     terminal panes (`@xterm/headless`) of the task dialog, like the web board, instead of taking over
     the terminal, focused via `Alt`+`Y`, and require `node-pty` and service authentication.
 
+-   FEATURE [code, docs]: Board Chats View of the Task Boards
+    The new last view of both task boards shows the board chats with `claude`, not bound to a task,
+    each a detachable session `board:<name>` of the service, started via its new route
+    `/board-chat/{name}`, and pushed to all boards over the event stream while running.
+
 -   IMPROVEMENT [code, docs]: Toned Colors of the Task Chats
     The task chats of both task boards quantize all colors of the agent tool onto a toned palette of
     the dim and accent colors of the board (via `quantone`, with the defaults of `ansi-quantone` and

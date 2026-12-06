@@ -126,11 +126,12 @@ export const boardFromWire = (wire: BoardWire): Board => {
 }
 
 /*  the per-surface view state: the shown view (the lanes, the dependency graph, the statistics, the agents,
-    or the agent graph), minimized lanes, collapsed phases, resized lanes (with their height weights),
-    whether the task titles, the key hints, and the standalone tasks of the graph are shown, and the
-    layout of the chat pane  */
-export type Surface     = { view: SurfaceView, minimized: string[], collapsed: string[], heights: Record<string, number>, titles: boolean, keys: boolean, standalone: boolean, chat: ChatLayout }
-export type SurfaceView = "lanes" | "graph" | "stats" | "agents" | "flow"
+    the agent graph, or the board chats), minimized lanes, collapsed phases, resized lanes (with their
+    height weights), whether the task titles, the key hints, and the standalone tasks of the graph are
+    shown, and the layout of the chat pane  */
+export type Surface       = { view: SurfaceView, minimized: string[], collapsed: string[], heights: Record<string, number>, titles: boolean, keys: boolean, standalone: boolean, chat: ChatLayout }
+export const surfaceViews = [ "lanes", "graph", "stats", "agents", "flow", "chats" ] as const
+export type SurfaceView   = typeof surfaceViews[number]
 
 /*  the displayed names of the views (the persisted view ids being kept short)  */
 export const viewLabels: Record<SurfaceView, string> = {
@@ -138,15 +139,18 @@ export const viewLabels: Record<SurfaceView, string> = {
     graph:  "task-graph",
     stats:  "task-stats",
     agents: "agent-logs",
-    flow:   "agent-graph"
+    flow:   "agent-graph",
+    chats:  "board-chats"
 }
 
-/*  the cycle order of the views (with the agent views only with an agent relay), and
-    the action of the key hint cycling them forward ("v") and backward ("V")  */
-export const viewOrder = (relay: boolean): SurfaceView[] =>
-    relay ? [ "lanes", "graph", "stats", "agents", "flow" ] : [ "lanes", "graph", "stats" ]
-export const viewCycleHint = (view: SurfaceView, relay: boolean): string => {
-    const views = viewOrder(relay)
+/*  the cycle order of the views (with the agent views only with an agent relay, and the chats view
+    only with enabled pseudo-terminal sessions of the service), and the action of the key hint
+    cycling them forward ("v") and backward ("V")  */
+export const viewOrder = (relay: boolean, chats: boolean): SurfaceView[] => [
+    "lanes", "graph", "stats", ...(relay ? [ "agents", "flow" ] as const : []), ...(chats ? [ "chats" ] as const : [])
+]
+export const viewCycleHint = (view: SurfaceView, relay: boolean, chats: boolean): string => {
+    const views = viewOrder(relay, chats)
     const i     = views.indexOf(view)
     return `view ${viewLabels[views[(i + 1) % views.length]]}/${viewLabels[views[(i + views.length - 1) % views.length]]}`
 }
@@ -256,7 +260,7 @@ export const CHAT_LAYOUT: ChatLayout = { place: "below", below: 0.55, beside: 0.
 
 /*  the valibot schema of the persisted board state  */
 const surfaceSchema = v.object({
-    view:       v.optional(v.picklist([ "lanes", "graph", "stats", "agents", "flow" ]), "lanes"),
+    view:       v.optional(v.picklist(surfaceViews), "lanes"),
     minimized:  v.optional(v.array(v.string()), []),
     collapsed:  v.optional(v.array(v.string()), []),
     heights:    v.optional(v.record(v.string(), v.pipe(v.number(), v.gtValue(0))), {}),
@@ -394,7 +398,7 @@ export class BoardState {
         })
     }
 
-    /*  set the shown view (lanes, graph, stats, agents, or flow)  */
+    /*  set the shown view (lanes, graph, stats, agents, flow, or chats)  */
     static setView (surface: StateSurface, view: SurfaceView): Promise<State> {
         return BoardState.update((state) => {
             state[surface].view = view

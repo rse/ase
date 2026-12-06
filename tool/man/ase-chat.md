@@ -63,8 +63,9 @@ chats without `--detachable` are available. The same holds for an
 `none`, see **ase-config**(1)).
 
 The chats about tasks of **ase-task-chat**(1) are chats in the named
-sessions `task:`*id*, which hence never clash with the sessions named
-by the user.
+sessions `task:`*id*, and the board chats of **ase-task-board**(1) are
+chats in the named sessions `board:`*name*, which hence both never
+clash with the sessions named by the user.
 
 ## OPTIONS
 

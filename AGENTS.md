@@ -163,11 +163,13 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         of each agent tool, for Codex created upfront through its app
         server, and the run of a detachable chat in a pseudo-terminal
         session of the service), where `task-chat` uses the named sessions
-        `task:<id>`, and `tool/src/ase-task-chat-buttons.ts`: the buttons of
-        the bar above the terminal of a task chat, sending keystrokes, and
-        `tool/src/ase-task-chat-colors.ts`: the colors of the terminal of a
-        task chat, quantized onto a toned palette (on `quantone`), both shared
-        by the web board client and the terminal board
+        `task:<id>` (and the task boards also start the board chats in the
+        sessions `board:<name>`), and `tool/src/ase-task-chat-buttons.ts`:
+        the buttons of the bar above the terminal of a task chat, sending
+        keystrokes, and `tool/src/ase-task-chat-colors.ts`: the colors of the
+        terminal of a task chat, quantized onto a toned palette (on
+        `quantone`), both shared by the web board client and the terminal
+        board
 
     -   `tool/src/ase-pty-*.ts`: the detachable pseudo-terminal sessions
         of the service: `pty-process` for the sessions of arbitrary programs
@@ -265,10 +267,11 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
             `task-board-tui-{model,hooks,state,control,view,popup,style,term}`, where
             `model` holds the pure types and helpers, `hooks` the sub-hooks,
             `state` the central state hook, and `term` the chat pane, an
-            emulated terminal of the task chat in a pseudo-terminal session
-            of the service, and the editor pane, the task plan editor of
-            `@rse/ink-editor`) for the terminal UI, accessing the task store
-            and the agent relay, and starting the task chat, exclusively
+            emulated terminal of the task chat (resp. of a board chat of the
+            chats view) in a pseudo-terminal session of the service, and the
+            editor pane, the task plan editor of `@rse/ink-editor`) for the
+            terminal UI, accessing the task store and the agent relay, and
+            starting the task and board chats, exclusively
             through the board API of the service via `task-board-client`
             (like the web board), and
             `task-board-web-server` for the board API and the browser UI,
@@ -276,10 +279,10 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
             `ase-task-board-web-client.{html,ts,vue,styl}`, a Vue
             application bundled by Vite, whose root component is split
             into the modules `task-board-web-client-{model,editor,chat,control}`
-            (shared state and service access, task plan editor, task chat
-            with its lazily loaded terminal emulator, and
+            (shared state and service access, task plan editor, task and
+            board chats with their lazily loaded terminal emulator, and
             actions and key dispatching) and the components
-            `task-board-web-client-{lanes,graph,flow,agents,stats,dialog,popup,title,chat}`,
+            `task-board-web-client-{lanes,graph,flow,agents,stats,chats,dialog,popup,title,chat}`,
             and whose stylesheet imports the styles of the other views
             and of the task dialog, its popups, and its chat from
             `task-board-web-client-{views,dialog,chat}.styl`

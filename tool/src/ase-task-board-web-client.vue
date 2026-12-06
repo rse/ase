@@ -29,6 +29,7 @@
         <BoardAgents />
         <BoardFlow />
         <BoardStats />
+        <BoardChats />
     </div>
     <!--  the horizontal scroll bar of the lanes view, resp. the info line
           of the graph view with the selected task and its status, of the agents
@@ -67,14 +68,16 @@ import BoardGraph                               from "./ase-task-board-web-clien
 import BoardAgents                              from "./ase-task-board-web-client-agents.vue"
 import BoardFlow                                from "./ase-task-board-web-client-flow.vue"
 import BoardStats                               from "./ase-task-board-web-client-stats.vue"
+import BoardChats                               from "./ase-task-board-web-client-chats.vue"
 import TaskDialog                               from "./ase-task-board-web-client-dialog.vue"
 import BoardPopup                               from "./ase-task-board-web-client-popup.vue"
 import {
-    board, actionError, actionNote, view, sel, drag, scroll, filter, filterEl, agents, agentSel, online, store, stats, statsRanges,
+    board, actionError, actionNote, view, sel, drag, scroll, filter, filterEl, agents, agentSel, chatsEnabled, online, store, stats, statsRanges,
     surface, titles, grown, agentLabel, cycleView, clearFilter, scrollBy, updateScroll, updateTabScroll,
     rowLanes, reload, login, startService, stopService, flowSel, flowAgents, viewLabels, viewCycleHint, watched, watchError, type AgentFlow, type View
 } from "./ase-task-board-web-client-model"
 import { stopEdit }                  from "./ase-task-board-web-client-editor"
+import { chatSel, chatFocused }      from "./ase-task-board-web-client-chat"
 import { controlStart, controlStop } from "./ase-task-board-web-client-control"
 
 /*  the number of open and of all tasks, for the header  */
@@ -87,7 +90,7 @@ const taskCount = computed(() => {
 const statsCount = computed(() => stats.value?.states.reduce((n, s) => n + s.count, 0) ?? 0)
 
 /*  whether the shown view is not filtered (and hence the filter field is disabled)  */
-const unfiltered = computed(() => view.value === "agents" || view.value === "flow")
+const unfiltered = computed(() => view.value === "agents" || view.value === "flow" || view.value === "chats")
 
 /*  whether a task is carried by the keyboard (disabling the filter field, like in the terminal board),
     and whether the filter field is focused (typed into)  */
@@ -132,7 +135,7 @@ const selStatus = computed(() => {
 })
 
 /*  the action of the key hint cycling the views forward and backward from a view  */
-const cycleHint = (v: View) => viewCycleHint(v, agents.value !== null)
+const cycleHint = (v: View) => viewCycleHint(v, agents.value !== null, chatsEnabled.value)
 
 /*  the status line and the key hints of the footer  */
 const warning   = computed(() => {
@@ -241,6 +244,19 @@ const hints     = computed(() => {
         { key: "Left-Drag",     action: "scroll canvas" }
     ], [
         { key: "v/V",           action: cycleHint("flow") },
+        { key: "U",             action: "copy login URL" },
+        { key: "L",             action: "cycle theme" },
+        { key: "?",             action: "hide key hints" }
+    ] ] : view.value === "chats" && chatFocused.value ? [ [
+        { key: "Alt+Y",         action: "switch focus" }
+    ], [
+        { key: "Alt+X",         action: "suspend chat" }
+    ] ] : view.value === "chats" ? [ [
+        { key: "←/→",           action: "select chat" },
+        { key: "n",             action: "new chat" },
+        ...(chatSel.value !== "" ? [ { key: "Alt+Y", action: "focus chat" } ] : [])
+    ], [
+        { key: "v/V",           action: cycleHint("chats") },
         { key: "U",             action: "copy login URL" },
         { key: "L",             action: "cycle theme" },
         { key: "?",             action: "hide key hints" }

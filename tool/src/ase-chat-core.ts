@@ -53,8 +53,8 @@ export const parseIdle = (value: string): number => {
     return Number(value)
 }
 
-/*  validate the name of a session given by the user (where the names of the sessions of
-    the task chats are "task:<task-id>", which hence never clash with them)  */
+/*  validate the name of a session given by the user (where the names of the sessions of the
+    task resp. board chats are "task:<task-id>" resp. "board:<name>", which never clash with them)  */
 export const validateSessionName = (name: string): void => {
     if (!/^[A-Za-z0-9#][A-Za-z0-9#_-]*$/.test(name))
         throw new Error(`chat: invalid session name "${name}" (expected [A-Za-z0-9#][A-Za-z0-9#_-]*)`)
@@ -294,32 +294,44 @@ export const chatBusyScan = (state: ChatBusy, data: Buffer): void => {
 export const chatKey = (tool: Tool, session: string): string =>
     `chat:${tool}:${session}`
 
-/*  the start of the detachable chat about the task <id> by the ASE service itself (for the web
-    board, see "ase-task-board-web-server"), in the same session as "ase task chat --detachable",
-    in a terminal with all colors (as all clients, terminals and browsers, are emulating xterm),
-    in the fixed light color theme of Claude, as the web board shows the chat on a light
-    background, and identified as Ghostty, which its emulator is built on (so the inline images
-    of ASE use the Kitty Graphics Protocol, which the emulator renders)  */
-export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: number, rows: number): Promise<PtySpec> => {
-    Task.validateId(id)
-    const { cli, args, cwd, env } = await chatPrepare({
-        tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable: true
-    })
+/*  the start of a detachable chat (see <opts>) by the ASE service itself (for the web board, see
+    "ase-task-board-web-server"), in a terminal with all colors (as all clients, terminals and
+    browsers, are emulating xterm), in the fixed light color theme of Claude, as the web board shows
+    the chat on a light background, and identified as Ghostty, which its emulator is built on (so
+    the inline images of ASE use the Kitty Graphics Protocol, which the emulator renders)  */
+const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows: number): Promise<PtySpec> => {
+    const { cli, args, cwd, env } = await chatPrepare(opts)
 
     /*  Claude in the task board terminals runs without the "CLAUDEX_FLAGS" of the user  */
-    if (tool === "claude")
+    if (opts.tool === "claude")
         delete env.CLAUDEX_FLAGS
     const cfg = new Config("config", configSchema, log)
     cfg.read()
     return {
         file: cli,
-        args: [ ...args, ...(tool === "claude" ? [ "--settings", JSON.stringify({ theme: "light" }) ] : []) ],
+        args: [ ...args, ...(opts.tool === "claude" ? [ "--settings", JSON.stringify({ theme: "light" }) ] : []) ],
         cwd,
         env:  { ...ptyTermEnv(env), TERM_PROGRAM: "ghostty" },
         cols,
         rows,
         idle: parseIdle(String(cfg.get("agent.chat.idle")))
     }
+}
+
+/*  the start of the detachable chat about the task <id> by the ASE service itself (see
+    "chatServiceStart"), in the same session as "ase task chat --detachable"  */
+export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: number, rows: number): Promise<PtySpec> => {
+    Task.validateId(id)
+    const opts: ChatOptions = { tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable: true }
+    return chatServiceStart(log, opts, cols, rows)
+}
+
+/*  the start of the detachable board chat <name> by the ASE service itself (see "chatServiceStart"),
+    not bound to a task, in the session "board:<name>", always with Claude  */
+export const chatBoardChatStart = async (log: Log, name: string, cols: number, rows: number): Promise<PtySpec> => {
+    validateSessionName(name)
+    const opts: ChatOptions = { tool: "claude", session: `board:${name}`, fresh: false, task: "", args: [], detachable: true }
+    return chatServiceStart(log, opts, cols, rows)
 }
 
 /*  chat with the agent tool (see "chatPrepare") in the foreground, resp. (if detachable) in a

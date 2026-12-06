@@ -35,14 +35,19 @@ export type EditorKeymap = "default" | "vim" | "emacs"
 export type TaskAttachment = { type: string, desc: string, created?: string, modified?: string, file?: string, data?: string }
 export type TaskParts      = { keys: Map<string, string>, body: string, atts: TaskAttachment[] }
 
+/*  the board chats, as pushed by the service: whether its pseudo-terminal sessions are enabled,
+    and the names of the running board chats, in the order of their start  */
+export type BoardChats = { enabled: boolean, names: string[] }
+
 /*  the handlers of the event stream of the service: a change of the task store (resp. a
     reconnection, as changes may have been missed meanwhile), the kind and connection state
-    of the task store, the agents passed by the agent relay (null without an agent relay), and
-    the connection state of the event stream itself  */
+    of the task store, the agents passed by the agent relay (null without an agent relay), the
+    board chats, and the connection state of the event stream itself  */
 export type BoardEvents = {
     change: () => void
     store:  (state: StoreState) => void
     agents: (state: AgentsState | null) => void
+    chats:  (state: BoardChats) => void
     online: (online: boolean) => void
 }
 
@@ -242,8 +247,18 @@ export class BoardClient {
         the key of its pseudo-terminal session  */
     async chatStart (id: string, size: { cols: number, rows: number }): Promise<string> {
         const tool = process.env.ASE_TOOL ?? ""
-        const res  = await this.call<{ url: string }>("POST", `/task-chat/${encodeURIComponent(id)}`,
-            { ...size, ...(tool !== "" ? { tool } : {}) }, true)
+        return this.chatSession(`/task-chat/${encodeURIComponent(id)}`, { ...size, ...(tool !== "" ? { tool } : {}) })
+    }
+
+    /*  start the board chat of a name at a terminal size (unless it runs already), like the web
+        board, always with Claude, resolving the key of its pseudo-terminal session  */
+    async boardChatStart (name: string, size: { cols: number, rows: number }): Promise<string> {
+        return this.chatSession(`/board-chat/${encodeURIComponent(name)}`, size)
+    }
+
+    /*  start a chat by a route of the service, resolving the key of its pseudo-terminal session  */
+    private async chatSession (route: string, body: Record<string, unknown>): Promise<string> {
+        const res = await this.call<{ url: string }>("POST", route, body, true)
         if (res.status !== 200)
             throw this.failure(res)
         const m = /^\/pty\/([^/?]+)\/attach/.exec(res.data.url ?? "")
@@ -294,6 +309,8 @@ export class BoardClient {
                     logs.set(id, reset ? lines : appendLines(logs.get(id) ?? [], lines))
                 agents()
             }
+            else if (event === "chats")
+                on.chats(JSON.parse(data) as BoardChats)
         }
 
         /*  run the event stream until it is lost, then schedule its re-opening,

@@ -5,7 +5,8 @@
 -->
 
 <!--  the modal popups: the confirmation of a task deletion, the transfer of a
-      task, the assignment of a task, the prompt of a request of a task, and the busy popup  -->
+      task, the assignment of a task, the prompt of a request of a task, the start of a new
+      board chat, and the busy popup  -->
 <template>
     <!--  the confirmation of a task deletion  -->
     <div v-if="confirmDel !== null" id="confirm" @click.self="cancelDelete">
@@ -85,6 +86,21 @@
         </div>
     </div>
 
+    <!--  the start of a new board chat (see the chats view): the name of its session  -->
+    <div v-if="newChat !== null" id="newchat" @click.self="cancelNewChat">
+        <div class="box">
+            <div class="ask">New board chat:</div>
+            <div class="combo">
+                <input id="newchat-name" ref="newChatEl" v-model="newChat.name" maxlength="100" spellcheck="false" autocomplete="off" placeholder="name" />
+            </div>
+            <div class="buttons">
+                <button @click="submitNewChat">start chat</button>
+                <button @click="cancelNewChat">cancel</button>
+            </div>
+            <div class="keys"><kbd>⏎</kbd><span class="action">start chat</span><span class="sep">·</span><kbd>ESC</kbd><span class="action">cancel</span></div>
+        </div>
+    </div>
+
     <!--  the modal busy popup of a slow request to the service: a spinner,
           the operation, and its elapsed time, above an indeterminate progress bar  -->
     <div v-if="busy !== null" id="busy">
@@ -97,13 +113,14 @@
 
 <script setup lang="ts">
 import { ref } from "vue"
-import { confirmDel, transfer, assign, prompt, busy, busyTime } from "./ase-task-board-web-client-model"
+import { confirmDel, transfer, assign, prompt, newChat, busy, busyTime } from "./ase-task-board-web-client-model"
 import {
     deleteTask, cancelDelete, confirmYes, transferList, cancelTransfer, transferTo,
     assignEl, assignOk, assignNo, assignChoices, assignUnknown, typeAssign, cancelAssign, assignTo, submitAssign,
     requestNames, requestChoices, pickRequest, typeRequest, focusRequest, promptFocus, promptIgnored,
     promptEl, promptName, promptOk, promptNo, cancelPrompt, submitPrompt
 } from "./ase-task-board-web-client-control"
+import { newChatEl, cancelNewChat, submitNewChat } from "./ase-task-board-web-client-chat"
 
 /*  whether a button of the assign popup has the focus (switching its key hints, like in the terminal board)  */
 const assignButton = ref(false)

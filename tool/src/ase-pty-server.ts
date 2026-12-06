@@ -37,9 +37,10 @@ export type PtyStart = v.InferOutput<typeof startSchema>
     hand-over of a (by the service already authenticated) WebSocket handshake to the session of
     its path, answering whether the path is the one of a session at all, and, for other routes of
     the service (like the task chat of the web board), whether sessions may start at all (and
-    else why not), whether a session runs, whether no further session may start, the start of a
-    session (see "PtyHost.start"), the end of a session (answering whether it ran), and the
-    WebSocket path of attaching to a session  */
+    else why not), whether a session runs, the keys of the running ones, whether no further session
+    may start, the start of a session (see "PtyHost.start"), the end of a session (answering whether
+    it ran), the WebSocket path of attaching to a session, and the observer of the changes of the
+    running sessions  */
 export type PtyBinding = {
     active:   () => boolean
     stop:     () => Promise<void>
@@ -48,10 +49,12 @@ export type PtyBinding = {
     enabled:  boolean
     disabled: string
     running:  (key: string) => boolean
+    keys:     () => string[]
     full:     () => boolean
     start:    (key: string, spec: PtySpec) => Promise<boolean>
     kill:     (key: string) => boolean
     path:     (key: string) => string
+    watch:    (changed: (() => void) | null) => void
 }
 
 /*  register the routes of the pseudo-terminal sessions: "GET /pty/{key}" for the state of a
@@ -67,7 +70,10 @@ export const registerPtyRoutes = (server: Hapi.Server, log: Log, enabled: boolea
     /*  the busy state of the running chats of Claude (see "chatBusyScan"), which keeps a working
         chat running without a client beyond its idle time  */
     const busy = new Map<string, ChatBusy>()
-    const host = new PtyHost(log, "pty", (key) => busy.get(key)?.busy === true)
+
+    /*  the observer of the changes of the running sessions (see "PtyBinding")  */
+    let changed: (() => void) | null = null
+    const host = new PtyHost(log, "pty", (key) => busy.get(key)?.busy === true, () => { changed?.() })
 
     /*  start a session, observing the busy state of a chat of Claude, where the busy states of
         the ended chats are forgotten  */
@@ -148,10 +154,12 @@ export const registerPtyRoutes = (server: Hapi.Server, log: Log, enabled: boolea
         enabled,
         disabled,
         running:  (key) => host.running(key),
+        keys:     () => host.keys(),
         full:     () => host.full(),
         start,
         kill:     (key) => host.kill(key),
         path:     (key) => `/pty/${encodeURIComponent(key)}/attach`,
+        watch:    (observer) => { changed = observer },
         active:   () => host.active(),
         stop:     () => host.stop(),
         upgrade:  (req, socket, head, pathname, reject) => {

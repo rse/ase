@@ -56,9 +56,9 @@ Besides the *task lanes* view, the boards show the *task graph* view,
 the dependency graph of the tasks derived from their `After:` keys
 (where an epic implicitly comes after all other tasks of its group),
 the *task stats* view with the statistics of the tasks, and with an
-agent relay the *agent logs* view and the *agent graph* view. All
-views are cycled via `v` (or a click onto the `view:` value of the
-header).
+agent relay the *agent logs* view and the *agent graph* view, and with
+pseudo-terminal sessions the *board chats* view. All views are cycled
+via `v` (or a click onto the `view:` value of the header).
 
 The last shown view, the minimized lanes, the collapsed phases, the lane
 heights, and the shown flags are persisted per project: for the terminal
@@ -530,6 +530,23 @@ on it. The states are announced by the agents themselves, so agents and
 agent relay have to be of the same *ASE* version. Without an agent
 relay, the agent graph view is skipped.
 
+### Board Chats View
+
+Where the pseudo-terminal sessions of the *ASE* service are enabled
+(a `project.service.auth` other than `none`, see `ase-chat`(1)), the
+boards show, as their last view, the *board chats* view: one tab per
+running *board chat*, a chat with `claude` not bound to a task, for
+coordinating the project, its tasks, and its agent fleet. Each runs in
+a detachable session shared by all boards, and its button bar offers
+only `SUSPEND` and `EXIT` (see **Task Chat**). The button `＋ new chat`
+(`+ new chat` in the terminal board) asks for the name of a board chat
+and starts it, resp. selects it if it runs already.
+
+In the terminal board, the shown board chat runs in the chat pane (see
+**Task Chat**) below the tabs, filling the view. Entering the view shows
+the last shown board chat (else the first one), if it still runs, but
+without giving it the keys, and leaving the view suspends it.
+
 ## OPTIONS
 
 - \[`-h`|`--help`\]:
@@ -561,11 +578,12 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 
 ### Every View
 
-- `v`: Cycle the view: task lanes, task graph, task stats, and (with an
-  agent relay) agent logs and agent graph.
+- `v`: Cycle the view: task lanes, task graph, task stats, (with an
+  agent relay) agent logs and agent graph, and (with pseudo-terminal
+  sessions) board chats.
 - `V`: Cycle the view backward.
-- `/`: Focus the `filter:` field (not in the agent logs and agent graph
-  views).
+- `/`: Focus the `filter:` field (not in the agent logs, agent graph,
+  and board chats views).
 - `?`: Hide or show the key hint lines (persisted); while hidden, the
   information line ends with `?: show key hints`.
 - `L`: Cycle the color theme through `auto`, `light`, and `dark`,
@@ -575,17 +593,19 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
   minutes) into the clipboard, for logging in another browser (web
   board only).
 - `D`: Delete the selected task, after a confirmation (not in the
-  task stats, agent logs, and agent graph views).
+  task stats, agent logs, agent graph, and board chats views).
 - `T`: Transfer the selected task to another state via the transfer
-  popup (not in the task stats, agent logs, and agent graph views).
+  popup (not in the task stats, agent logs, agent graph, and board chats
+  views).
 - `A`: Assign the selected task via the assign popup (not in the
-  task stats, agent logs, and agent graph views).
+  task stats, agent logs, agent graph, and board chats views).
 - `E`: Request the edit of the selected task by a prompt (not in the
-  task stats, agent logs, and agent graph views).
+  task stats, agent logs, agent graph, and board chats views).
 - `R`: Request the selected task by a prompt under a request name (not
-  in the task stats, agent logs, and agent graph views).
+  in the task stats, agent logs, agent graph, and board chats views).
 - `x`: Chat about the selected task with the agent tool (not in the
-  task stats, agent logs, and agent graph views). See **Task Chat**.
+  task stats, agent logs, agent graph, and board chats views). See
+  **Task Chat**.
 - `M`: Disable or enable the mouse support (terminal board only).
 - `q`, `Ctrl`+`C`: Quit (terminal board only).
 
@@ -665,6 +685,19 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
   board only), where dragging the background scrolls the agent graph.
 - `PgUp`/`PgDn`, `Home`/`End`, mouse wheel: Scroll the agent graph by
   a page, resp. to its top/bottom (terminal board only).
+
+### Board Chats View
+
+- `←`/`→`, click onto a tab: Select the previous/next board chat, showing
+  it without giving it the keys.
+- `n`, click onto `＋ new chat` resp. `+ new chat`: Open the popup naming a new board chat
+  (`⏎` starts it and gives it the keys, `ESC` cancels).
+- `x`: Suspend the shown board chat, resp. show the last shown one
+  (restarting it, if it ended), else the first one (terminal board only).
+- `⏎`: Give the keys to the shown board chat, resp. show one like `x`
+  (terminal board only).
+- `Alt`+`Y`, `Alt`+`X`: Move the keys between the view and the shown
+  chat, resp. suspend it. See **Task Chat**.
 
 ### Task Dialog
 

@@ -18,21 +18,23 @@ import type { PtyRun }                        from "./ase-pty-term.js"
 import { ChatColors, chatBases, hexOf, rgbOf } from "./ase-task-chat-colors.js"
 import { webColorNames }                      from "./ase-config-schema.js"
 import type { EditorKeymap }                  from "./ase-task-board-client.js"
-import { CHAT_LAYOUT, CHAT_SHARE_MIN, CHAT_SHARE_MAX } from "./ase-task-board-core.js"
+import { CHAT_LAYOUT, CHAT_SHARE_MIN, CHAT_SHARE_MAX, viewCycleHint } from "./ase-task-board-core.js"
 import type { ChatLayout }                    from "./ase-task-board-core.js"
-import { chatButtons, chatButtonSend }        from "./ase-task-chat-buttons.js"
+import { chatButtonSend }                     from "./ase-task-chat-buttons.js"
 import type { ChatButton }                    from "./ase-task-chat-buttons.js"
-import { h }                                  from "./ase-task-board-tui-view.js"
+import { h, keysHint }                        from "./ase-task-board-tui-view.js"
 import { cx, palette }                        from "./ase-task-board-tui-style.js"
 import { useStdinData }                       from "./ase-task-board-tui-hooks.js"
-import { DIALOG_BODY, DIALOG_WIDTH, dialogChrome } from "./ase-task-board-tui-popup.js"
+import { DIALOG_BODY, DIALOG_WIDTH, dialogChrome, tabLayout, sanitize } from "./ase-task-board-tui-popup.js"
+import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
 
 /*  the panes of the terminal board: the chat pane of the task of the read dialog (below resp.
-    beside its plan, with a button bar on its top row), a terminal emulated for a program in a
-    pseudo-terminal session of the ASE service (like the task chat of the web board), and the
-    editor pane of its plan editor (replacing the body of its plan, resp. of a new task in a window
-    of its own), a text editor within the board (like the plan editor of the web board), where the
-    read dialog, the chat pane, or the editor pane has the focus  */
+    beside its plan, with a button bar on its top row), resp. of the board chat of the chats view,
+    a terminal emulated for a program in a pseudo-terminal session of the ASE service (like the
+    chats of the web board), and the editor pane of its plan editor (replacing the body of its plan,
+    resp. of a new task in a window of its own), a text editor within the board (like the plan
+    editor of the web board), where the read dialog (resp. the board), the chat pane, or the
+    editor pane has the focus  */
 export type PaneKind  = "chat" | "editor"
 export type PaneFocus = "dialog" | PaneKind
 export type PanePlace = ChatLayout["place"]
@@ -41,12 +43,17 @@ export type TermArea  = { x: number, y: number, w: number, h: number }
 
 /*  the chat a chat pane attaches to: how to start it at a terminal size (resolving the key of its
     session), its label (naming it in the notices), the hint on closing and restarting an ended
-    one, and the id of its task (null for a chat bound to no task)  */
+    one, the id of its task (null for a chat bound to no task), the name of its board chat (null
+    for a chat about a task), the chat buttons of its button bar, and whether it can be placed
+    (and resized) against the plan of its task  */
 export type ChatTarget = {
     start:   (size: TermSize) => Promise<string>
     label:   string
     restart: string
     task:    string | null
+    board:   string | null
+    buttons: ChatButton[]
+    place:   boolean
 }
 
 /*  the chat pane: its target, the client and key of its session, its emulated terminal and
@@ -181,22 +188,31 @@ export const windowLayout = (columns: number, rows: number) => {
     return { width, left, body: { x: left + 1, y: 3, w: width - 2, h: rows - 6 } }
 }
 
-/*  the lines drawn around a body on the screen (its two border columns, a divider column within
-    its rows, and the separator rows, each spanning the body with its borders resp. a column range
-    of it), answering whether a vertical resp. horizontal line passes through a screen cell  */
+/*  the areas of the chats view (see "renderChats") in the board area of a top row and a height:
+    within a frame, its tab row and, each below a separator, the button bar and the terminal of
+    the chat pane  */
+export const chatsLayout = (columns: number, top: number, height: number) => {
+    const body = { x: 2, y: top + 1, w: Math.max(1, columns - 4), h: Math.max(5, height - 2) }
+    return { body, tabs: { ...body, h: 1 }, bar: { ...body, y: body.y + 2, h: 1 }, term: { ...body, y: body.y + 4, h: body.h - 4 } }
+}
+
+/*  the lines drawn around a body on the screen (its two border columns within a row range, a
+    divider column within its rows, and the separator rows, each spanning the body with its borders
+    resp. a column range of it), answering whether a vertical resp. horizontal line passes through
+    a screen cell  */
 type Lines = { vertical: (col: number, row: number) => boolean, horizontal: (col: number, row: number) => boolean }
-const linesOf = (body: TermArea, rows: number, divider: number | null, rules: { row: number, from?: number }[]): Lines => {
+const linesOf = (body: TermArea, from: number, to: number, divider: number | null, rules: { row: number, from?: number }[]): Lines => {
     const left  = body.x - 1
     const right = body.x + body.w
     return {
-        vertical: (col, row) => (col === left || col === right) ? row >= 0 && row < rows :
+        vertical: (col, row) => (col === left || col === right) ? row >= from && row < to :
             col === divider && row >= body.y && row < body.y + body.h,
         horizontal: (col, row) => rules.some((rule) => rule.row === row && col >= (rule.from ?? left) && col <= right)
     }
 }
 
 /*  the lines of the read dialog with its panes (see "paneLayout"), resp. of the window of the
-    editor pane of a new task (see "windowLayout")  */
+    editor pane of a new task (see "windowLayout"), resp. of the chats view (see "chatsLayout")  */
 export const paneLines = (columns: number, rows: number, width: number, chat: boolean, layout: ChatLayout, foot: number): Lines => {
     const { plan, chat: pane } = paneLayout(columns, rows, width, chat, layout, foot)
     const body    = { x: plan.x, y: plan.y, w: width - 2, h: rows - dialogChrome(foot) }
@@ -206,11 +222,16 @@ export const paneLines = (columns: number, rows: number, width: number, chat: bo
         rules.push({ row: plan.y + plan.h }, { row: pane.bar.y + 1 })
     else if (pane !== null)
         rules.push({ row: pane.bar.y + 1, from: divider! })
-    return linesOf(body, rows, divider, rules)
+    return linesOf(body, 0, rows, divider, rules)
 }
 export const windowLines = (columns: number, rows: number): Lines => {
     const { body } = windowLayout(columns, rows)
-    return linesOf(body, rows, null, [ { row: body.y - 1 }, { row: body.y + body.h } ])
+    return linesOf(body, 0, rows, null, [ { row: body.y - 1 }, { row: body.y + body.h } ])
+}
+export const chatsLines = (columns: number, top: number, height: number): Lines => {
+    const { body } = chatsLayout(columns, top, height)
+    return linesOf(body, top, top + height, null,
+        [ { row: body.y - 1 }, { row: body.y + 1 }, { row: body.y + 3 }, { row: body.y + body.h } ])
 }
 
 /*  render the frame of the focused pane: thick lines in signal color around the area of its
@@ -236,18 +257,21 @@ export const renderFrame = (area: TermArea, lines: Lines) => {
 }
 
 /*  the items of the button bar of the chat pane, in the style of the tab bar of the read dialog
-    (behind and before a margin column): the chat buttons on the left, and the buttons placing and
-    closing (suspending) the chat on the right (like in the web board), with their columns, where
-    items not fitting into the width are dropped  */
+    (behind and before a margin column): the chat buttons of its target on the left, and the buttons
+    placing (if its target can be placed) and closing (suspending) the chat on the right (like in
+    the web board), with their columns, where items not fitting into the width are dropped  */
 export type BarAction = ChatButton | "place" | "close"
-export const paneBar = (width: number, place: PanePlace) => {
-    const right = [ { text: place === "below" ? " ◧ " : " ⬓ ", action: "place" as BarAction }, { text: " ✕ ", action: "close" as BarAction } ]
+export const paneBar = (width: number, place: PanePlace, target: ChatTarget) => {
+    const right = [
+        ...(target.place ? [ { text: place === "below" ? " ◧ " : " ⬓ ", action: "place" as BarAction } ] : []),
+        { text: " ✕ ", action: "close" as BarAction }
+    ]
     const rightW = right.reduce((n, item) => n + item.text.length + 1, 0)
     const items  = [] as { text: string, x: number, action: BarAction }[]
     let x = 1
-    for (const button of chatButtons) {
+    for (const button of target.buttons) {
         const text = ` ${button.label} `
-        if (x + text.length > width - rightW)
+        if (x + text.length >= width - rightW)
             break
         items.push({ text, x, action: button })
         x += text.length + 1
@@ -290,7 +314,7 @@ export const renderTermRows = (pane: TermPane, width: number, height: number) =>
     like the tabs of the read dialog, and the place and close buttons inverse in dim color, like its
     close button), followed by its terminal (the read dialog draws the separator between both)  */
 export const renderChatPane = (pane: TermPane, width: number, height: number, place: PanePlace) => {
-    const items = paneBar(width, place)
+    const items = paneBar(width, place, pane.target)
     const segs  = [] as React.ReactElement[]
     let   x     = 0
     for (const item of items) {
@@ -301,6 +325,78 @@ export const renderChatPane = (pane: TermPane, width: number, height: number, pl
     }
     segs.push(h(Text, { key: "gap-end" }, " ".repeat(Math.max(0, width - x))))
     return [ h(Box, { key: "bar", width, flexShrink: 0 }, ...segs), ...renderTermRows(pane, width, height - 1) ]
+}
+
+/*  the tab bar of the chats view within its inner width (see "tabLayout"): the tabs of the
+    running board chats (plus the shown one, if it ended meanwhile), followed by the tab starting
+    a new chat (at the index behind the chats), where the shown chat is selected (else the tab
+    starting a new chat)  */
+export const NEW_CHAT = "+ new chat"
+export const chatsList = (names: string[], shown: string): string[] =>
+    shown !== "" && !names.includes(shown) ? [ ...names, shown ] : names
+export const chatsTabs = (names: string[], shown: string, innerW: number) => {
+    const chats = chatsList(names, shown)
+    const k     = chats.indexOf(shown)
+    return { chats, ...tabLayout([ ...chats, NEW_CHAT ], 0, k >= 0 ? k : chats.length, innerW) }
+}
+
+/*  render the chats view: within a frame, the tab bar of the board chats (inverse in accent
+    color, the shown one in signal color, and the tab starting a new chat in dim color, like the
+    tabs of the read dialog), and below it the chat pane of the shown board chat (resp. a muted note
+    how to show or start one), followed by the info line and the key hints (resp. those of the
+    focused chat pane)  */
+export const renderChats = (ctx: BoardCtx) => {
+    const { boardH, dim, mouse, agents, chats, chatsEnabled, chatShown, chatsGeo, panes, surface } = ctx
+    const innerW = chatsGeo.body.w
+    const pane   = panes.chat !== null && panes.chat.target.board !== null ? panes.chat : null
+    const tabs   = chatsTabs(chats?.names ?? [], chatShown, innerW)
+    const shownK = tabs.chats.indexOf(chatShown)
+    const segs   = [
+        { text: tabs.less ? "◁" : " ", style: cx("dim", dim && "dimmed") },
+        ...tabs.items.flatMap((item, k) => [
+            ...(k > 0 ? [ { text: " ", style: {} } ] : []),
+            {
+                text:  sanitize(item.text),
+                style: cx(item.index === tabs.chats.length ? "dim" : item.index === shownK ? "signal" : "accent",
+                    item.index === shownK && "bold", "inverse", dim && "dimmed")
+            }
+        ]),
+        { text: " ".repeat(Math.max(0, tabs.width - tabs.used)) + (tabs.more ? "▷" : " "), style: cx("dim", dim && "dimmed") }
+    ]
+
+    /*  the horizontal separator, extended over the side borders to join them with T-glyphs  */
+    const separator = (key: string) => h(Box, { key, marginLeft: -1, width: innerW + 2, flexShrink: 0 },
+        h(Text, cx("dim", dim && "dimmed"), "├" + "─".repeat(innerW) + "┤"))
+    const rows = pane !== null ? renderChatPane(pane, innerW, 1 + chatsGeo.term.h, "below") : []
+    const body = pane !== null ? [ rows[0], separator("sep-bar"), ...rows.slice(1) ] : [
+        h(Box, { key: "none", width: innerW, height: chatsGeo.body.h - 2, justifyContent: "center", alignItems: "center", flexShrink: 0 },
+            h(Text, cx("dim", dim && "dimmed"), (chats?.names ?? []).length === 0 ?
+                "no board chat running: n starts one" :
+                "no board chat shown: ←/→ selects one, x shows the last one, n starts a new one")) ]
+
+    /*  the key hints of the board, resp. of the focused chat pane (which takes all other keys)  */
+    const focused = panes.focus === "chat" && pane !== null
+    return [
+        h(Box, { key: "chats", height: boardH, marginX: 1, flexShrink: 0 },
+            h(Box, cx("grow", "column", "frame", "border-dim", dim && "border-dimmed"),
+                h(Text, { key: "tabs", wrap: "truncate" }, ...segs.map((seg, k) => h(Text, { key: k, ...seg.style }, seg.text))),
+                separator("sep-tabs"),
+                ...body),
+            h(Box, { key: "title", position: "absolute", top: 0, left: 0, width: "100%", justifyContent: "center" },
+                h(Text, { ...cx("dim", dim && "dimmed"), wrap: "truncate" }, "[ ", h(Text, cx("bold"), "Board Chats"), " ]"))),
+        h(Box, { key: "info", ...cx("bar") },
+            h(Text, cx("hint", dim && "dimmed"), keysHint(surface, chatShown === "" ? " " : [
+                "board chat: ", h(Text, { key: "name", ...cx("bold") }, sanitize(chatShown)),
+                pane?.ended === true ? " (ended)" : "" ]))),
+        h(Box, { key: "keys1", ...cx("bar") },
+            h(Text, cx("hint", dim && "dimmed"), focused ?
+                "⌥Y: switch focus · ⌥X: suspend chat · ⇧PgUp/⇧PgDn: scroll back" :
+                "←/→/Left-Click: select chat · x: show/suspend chat · ⏎/⌥Y: focus chat · n: new chat")),
+        h(Box, { key: "keys2", ...cx("bar") },
+            h(Text, cx("hint", dim && "dimmed"), focused ?
+                "all other keys go to the chat, until ⌥Y gives them back to the board" :
+                `v/V: ${viewCycleHint("chats", agents !== null, chatsEnabled)} · M: ${mouse ? "disable" : "enable"} mouse · ?: hide key hints · q: quit`))
+    ]
 }
 
 /*  the statistics of a written text (with its final newline)  */
@@ -536,9 +632,10 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
     }
 
     /*  open the chat pane of a chat target at a terminal size, starting the detachable chat
-        through the service (a task chat in the session of "ase task chat", like the web board),
-        unless it runs already, and replacing the chat pane of another chat  */
-    const openChat = async (target: ChatTarget, size: TermSize): Promise<void> => {
+        through the service (a task chat in the session of "ase task chat", resp. a board chat,
+        like the web board), unless it runs already, replacing the chat pane of another chat, and
+        focusing it (unless just shown)  */
+    const openChat = async (target: ChatTarget, size: TermSize, focus = true): Promise<void> => {
         if (opening.current)
             return
         opening.current = true
@@ -560,7 +657,7 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
                 setNotice(`${target.label}: agent tool ${why}`)
                 return true
             })
-            update({ chat: pane, focus: "chat" })
+            update({ chat: pane, ...(focus ? { focus: "chat" as const } : {}) })
         }
         finally {
             opening.current = false
@@ -634,9 +731,12 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
     }
 
     /*  press an item of the button bar of the chat pane: a chat button sends its keystrokes
-        (resp. suspends the chat), and the other buttons place resp. close (suspend) the chat  */
+        (resp. suspends the chat), and the other buttons place (if it can be placed) resp. close
+        (suspend) the chat  */
     const press = (action: BarAction): void => {
         const chat = current.current.chat
+        if (action === "place" && chat?.target.place === false)
+            return
         if (action === "place") {
             const place = shown.current.place === "below" ? "beside" : "below"
             relayout({ place })
@@ -654,10 +754,10 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
         on to the editor pane (as decoded mouse events of the input, which the plan editor takes
         from the mouse input wrapped by "better-ink-ui", as Ink drops them, while Ink passes it all
         other input itself), and in the chat pane, suspend the chat (Alt+X), resize the chat
-        pane (Alt+"+"/"-", as the read dialog takes "+"/"-" itself), scroll the scrollback
-        (Shift+PgUp/PgDn, resp. the wheel where the program does not report the mouse), and
-        pass the mouse reports within its terminal on (translated into it, where the program
-        reports the mouse), and all other input (back at the bottom of the scrollback)  */
+        pane of a placeable chat (Alt+"+"/"-", as the read dialog takes "+"/"-" itself), scroll
+        the scrollback (Shift+PgUp/PgDn, resp. the wheel where the program does not report the
+        mouse), and pass the mouse reports within its terminal on (translated into it, where the
+        program reports the mouse), and all other input (back at the bottom of the scrollback)  */
     useStdinData((data) => {
         /*  a popup (resp. the busy popup) keeps the keys, like in the web board  */
         if (modal.current)
@@ -681,7 +781,7 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
             return
         }
         const delta = chatResizeKey(data)
-        if (delta !== 0) {
+        if (delta !== 0 && pane.target.place) {
             grow(delta)
             return
         }

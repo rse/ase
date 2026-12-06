@@ -11,7 +11,7 @@ import Mousetrap                          from "mousetrap"
 import {
     type Board, type Card, type Group, type Sel, type Surface,
     api, groupItems, rowLanes, relocate, setHeights, lanePreview, stopSnap, laneGeometry, snapLane,
-    board, actionError, view, graph, task, sel, grow, editing, confirmDel, transfer, assign, prompt, watched,
+    board, actionError, view, graph, task, sel, grow, editing, confirmDel, transfer, assign, prompt, newChat, watched,
     tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl, agentList, agentSel, logEl, showFlowAgent,
     surface, growable, grown, openTask, closeTask, clearDiff, selectTab, selectAgent, toggle, cycleView, stepStatsRange,
     notify, notifyStop, notifyClear, popupOpen
@@ -20,7 +20,7 @@ import {
     startEdit, startNew, onEditorKey, focusEdit, forgetDraft
 } from "./ase-task-board-web-client-editor"
 import {
-    toggleChat, placeChat, chatTask, stepSplit, focusChat
+    toggleChat, placeChat, chatTask, chatSel, boardChat, chatShown, onChatsKey, onNewChatKey, stepSplit, focusChat
 } from "./ase-task-board-web-client-chat"
 import { requestNameInvalid }             from "./ase-task-request-name"
 
@@ -785,6 +785,10 @@ const onBoardKey = (ev: KeyboardEvent) => {
         onStatsKey(ev)
         return
     }
+    if (view.value === "chats") {
+        onChatsKey(ev)
+        return
+    }
     const b = board.value
     if (b === null || b.groups.length === 0 || ev.target instanceof HTMLInputElement || ev.ctrlKey || ev.metaKey || ev.altKey)
         return
@@ -1045,32 +1049,34 @@ const onPromptKey = (ev: KeyboardEvent) => {
 const inChat = (target: EventTarget | null): boolean =>
     target instanceof Element && target.closest("#chat") !== null
 
-/*  hide (suspend) the chat of the task dialog with Alt+X, resp. grow or shrink it with
-    Alt+"+"/"-" (also with "=" for "+", as "+" is shifted on some keyboard layouts), only while
-    the chat has the keys, like the terminal board (in the capture phase, before the terminal
-    emulator sees the key, and by its code resp. by the characters Option types on macOS)  */
+/*  hide (suspend) the chat of the task dialog (resp. of the chats view) with Alt+X, resp. grow or
+    shrink it with Alt+"+"/"-" (in the task dialog only, also with "=" for "+", as "+" is shifted on
+    some keyboard layouts), only while the chat has the keys, like the terminal board (in the capture
+    phase, before the terminal emulator sees the key, and by its code resp. by the characters Option
+    types on macOS)  */
 const onChatKey = (ev: KeyboardEvent) => {
-    if (task.value === null || popupOpen.value || !ev.altKey || ev.ctrlKey || ev.metaKey || !inChat(ev.target))
+    if (!chatShown() || popupOpen.value || !ev.altKey || ev.ctrlKey || ev.metaKey || !inChat(ev.target))
         return
-    const grow = [ "+", "=", "±", "≠" ].includes(ev.key) || ev.code === "NumpadAdd" ? 1 :
+    const size = task.value === null ? 0 : [ "+", "=", "±", "≠" ].includes(ev.key) || ev.code === "NumpadAdd" ? 1 :
         [ "-", "–" ].includes(ev.key) || ev.code === "NumpadSubtract" ? -1 : 0
-    if (ev.code !== "KeyX" && grow === 0)
+    if (ev.code !== "KeyX" && size === 0)
         return
     ev.preventDefault()
     ev.stopImmediatePropagation()
-    if (grow !== 0)
-        stepSplit(grow === 1 ? -1 : 1)
-    else
+    if (size !== 0)
+        stepSplit(size === 1 ? -1 : 1)
+    else if (task.value !== null)
         toggleChat(task.value.id)
+    else
+        boardChat(chatSel.value).toggle()
 }
 
-/*  move the keys between the task dialog (resp. its task plan editor) and the shown chat with
-    Alt+Y, like the terminal board (in the capture phase, before the terminal emulator resp. the
-    editor sees the key, and by its character, not its code, as the code follows the US layout,
+/*  move the keys between the task dialog (resp. its task plan editor, resp. the chats view) and the
+    shown chat with Alt+Y, like the terminal board (in the capture phase, before the terminal emulator
+    resp. the editor sees the key, and by its character, not its code, as the code follows the US layout,
     which differs for "Y" on QWERTZ, and with the "¥" Option+Y types on macOS)  */
 const onFocusKey = (ev: KeyboardEvent) => {
-    if (task.value === null || chatTask.value !== task.value.id
-        || !ev.altKey || ev.ctrlKey || ev.metaKey || ![ "y", "Y", "¥" ].includes(ev.key))
+    if (!chatShown() || !ev.altKey || ev.ctrlKey || ev.metaKey || ![ "y", "Y", "¥" ].includes(ev.key))
         return
     ev.preventDefault()
     ev.stopImmediatePropagation()
@@ -1095,10 +1101,10 @@ const onKeyStart = (ev: KeyboardEvent) => {
         editorKeys.add(ev)
 }
 
-/*  dispatch a key to the deletion confirmation, the transfer popup, the assign popup,
-    the prompt popup, the task plan editor, the task dialog, or the board (except within the chat,
-    except a key which meanwhile stopped the task plan editor, and except RETURN and SPACE on a
-    focused button, like the view toggle of the header, which else would trigger two actions)  */
+/*  dispatch a key to the deletion confirmation, the transfer popup, the assign popup, the prompt
+    popup, the new chat popup, the task plan editor, the task dialog, or the board (except within
+    the chat, except a key which meanwhile stopped the task plan editor, and except RETURN and SPACE
+    on a focused button, like the view toggle of the header, which else would trigger two actions)  */
 const onKey = (ev: KeyboardEvent) => {
     if (inChat(ev.target) || (editing.value === null && editorKeys.has(ev)))
         return
@@ -1115,6 +1121,8 @@ const onKey = (ev: KeyboardEvent) => {
         onAssignKey(ev, assign.value)
     else if (prompt.value !== null)
         onPromptKey(ev)
+    else if (newChat.value !== null)
+        onNewChatKey(ev)
     else if (editing.value !== null)
         onEditorKey(ev, editing.value.keymap)
     else if ((ev.key !== "Enter" && ev.key !== " ") || !(ev.target instanceof HTMLButtonElement)) {
@@ -1148,7 +1156,7 @@ export const controlStart = () => {
         Mousetrap.bind("?", () => { if (board.value !== null && task.value === null) toggle("keys", "") })
         Mousetrap.bind("U", () => { if (task.value === null) copyLoginURL() })
         Mousetrap.bind("/", (ev) => {
-            if (task.value !== null || view.value === "agents" || view.value === "flow" || drag.value?.key === true)
+            if (task.value !== null || [ "agents", "flow", "chats" ].includes(view.value) || drag.value?.key === true)
                 return
             ev.preventDefault()
             filterEl.value?.focus()
