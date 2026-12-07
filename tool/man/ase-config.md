@@ -466,6 +466,11 @@ Task board (all writable on the `user` and `project` scopes only, see
   colors over the entire lightness range, out of which the web board
   takes all its colors.
 
+- `board.web.chat.ground` (`tinted` or `neutral`):
+  The background of the chat terminal of the web board: light resp.
+  dark blue for `tinted`, white resp. near-black for `neutral`, in the
+  light resp. dark color theme (default: `tinted`).
+
 - `board.web.editor.keymap` (`default`, `vim`, or `emacs`):
   The key bindings of the task plan editor of the web board (default:
   `default`).

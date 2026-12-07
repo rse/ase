@@ -244,7 +244,8 @@ const DA_QUERY     = /\x1b\[(>?)0?c/g
     with its 16 ANSI colors (the light sources of the mapped colors of the output, see
     "ChatColors") and the xterm palette for the other ones, where its default, cursor, and
     selection colors are inverted onto dark ones (see "darken") for the dark color theme, with its
-    background dimmed a little further by CHAT_BG_DIM  */
+    background (light blue, resp. white for "board.web.chat.ground" "neutral") dimmed a little
+    further by CHAT_BG_DIM  */
 const CHAT_BG_DIM = 0.75
 const CHAT_COLORS = (dark: boolean): string => {
     const c = (hex: string): string => dark ? hexOf(darken(rgbOf(hex))) : hex
@@ -252,8 +253,9 @@ const CHAT_COLORS = (dark: boolean): string => {
         const { r, g, b } = rgbOf(hex)
         return hexOf({ r: Math.round(r * CHAT_BG_DIM), g: Math.round(g * CHAT_BG_DIM), b: Math.round(b * CHAT_BG_DIM) })
     }
+    const ground = document.documentElement.dataset.chatGround === "neutral" ? "#ffffff" : "#ddeeff"
     return `
-    background           = ${dark ? d(c("#ddeeff")) : c("#ddeeff")}
+    background           = ${dark ? d(c(ground)) : c(ground)}
     foreground           = ${c("#000000")}
     cursor-color         = ${c("#336699")}
     selection-background = ${c("#b2d7ff")}

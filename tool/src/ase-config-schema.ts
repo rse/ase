@@ -109,6 +109,7 @@ export const projectClassificationPresets: Record<string, Record<string, string>
         "board.web.color.normal":         webColorDefaults.normal,
         "board.web.color.accent":         webColorDefaults.accent,
         "board.web.color.signal":         webColorDefaults.signal,
+        "board.web.chat.ground":          "tinted",
         "board.web.editor.keymap":        "default",
         "board.web.theme":                "auto",
         "telemetry.enabled":              "false",
@@ -167,6 +168,7 @@ export const configWritableScopes: Record<string, ReadonlyArray<ScopeTerm["kind"
     "board.web.color.normal":         [ "user", "project" ],
     "board.web.color.accent":         [ "user", "project" ],
     "board.web.color.signal":         [ "user", "project" ],
+    "board.web.chat.ground":          [ "user", "project" ],
     "board.web.editor.keymap":        [ "user", "project" ],
     "board.web.theme":                [ "user", "project" ],
     "telemetry.enabled":              [ "user", "project" ],
@@ -284,6 +286,8 @@ export const configDescriptions: Record<string, string> = {
     "board.web.color.normal":         "The base color of the normal role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
     "board.web.color.accent":         "The base color of the accent role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
     "board.web.color.signal":         "The base color of the signal role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
+    "board.web.chat.ground":          "The background of the chat terminal of the web board: \"tinted\" (light resp. dark blue) " +
+                                      "or \"neutral\" (white resp. near-black).",
     "board.web.editor.keymap":        "The key bindings of the task plan editor of the web board.",
     "board.web.theme":                "The color theme of the web board, where \"auto\" follows the preference of the operating system " +
                                       "resp. browser."
@@ -553,6 +557,9 @@ export const configSchema = v.nullish(v.strictObject({
                 normal: webColorSchema,
                 accent: webColorSchema,
                 signal: webColorSchema
+            })),
+            chat: v.optional(v.strictObject({
+                ground: v.optional(v.picklist([ "tinted", "neutral" ]))
             })),
             editor: v.optional(v.strictObject({
                 keymap: v.optional(v.picklist([ "default", "vim", "emacs" ]))

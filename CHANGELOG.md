@@ -25,6 +25,10 @@ ChangeLog
     (`restty`) below resp. beside the task plan, where several clients share a chat at the smallest
     size, and a chat of Claude still working on a turn outlives its idle time until the turn is done.
 
+-   FEATURE [code, docs]: Neutral Chat Background in the Web Task Board
+    The new configuration `board.web.chat.ground` selects the background of the chat terminal of the
+    web board: `tinted` (light resp. dark blue, the default) or `neutral` (white resp. near-black).
+
 -   FEATURE [code, docs]: Task Chat and Editor in Windows of the Terminal Task Board
     The keys `x`, `e`, and `N` of the terminal board run the task chat and `$EDITOR` in emulated
     terminal panes (`@xterm/headless`) of the task dialog, like the web board, instead of taking over

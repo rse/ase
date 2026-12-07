@@ -281,6 +281,11 @@ const configParams: Array<{ name: string, value: string, scopes: string, desc: s
       desc: "Base colors of the four color roles of the web task board: default, a color name " +
             "(black, grey, brown, red, orange, yellow, green, teal, cyan, blue, purple, or magenta), " +
             "#rgb, or #rrggbb, each expanded into a spread of 64 colors." },
+    { name: "board.web.chat.ground",
+      value: "tinted",
+      scopes: "user, project",
+      desc: "Background of the chat terminal of the web task board: tinted (light or dark blue) " +
+            "or neutral (white or near-black)." },
     { name: "board.web.editor.keymap",
       value: "default",
       scopes: "user, project",

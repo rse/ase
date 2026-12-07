@@ -74,7 +74,7 @@ file lock and atomically.
       `project.task.effort.iteration` `2.5`, the full set of
       `project.artifact.*` globs, the `board.tui.color.*`,
       `board.tui.editor.keymap`, `board.web.color.*`,
-      `board.web.editor.keymap`, and
+      `board.web.chat.ground`, `board.web.editor.keymap`, and
       `board.web.theme` defaults, and
       `telemetry.enabled` `false`, `telemetry.implicit` `true`,
       `telemetry.prices.ai`

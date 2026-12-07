@@ -841,6 +841,11 @@ The following configuration keys (on scope `user` or `project`, see
   `grey`, `gray`, `brown`, `red`, `orange`, `yellow`, `green`, `teal`,
   `cyan`, `blue`, `purple`, or `magenta`, `#rgb`, or `#rrggbb`.
 
+- `board.web.chat.ground`:
+  The background of the chat terminal of the web board: `tinted` (light
+  resp. dark blue) or `neutral` (white resp. near-black), in the light
+  resp. dark color theme (default: `tinted`).
+
 - `board.web.editor.keymap`:
   The key bindings of the task plan editor of the web board: `default`,
   `vim`, or `emacs` (default: `default`).

@@ -223,6 +223,14 @@ const boardTheme = (log: Log): "auto" | "light" | "dark" => {
     return value === "light" || value === "dark" ? value : "auto"
 }
 
+/*  the background of the chat terminal of the web board, resolved from the
+    "board.web.chat.ground" configuration (on each page load)  */
+const chatGround = (log: Log): "tinted" | "neutral" => {
+    const cfg = new Config("config", configSchema, log)
+    cfg.read()
+    return cfg.get("board.web.chat.ground") === "neutral" ? "neutral" : "tinted"
+}
+
 /*  render a standalone document (styled by the client stylesheet) out of key/value
     fields (optionally marked as added or removed), separated by a line from the content  */
 const fieldsDocument = (fields: [ string, string, string? ][], content: string): string => {
@@ -480,13 +488,14 @@ const guarded = (handler: Handler): Handler =>
     (public, i.e., without authentication, as they carry no task data)  */
 const registerPageRoutes = (server: Hapi.Server, log: Log): void => {
     /*  the single page of the web board, with its stylesheet and browser-side code,
-        and with its color theme (resolved on each page load) on its root element  */
+        and with its color theme and chat background (resolved on each page load) on its root element  */
     server.route({
         method:  "GET",
         path:    "/task-board",
         options: { app: { public: true } },
         handler: (_request, h) => h.response(clientAsset(".html")
-            .replace(/<html\b/, `<html data-theme="${boardTheme(log)}"`)).type("text/html; charset=utf-8")
+            .replace(/<html\b/, `<html data-theme="${boardTheme(log)}" data-chat-ground="${chatGround(log)}"`))
+            .type("text/html; charset=utf-8")
     })
     server.route({
         method:  "GET",
