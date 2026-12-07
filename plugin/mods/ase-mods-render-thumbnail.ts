@@ -18,8 +18,9 @@ import type { Engine, BandRender } from "./ase-mods-common"
 
 /*  the interval of polling the prompt (as a fallback only, as its edits and
     changes poll it at once, but an image paste might raise neither), the
+    duration and interval of the faster polling after an edit or a change, the
     decreasing largest pixel widths and heights of the variants of a thumbnail,
-    the byte budget of a base64 PNG variant (as tmux discards an escape sequence
+    the one of them rasterized first (to show a thumbnail early), the byte budget of a base64 PNG variant (as tmux discards an escape sequence
     beyond its "input-buffer-size" of 1 MiB, leaving a blank box), the decoded
     bytes of all drawn pictures together (as Claude Code draws all pictures of a
     band blank beyond 2 MiB), the image formats of
@@ -29,7 +30,10 @@ import type { Engine, BandRender } from "./ase-mods-common"
     by an enlarged one, the enlargement factor, the delays of sending a drawn
     thumbnail again, and the interval of sending the drawn ones again in turn  */
 const POLL     = 1000
+const BURST    = 2000
+const RAPID    = 150
 const PIXELS   = [ 640, 480, 320, 240, 160 ]
+const QUICK    = 320
 const BUDGET   = 512 * 1024
 const TOTAL    = 1792 * 1024
 const FORMATS = /\.(?:png|jpe?g|gif)$/i
@@ -58,6 +62,25 @@ const GAP            = 0
     resolution, each a PNG (base64) and its decoded bytes  */
 type Variant = { png: string, bytes: number }
 type Thumb   = { width: number, height: number, variants: Variant[] }
+
+/*  a rasterized variant: its pixel size and its PNG (base64)  */
+type Raster  = { width: number, height: number, png: string }
+
+/*  assemble a thumbnail out of its rasterized variants of decreasing
+    resolution (skipping the failed ones), keeping the variants within the
+    byte budget, resp. the smallest one, even beyond it, if none is within  */
+const assemble = (rasters: (Raster | null)[]): Thumb | null => {
+    const done = rasters.filter((raster): raster is Raster => raster !== null)
+    if (done.length === 0)
+        return null
+    const variants: Variant[] = []
+    for (const { png } of done)
+        if (png.length <= BUDGET && variants.at(-1)?.png !== png)
+            variants.push({ png, bytes: Math.floor(png.length * 3 / 4) })
+    if (variants.length === 0)
+        variants.push({ png: done.at(-1)!.png, bytes: Math.floor(done.at(-1)!.png.length * 3 / 4) })
+    return { width: done[0]!.width, height: done[0]!.height, variants }
+}
 
 /*  a tile of a pasted image: its number, and its thumbnail, or "null" if it
     cannot be shown, resp. "undefined" while it is still searched  */
@@ -120,21 +143,24 @@ const fitRow = (sizes: ({ width: number, height: number } | null)[], labels: str
 export const modRenderThumbnail = () => {
     /*  the image cache directory of the session (found by its id), the root of
         the temporary directories of Claude Code, the image numbers of the shown
-        tiles (or "undefined" while one is still searched), the signature of the
-        shown tiles, the shown tiles, the thumbnails and failed rasterizings by
+        tiles (or "undefined" while one is still searched or refined), the shown
+        tiles, the thumbnails, failed rasterizings, and running rasterizings by
         image file, the cell boxes of the pictures sent again by element key,
-        the image number at the cursor, whether a polling is still running, and
-        the last drawn pictures with the index of the one sent again next  */
+        the image number at the cursor, whether a polling is still running resp.
+        is requested again, the end of the faster polling, and the last drawn
+        pictures with the index of the one sent again next  */
     let folder: { session: string, path: string } | undefined
     let root:   string | undefined
     let key:    string | undefined = ""
-    let drawn   = ""
     let tiles:  Tile[] = []
     let active: number | undefined
     const thumbs   = new Map<string, Thumb | null>()
     const failures = new Map<string, number>()
+    const running  = new Set<string>()
     const resent   = new Map<string, string>()
-    let busy = false
+    let busy  = false
+    let again = false
+    let until = 0
     let mounted: { requestId: string, key: string, thumb: Thumb, png: string, box: Cells }[] = []
     let turn = 0
 
@@ -161,19 +187,30 @@ export const modRenderThumbnail = () => {
         return undefined
     }
 
-    /*  rasterize the thumbnail of the pasted image of the given number (once per
-        image file, converting another format into a PNG image by "sips" first),
-        resp. "undefined" while its file is still missing or its rasterizing
-        failed less often than allowed (as the file may still be written)  */
-    const thumbnail = async (dir: string, n: number,
-        engine: Pick<Engine, "entries" | "exists" | "run" | "rasterize" | "bytes">): Promise<Thumb | null | undefined> => {
-        const entry = (await engine.entries(dir).catch(() => []))
-            .find((entry) => entry.kind === "file" && entry.name.startsWith(`${n}.`))
-        if (entry === undefined)
-            return undefined
-        const file = `${dir}/${entry.name}`
-        if (thumbs.has(file))
-            return thumbs.get(file)
+    /*  rasterize a variant of an image of the given largest pixel width and
+        height, resp. "null" if it failed (as the file may still be written)  */
+    const raster = async (source: string, maximum: number,
+        engine: Pick<Engine, "rasterize" | "bytes">): Promise<Raster | null> => {
+        const result = await engine.rasterize({ file: source, scale: 1, maximum, output: "file" })
+        const m = result.isError ? null : result.content.map((block) => block.text ?? "")
+            .map((text) => /^\[PNG: (.+), (\d+)x(\d+)\]$/.exec(text)).find((m) => m !== null) ?? null
+        if (m === null)
+            return null
+        return { width: Number(m[2]), height: Number(m[3]), png: await engine.bytes(m[1]!) }
+    }
+
+    /*  rasterize the thumbnail of the pasted image of the given number in the
+        background (once per image file, converting another format into a PNG
+        image by "sips" first): first its quick variant, to show it early, then
+        all other variants in parallel, polling the prompt again after both,
+        where a failed quick variant is retried by a later polling, until it
+        failed as often as allowed  */
+    const prepare = (dir: string, n: number, name: string,
+        engine: Pick<Engine, "exists" | "run" | "rasterize" | "bytes">): void => {
+        const file = `${dir}/${name}`
+        if (running.has(file))
+            return
+        running.add(file)
         const settle = (thumb: Thumb | null) => {
             thumbs.delete(file)
             thumbs.set(file, thumb)
@@ -182,54 +219,55 @@ export const modRenderThumbnail = () => {
                     break
                 thumbs.delete(old)
             }
-            return thumb
+            key = undefined
+            poke()
         }
-        let source = file
-        if (!FORMATS.test(entry.name)) {
-            source = `${dir.replace(/\/images$/, "")}/ase-thumbnail-${n}.png`
-            if (!await engine.exists(source)) {
-                const { exitCode } = await engine.run([ "sips", "-s", "format", "png", file, "--out", source ])
-                    .catch(() => ({ exitCode: 1 }))
-                if (exitCode !== 0)
-                    return settle(null)
-            }
+        const fail = () => {
+            const count = (failures.get(file) ?? 0) + 1
+            failures.set(file, count)
+            if (count >= ATTEMPTS)
+                settle(null)
         }
-        const thumb = await (async (): Promise<Thumb | null> => {
-            const variants: Variant[] = []
-            let size: { width: number, height: number } | undefined
-            let last: string | undefined
-            for (const maximum of PIXELS) {
-                const result = await engine.rasterize({ file: source, scale: 1, maximum, output: "file" })
-                const m = result.isError ? null : result.content.map((block) => block.text ?? "")
-                    .map((text) => /^\[PNG: (.+), (\d+)x(\d+)\]$/.exec(text)).find((m) => m !== null) ?? null
-                if (m === null)
-                    break
-                const png = await engine.bytes(m[1]!)
-                size ??= { width: Number(m[2]), height: Number(m[3]) }
-                last   = png
-                if (png.length <= BUDGET && variants.at(-1)?.png !== png)
-                    variants.push({ png, bytes: Math.floor(png.length * 3 / 4) })
+        const work = async () => {
+            let source = file
+            if (!FORMATS.test(name)) {
+                source = `${dir.replace(/\/images$/, "")}/ase-thumbnail-${n}.png`
+                if (!await engine.exists(source)) {
+                    const { exitCode } = await engine.run([ "sips", "-s", "format", "png", file, "--out", source ])
+                        .catch(() => ({ exitCode: 1 }))
+                    if (exitCode !== 0) {
+                        settle(null)
+                        return
+                    }
+                }
             }
-
-            /*  keep the smallest variant, even beyond the byte budget  */
-            if (variants.length === 0 && last !== undefined)
-                variants.push({ png: last, bytes: Math.floor(last.length * 3 / 4) })
-            return size !== undefined && variants.length > 0 ? { ...size, variants } : null
-        })().catch(() => null)
-        if (thumb !== null)
-            return settle(thumb)
-        const count = (failures.get(file) ?? 0) + 1
-        failures.set(file, count)
-        return count >= ATTEMPTS ? settle(null) : undefined
+            const quick = await raster(source, QUICK, engine).catch(() => null)
+            if (quick === null) {
+                fail()
+                return
+            }
+            settle(assemble([ quick ]))
+            settle(assemble(await Promise.all(PIXELS.map((maximum) => maximum === QUICK ?
+                quick : raster(source, maximum, engine).catch(() => null)))))
+        }
+        work().catch(() => {
+            fail()
+        }).finally(() => {
+            running.delete(file)
+        })
     }
 
     /*  poll the prompt for its image tags and the one at its cursor (inside, else
-        directly after it), and determine their tiles, until all are known
-        (redrawing the band only if the tiles or the tag at the cursor changed)  */
+        directly after it), show their tiles at once (still loading ones included),
+        and start rasterizing their missing thumbnails, until all are known
+        (redrawing the band only if the tiles or the tag at the cursor changed),
+        where a polling requested while one is running is done right after it  */
     const poll = async (engine: Pick<Engine, "prompt" | "invalidate" | "session" | "entries" |
         "exists" | "run" | "tmpdir" | "rasterize" | "bytes">): Promise<void> => {
-        if (busy)
+        if (busy) {
+            again = true
             return
+        }
         busy = true
         try {
             const { text, cursor } = await engine.prompt()
@@ -245,21 +283,30 @@ export const modRenderThumbnail = () => {
             const id      = numbers.join(",")
             if (id === key)
                 return
-            const dir  = numbers.length > 0 ? await locate(engine) : undefined
-            const list: Tile[] = []
-            for (const n of numbers)
-                list.push({ n, thumb: dir !== undefined ? await thumbnail(dir, n, engine) : undefined })
+            const dir     = numbers.length > 0 ? await locate(engine) : undefined
+            const entries = dir !== undefined ? await engine.entries(dir).catch(() => []) : []
+            const list: Tile[] = numbers.map((n) => {
+                const entry = entries.find((entry) => entry.kind === "file" && entry.name.startsWith(`${n}.`))
+                if (dir === undefined || entry === undefined)
+                    return { n, thumb: undefined }
+                const file = `${dir}/${entry.name}`
+                if (!thumbs.has(file))
+                    prepare(dir, n, entry.name, engine)
+                return { n, thumb: thumbs.get(file) }
+            })
             key = list.every((tile) => tile.thumb !== undefined) ? id : undefined
-            const signature = list.map((tile) =>
-                `${tile.n}:${tile.thumb === undefined ? "?" : tile.thumb === null ? "-" : "+"}`).join(",")
+            const changed = list.length !== tiles.length
+                || list.some((tile, i) => tile.n !== tiles[i]!.n || tile.thumb !== tiles[i]!.thumb)
             tiles = list
-            if (signature !== drawn) {
-                drawn = signature
+            if (changed)
                 engine.invalidate()
-            }
         }
         finally {
             busy = false
+            if (again) {
+                again = false
+                await poll(engine)
+            }
         }
     }
 
@@ -274,18 +321,45 @@ export const modRenderThumbnail = () => {
         await engine.blit({ requestId, key, source: { png }, ...box })
     }
 
-    /*  poll the prompt at once (once started), on an edit or a change of it  */
+    /*  poll the prompt at once (once started), on an edit or a change of it
+        resp. a rasterized thumbnail  */
     let poller: (() => void) | undefined
     const poke = (): void => {
         poller?.()
     }
 
+    /*  poll the prompt at once and faster for a while (once started), on an edit
+        or a change of it, as an image paste might land in it only shortly after  */
+    let rapid: (() => void) | undefined
+    const nudge = (): void => {
+        poke()
+        rapid?.()
+    }
+
     /*  start polling the prompt and sending the drawn pictures again in turn  */
-    const start = (engine: Pick<Engine, "every" | "prompt" | "invalidate" | "session" | "entries" |
+    const start = (engine: Pick<Engine, "every" | "sleep" | "prompt" | "invalidate" | "session" | "entries" |
         "exists" | "run" | "tmpdir" | "rasterize" | "bytes" | "blit">): void => {
         poller = () => {
             poll(engine).catch(() => {
                 /*  ignore a prompt or image cache which is not accessible  */
+            })
+        }
+        let polling = false
+        rapid = () => {
+            until = Date.now() + BURST
+            if (polling)
+                return
+            polling = true
+            const loop = async () => {
+                while (Date.now() < until) {
+                    await engine.sleep(RAPID)
+                    poke()
+                }
+            }
+            loop().catch(() => {
+                /*  ignore a failed waiting, as the regular polling continues  */
+            }).finally(() => {
+                polling = false
             })
         }
         engine.every(POLL, poller)
@@ -299,7 +373,6 @@ export const modRenderThumbnail = () => {
     /*  drop the tiles once the prompt is submitted  */
     const reset = (): void => {
         key     = ""
-        drawn   = ""
         tiles   = []
         active  = undefined
         mounted = []
@@ -407,14 +480,15 @@ export const modRenderThumbnail = () => {
         })
 
         /*  send each drawn picture again shortly after its first drawing in a
-            cell box resp. among a changed set of tiles (while still drawn), as
+            cell box, among a changed set of tiles, resp. as a refined variant
+            (while still drawn), as
             the terminal sporadically misses its transmission and then shows a
             blank box, while a blit always sends  */
         const requestId = e.requestId
         const set       = tiles.map((tile) => tile.n).join(",")
         mounted = pictures.map((picture) => ({ requestId, ...picture }))
         for (const { key, thumb, png, box } of pictures) {
-            const stamp = `${box.columns}x${box.rows}@${set}`
+            const stamp = `${box.columns}x${box.rows}@${set}#${png.length}`
             if (resent.get(key) === stamp)
                 continue
             resent.set(key, stamp)
@@ -441,6 +515,6 @@ export const modRenderThumbnail = () => {
         ] })
     }
 
-    return { start, poke, reset, render }
+    return { start, poke: nudge, reset, render }
 }
 

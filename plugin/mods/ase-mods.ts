@@ -144,6 +144,7 @@ export const register: Register = (on, options) => {
                 await $.tool.register(DIAGRAM)
                 thumb.start({
                     every:      (ms, fn) => $.clock.every(ms, fn),
+                    sleep:      (ms) => $.clock.sleep(ms),
                     prompt:     () => $.prompt.read(),
                     invalidate: () => $.ui.invalidate("ui.render"),
                     session:    () => $.session.id(),
