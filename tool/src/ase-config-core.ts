@@ -515,7 +515,8 @@ export class Config {
         td.doc = next
     }
 
-    /*  delete a value at a dotted key from the target scope  */
+    /*  delete a value at a dotted key from the target scope,
+        pruning the intermediate maps which became empty  */
     delete (key: string): void {
         this.assertWritable(key)
         const td       = this.docs[this.target]
@@ -526,6 +527,13 @@ export class Config {
             return
         const next = td.doc.clone()
         next.deleteIn(segments)
+        for (let i = segments.length - 1; i > 0; i--) {
+            const prefix = segments.slice(0, i)
+            const node   = next.getIn(prefix, true)
+            if (!isMap(node) || node.items.length > 0)
+                break
+            next.deleteIn(prefix)
+        }
         this.validateDoc(next, td.filename, "strict")
         td.doc = next
     }
