@@ -5,7 +5,7 @@
 */
 
 import { ref, watch, nextTick } from "vue"
-import type { GhosttyTheme, ResttyFontInput, Restty, PtyTransport } from "restty"
+import type { GhosttyTheme, ResttyFontInput, ResttyFontUrlInput, Restty, PtyTransport } from "restty"
 
 import {
     api, openTask, task, view, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen, newChat, chatNames,
@@ -216,19 +216,20 @@ const ROWS_INIT = 24
     board in its four faces (selected by the "Bold" and "Oblique" in their names), followed by
     the fallbacks for the punctuation, technical symbols (like the "⎇" of the statusline, which
     is less flat in DejaVu Sans than in Noto Sans Symbols), symbols, mathematical symbols,
-    arrows, and emojis the agent tool draws (which the code font lacks)  */
-const fonts: ResttyFontInput[] = [
-    { url: "/task-chat/font/DejaVuSansMono.ttf",             name: "DejaVu Sans Mono",              weight: 400 },
-    { url: "/task-chat/font/DejaVuSansMono-Bold.ttf",        name: "DejaVu Sans Mono Bold",         weight: 700 },
-    { url: "/task-chat/font/DejaVuSansMono-Oblique.ttf",     name: "DejaVu Sans Mono Oblique",      weight: 400, style: "italic" },
-    { url: "/task-chat/font/DejaVuSansMono-BoldOblique.ttf", name: "DejaVu Sans Mono Bold Oblique", weight: 700, style: "italic" },
-    { url: "/task-chat/font/NotoSansMono.ttf",               name: "Noto Sans Mono",                weight: 400 },
-    { url: "/task-chat/font/DejaVuSans.ttf",                 name: "DejaVu Sans",                   weight: 400 },
-    { url: "/task-chat/font/NotoSansSymbols.ttf",            name: "Noto Sans Symbols",             weight: 400 },
-    { url: "/task-chat/font/NotoSansSymbols2.ttf",           name: "Noto Sans Symbols 2",           weight: 400 },
-    { url: "/task-chat/font/NotoSansMath.ttf",               name: "Noto Sans Math",                weight: 400 },
-    { url: "/task-chat/font/NotoEmoji.ttf",                  name: "Noto Emoji",                    weight: 400 }
-]
+    arrows, and emojis the agent tool draws (which the code font lacks), all served below FONT_URL  */
+const FONT_URL = "/task-chat/font/"
+const fonts: ResttyFontInput[] = ([
+    { url: "DejaVuSansMono.ttf",             name: "DejaVu Sans Mono",              weight: 400 },
+    { url: "DejaVuSansMono-Bold.ttf",        name: "DejaVu Sans Mono Bold",         weight: 700 },
+    { url: "DejaVuSansMono-Oblique.ttf",     name: "DejaVu Sans Mono Oblique",      weight: 400, style: "italic" },
+    { url: "DejaVuSansMono-BoldOblique.ttf", name: "DejaVu Sans Mono Bold Oblique", weight: 700, style: "italic" },
+    { url: "NotoSansMono.ttf",               name: "Noto Sans Mono",                weight: 400 },
+    { url: "DejaVuSans.ttf",                 name: "DejaVu Sans",                   weight: 400 },
+    { url: "NotoSansSymbols.ttf",            name: "Noto Sans Symbols",             weight: 400 },
+    { url: "NotoSansSymbols2.ttf",           name: "Noto Sans Symbols 2",           weight: 400 },
+    { url: "NotoSansMath.ttf",               name: "Noto Sans Math",                weight: 400 },
+    { url: "NotoEmoji.ttf",                  name: "Noto Emoji",                    weight: 400 }
+] satisfies ResttyFontUrlInput[]).map((font) => ({ ...font, url: FONT_URL + font.url }))
 
 /*  the delay of the answer of the emulator to the device attributes queries, and the answer to
     the secondary one (the one of Ghostty: a VT220 of version 10), with the primary and secondary
