@@ -28,9 +28,10 @@ import { pulseFrames }                        from "./ase-task-board-tui-style.j
 import { assignOptions, relocate, transferEntries, mouseReporting } from "./ase-task-board-tui-model.js"
 import type { Sel, Carry, DialogState, Confirm, PromptState, AssignState, NewChatState } from "./ase-task-board-tui-model.js"
 import {
-    useBusy, useHitBoxes, boxAt, placesOf, useAgentsView, useBeats, usePromptActions, useEditorActions,
+    useBusy, useHitBoxes, boxAt, placesOf, useBeats, usePromptActions, useEditorActions,
     useDialogContent
 }                                             from "./ase-task-board-tui-hooks.js"
+import { useAgentsView }                      from "./ase-task-board-tui-agents.js"
 import { useTermPanes, paneLayout, windowLayout, dialogWidth, chatsLayout, chatsList } from "./ase-task-board-tui-term.js"
 import type { TermArea, TermSize, ChatTarget } from "./ase-task-board-tui-term.js"
 

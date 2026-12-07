@@ -19,8 +19,7 @@ import { editRefused }                        from "./ase-task-request.js"
 import { requestNameInvalid }                 from "./ase-task-request-name.js"
 import type { StatsRange }                    from "./ase-task-board-stats.js"
 import type { GraphLayout, Place }            from "./ase-task-board-graph.js"
-import { agentLogWidth, agentOpLines, agentOpHeight, AGENT_INFO_H } from "./ase-task-board-tui-view.js"
-import { agentLogLines, agentLogKey, planChanged } from "./ase-task-board-tui-popup.js"
+import { planChanged }                        from "./ase-task-board-tui-popup.js"
 import type { PlanParts }                     from "./ase-task-board-tui-popup.js"
 import { BUSY_DELAY }                         from "./ase-task-board-tui-model.js"
 import type { Sel, DialogState, PromptState, BusyLabel } from "./ase-task-board-tui-model.js"
@@ -178,72 +177,6 @@ export const placesOf = (graph: GraphLayout | undefined): Map<string, Place> => 
         for (const n of graph.nodes.values())
             map.set(n.id, { r: n.y + Math.floor(n.h / 2), c: n.x + Math.floor(n.w / 2), top: n.y, bottom: n.y + n.h - 1, bl: n.x, br: n.x + n.w - 1 })
     return map
-}
-
-/*  the state of the agents view: the agents of the master list, the selected one (followed by its id,
-    else, until explicitly selected again, the one at the index of the previously selected one),
-    the lines of its operation pane, and the lines of its recent processing log in the detail view (within its frame), scrolled
-    to the bottom unless explicitly scrolled up, where the scroll position is anchored to the
-    processing log line at its top (as the oldest lines are dropped once the recent lines are
-    complete), falling back to the top once this line was dropped, too  */
-export const useAgentsView = (agents: AgentsState | null, columns: number, boardH: number) => {
-    const [ agentSel,  setAgentSel  ] = React.useState("")
-    const [ logScroll, setLogScroll ] = React.useState<{ key: string, offset: number } | null>(null)
-    const agentList = agents?.agents ?? []
-    const agentHit  = agentList.findIndex((a) => a.id === agentSel)
-    const agentLast = React.useRef(0)
-    const agentIdx  = agentHit >= 0 ? agentHit : Math.max(0, Math.min(agentLast.current, agentList.length - 1))
-    const agent     = agentList.at(agentIdx)
-    const agentOp   = React.useMemo(() => agentOpLines(agent, columns), [ agent, columns ])
-    const logLines  = React.useMemo(() => agent !== undefined ? agentLogLines(agent, agentLogWidth(columns)) : [], [ agent, columns ])
-    const logH      = Math.max(1, boardH - agentOpHeight(agentOp) - AGENT_INFO_H - 2)
-    const logMax    = Math.max(0, logLines.length - logH)
-    let   logFirst  = logMax
-    if (logScroll !== null && agentHit >= 0 && agent !== undefined) {
-        const entry = agent.recent.findIndex((line) => agentLogKey(line) === logScroll.key)
-        logFirst = entry < 0 ? 0 :
-            Math.max(0, Math.min(logMax, logLines.findIndex((line) => line.entry === entry) + logScroll.offset))
-    }
-
-    /*  remember the index of the selected agent, and once it vanished (or initially), explicitly
-        select the agent at its previous index (resp. the first one), following its log at the bottom  */
-    React.useEffect(() => {
-        if (agentHit >= 0)
-            agentLast.current = agentHit
-        else if (agentList.length > 0) {
-            setAgentSel(agentList[agentIdx].id)
-            setLogScroll(null)
-        }
-    }, [ agentHit, agentIdx, agentList ])
-
-    /*  select another agent (relative to the selected one), following its log at the bottom  */
-    const selectAgent = (delta: number): void => {
-        if (agentList.length === 0)
-            return
-        setAgentSel(agentList[Math.max(0, Math.min(agentList.length - 1, agentIdx + delta))].id)
-        setLogScroll(null)
-    }
-
-    /*  scroll the log of the detail view (by lines, or to its top or bottom),
-        anchored to the processing log line of its top row, and following it
-        again at the bottom once scrolled down to it  */
-    const scrollLog = (delta: number | "top" | "bottom"): void => {
-        const next = delta === "top" ? 0 : delta === "bottom" ? logMax : Math.max(0, Math.min(logMax, logFirst + delta))
-        const line = logLines[next]
-        if (next >= logMax || line === undefined || agent === undefined) {
-            setLogScroll(null)
-            return
-        }
-        const start = logLines.findIndex((l) => l.entry === line.entry)
-        setLogScroll({ key: agentLogKey(agent.recent[line.entry]), offset: next - start })
-    }
-
-    /*  select an agent by its id (e.g. from the agent graph), following its log at the bottom  */
-    const focusAgent = (id: string): void => {
-        setAgentSel(id)
-        setLogScroll(null)
-    }
-    return { agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, focusAgent }
 }
 
 /*  the wall-clock and the heartbeats of the agents of the agents view and the agent graph  */

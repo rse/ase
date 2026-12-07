@@ -264,9 +264,10 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
             model (where `flow` is the agent graph along the lifecycle model,
             and `diff` the diff of the last change of a task plan),
             `task-board-tui` (split into
-            `task-board-tui-{model,hooks,state,control,view,popup,style,term}`, where
+            `task-board-tui-{model,hooks,state,control,view,agents,popup,style,term}`, where
             `model` holds the pure types and helpers, `hooks` the sub-hooks,
-            `state` the central state hook, and `term` the chat pane, an
+            `state` the central state hook, `agents` the agents view and
+            its state hook, and `term` the chat pane, an
             emulated terminal of the task chat (resp. of a board chat of the
             chats view) in a pseudo-terminal session of the service, and the
             editor pane, the task plan editor of `@rse/ink-editor`) for the

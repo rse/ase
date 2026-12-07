@@ -16,7 +16,8 @@ import { mouseReporting, requestChoices, assignChoices, assignUnknown } from "./
 import { useBoardState }                      from "./ase-task-board-tui-state.js"
 import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
 import { handleMouse, handleMotion, handleKey } from "./ase-task-board-tui-control.js"
-import { h, renderLanes, renderGraph, renderAgents, renderFlow, renderStats } from "./ase-task-board-tui-view.js"
+import { h, renderLanes, renderGraph, renderFlow, renderStats } from "./ase-task-board-tui-view.js"
+import { renderAgents }                       from "./ase-task-board-tui-agents.js"
 import { palette, applyPalette, cx }          from "./ase-task-board-tui-style.js"
 import {
     sanitize, renderDialog, renderConfirm, renderTransfer, renderAssign, renderPrompt, renderNewChat, renderBusy, renderViewMenu, viewMenuBox
