@@ -5,14 +5,13 @@
 */
 
 import { render, Box, Text, useInput, useCursor, measureElement } from "ink"
-import stringWidth                            from "string-width"
 
 import type Log                               from "./ase-lib-log.js"
 import { toneOf, viewLabels }                 from "./ase-task-board-core.js"
 import { BoardClient }                        from "./ase-task-board-client.js"
 import type { BoardModel }                    from "./ase-task-board-client.js"
 import pkg                                    from "../package.json" with { type: "json" }
-import { mouseReporting, requestChoices, assignChoices, assignUnknown } from "./ase-task-board-tui-model.js"
+import { mouseReporting, lateErasing, requestChoices, assignChoices, assignUnknown } from "./ase-task-board-tui-model.js"
 import { useBoardState }                      from "./ase-task-board-tui-state.js"
 import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
 import { handleMouse, handleMotion, handleKey } from "./ase-task-board-tui-control.js"
@@ -256,28 +255,6 @@ const App = ({ log, client, initial, watched }: { log: Log, client: BoardClient,
         handleKey(ctx, input, key)
     })
     return renderScreen(ctx, initial.project)
-}
-
-/*  wrap stdout to erase the tail of each changed line ("CSI <n> G" plus "CSI K" plus
-    its styled text) after instead of before its text, as otherwise the line is shown
-    blanked in terminals redrawing between the reads of a frame, like tmux popups;
-    a text reaching the last column needs no erasing, which would there erase its
-    last character, as the cursor rests on it  */
-const lateErasing = (stream: NodeJS.WriteStream): NodeJS.WriteStream => {
-    /*  eslint-disable-next-line no-control-regex  */
-    const changed = /\x1b\[(\d+)G\x1b\[K((?:[^\x1b\n]|\x1b\[[\d;:]*m)*)/g
-    const write = (data: unknown, ...args: unknown[]) =>
-        (stream.write as (...args: unknown[]) => boolean)(typeof data !== "string" ? data :
-            data.replace(changed, (_all, col: string, text: string) =>
-                `\x1b[${col}G${text}` + (Number(col) - 1 + stringWidth(text) < stream.columns ? "\x1b[K" : "")), ...args)
-    return new Proxy(stream, {
-        get: (target, prop) => {
-            if (prop === "write")
-                return write
-            const value: unknown = Reflect.get(target, prop, target)
-            return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value
-        }
-    })
 }
 
 /*  run the terminal board (resp. with a task id, the task viewer) until the user quits,

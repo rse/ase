@@ -21,7 +21,7 @@ import { configSchema, configSecretKeys, configDescriptions } from "./ase-config
 import { Config }                             from "./ase-config-core.js"
 import type { KeyType }                       from "./ase-config-core.js"
 import { useMouseReports }                    from "./ase-task-board-tui-hooks.js"
-import { mouseReporting }                     from "./ase-task-board-tui-model.js"
+import { mouseReporting, lateErasing }        from "./ase-task-board-tui-model.js"
 import { h }                                  from "./ase-task-board-tui-view.js"
 import { palette, loadPalette, cx }           from "./ase-task-board-tui-style.js"
 import { sanitize }                           from "./ase-task-board-tui-popup.js"
@@ -892,8 +892,12 @@ export const runConfigTUI = async (log: Log, scope: Scope): Promise<void> => {
     }
     process.once("exit", reset)
     try {
+        /*  rewrite only the changed lines of a frame, as otherwise every frame
+            is erased and redrawn entirely, which flickers in terminals not
+            honoring synchronized output (DEC mode 2026), like tmux popups  */
         const app = render(h(App, { log, chain: withOverride(scope, true) }), {
-            alternateScreen: true, exitOnCtrlC: true, patchConsole: true
+            alternateScreen: true, exitOnCtrlC: true, patchConsole: true,
+            incrementalRendering: true, stdout: lateErasing(process.stdout)
         })
         await app.waitUntilExit()
     }

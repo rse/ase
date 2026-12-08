@@ -116,6 +116,11 @@ ChangeLog
     untracked files and narrowed to a given scope, as the change set snapshot (`kind="changeset"`)
     to the derived task, so the original change set travels along with the task.
 
+-   IMPROVEMENT [code]: Flicker-Free Manpage Browser and Configuration Editor in tmux
+    The terminal UIs of `ase man` and `ase config edit` now render incrementally with the late
+    erasing of the terminal task board, moved as `lateErasing` into `ase-task-board-tui-model.ts`,
+    so they no longer flicker in terminals without synchronized output, like tmux popups.
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.

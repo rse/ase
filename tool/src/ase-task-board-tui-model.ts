@@ -4,6 +4,8 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
+import stringWidth                            from "string-width"
+
 import { reachableStates }                    from "./ase-task-board-core.js"
 import type { Board, Card, Surface }          from "./ase-task-board-core.js"
 import type * as TaskFormat                   from "./ase-task-format.js"
@@ -131,5 +133,27 @@ export type BusyLabel = { text: string, id?: string, suffix?: string }
     where the motion reports are needed for the hovering over the view value of the header  */
 export const mouseReporting = (on: boolean): void => {
     process.stdout.write(on ? "\x1b[?1000h\x1b[?1003h\x1b[?1006h" : "\x1b[?1006l\x1b[?1003l\x1b[?1000l")
+}
+
+/*  wrap stdout to erase the tail of each changed line ("CSI <n> G" plus "CSI K" plus
+    its styled text) after instead of before its text, as otherwise the line is shown
+    blanked in terminals redrawing between the reads of a frame, like tmux popups;
+    a text reaching the last column needs no erasing, which would there erase its
+    last character, as the cursor rests on it  */
+export const lateErasing = (stream: NodeJS.WriteStream): NodeJS.WriteStream => {
+    /*  eslint-disable-next-line no-control-regex  */
+    const changed = /\x1b\[(\d+)G\x1b\[K((?:[^\x1b\n]|\x1b\[[\d;:]*m)*)/g
+    const write = (data: unknown, ...args: unknown[]) =>
+        (stream.write as (...args: unknown[]) => boolean)(typeof data !== "string" ? data :
+            data.replace(changed, (_all, col: string, text: string) =>
+                `\x1b[${col}G${text}` + (Number(col) - 1 + stringWidth(text) < stream.columns ? "\x1b[K" : "")), ...args)
+    return new Proxy(stream, {
+        get: (target, prop) => {
+            if (prop === "write")
+                return write
+            const value: unknown = Reflect.get(target, prop, target)
+            return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value
+        }
+    })
 }
 
