@@ -785,7 +785,8 @@ Procedure
         set attachment above, the plan *MUST* stay *exactly* as loaded --
         in particular, the "backmatter" with its other attachment blocks
         (including a *change set snapshot*, which is maintained by the
-        `ase agent` agents only) is passed through *verbatim*.
+        `ase agent` agents and created by `ase-repo-task --changeset`
+        only) is passed through *verbatim*.
 
         Right before persisting, take over a concurrently stored effort
         estimation, as the `estimator` agent and the `ase-task-estimate`

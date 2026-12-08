@@ -13,6 +13,7 @@
     [`--worktree`|`-w` *name*]
     [`--branch`|`-b` *branch*]
     [`--commit`|`-c` *commit*]
+    [`--changeset`]
     [*task-id*[`:`]]
     [*scope*]
 
@@ -39,8 +40,8 @@ the project's build, lint, and test procedures plus a few confirming
 scenarios.
 
 The plan never contains code or diff excerpts of the change set, and the
-change set is never attached to it, so the re-implementation stays an
-independent realization. Commit messages (of `--branch` and `--commit`)
+change set is attached to it only on request (`--changeset`), so the
+re-implementation stays an independent realization. Commit messages (of `--branch` and `--commit`)
 only contribute the *rationale*, while the diff stays authoritative. The
 plan gets the default lifecycle state and a `Kind:` inferred from the
 change set, and becomes the *current task* of the session.
@@ -95,6 +96,15 @@ plan.
     parent, instead of the *staged* changes. This option cannot be
     combined with `--branch`, `--staged`, or `--unstaged`.
 
+-   `--changeset`:
+    Additionally attach the change set itself to the new task plan, as
+    the unified diff (with a leading diffstat and binary changes, and
+    including the untracked files, but without *ASE*'s own state below
+    `.ase/`) of its *change set snapshot*, the attachment of type
+    `text/x-diff; charset=utf-8; kind="changeset"`, with its base commit
+    in the `Desc:` key. With a *scope*, the attached diff is narrowed to
+    the whole files and hunks carrying the scope's changes.
+
 ##  ARGUMENTS
 
 -   *task-id*[`:`]:
@@ -145,6 +155,12 @@ Derive only the specification from all uncommitted changes:
 
 ```text
 ❯ /ase-repo-task --staged --unstaged --focus WHAT
+```
+
+Derive a task from the unstaged changes and attach them to it:
+
+```text
+❯ /ase-repo-task --unstaged --changeset
 ```
 
 ##  SEE ALSO

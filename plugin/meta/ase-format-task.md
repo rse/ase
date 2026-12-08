@@ -314,8 +314,9 @@ You *MUST* honor the following hints on this *task* format:
     `--attach-changeset`) additionally maintain the *change set snapshot*: a
     *view-only*, text-only unified diff of the change set, which makes it
     viewable wherever the task is visible (e.g. on the task boards during its
-    qualification). The skills never create or change it, but pass it through
-    *verbatim*. It carries the `Type` key value
+    qualification). Apart from `ase-repo-task --changeset`, which creates it
+    together with a derived task, the skills never create or change it, but
+    pass it through *verbatim*. It carries the `Type` key value
     `text/x-diff; charset=utf-8; kind="<kind/>"` (with <kind/> being
     `changeset` for the built-in agents), is *replaced* in place on every run
     (keeping its `Created` key), and its `Desc` key carries `base <commit/>`

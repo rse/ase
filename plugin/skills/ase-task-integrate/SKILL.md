@@ -502,8 +502,8 @@ Procedure
         The `Modified:` key stays *untouched*, as the "body" is not
         changed. Apart from the above, the plan *MUST* stay *exactly* as
         loaded -- in particular, a *change set snapshot*, which is
-        maintained by the `ase agent` agents only, is passed through
-        *verbatim*. To persist the plan, call the `ase_task_save(id:
+        maintained by the `ase agent` agents and created by
+        `ase-repo-task --changeset` only, is passed through *verbatim*. To persist the plan, call the `ase_task_save(id:
         "<ase-task-id/>", text: "<task-content/>", base: "<task-tag/>")`
         tool of the `ase` MCP server, so a change made meanwhile (e.g. by
         an agent) is merged instead of overwritten. This `ase_task_save`

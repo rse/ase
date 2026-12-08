@@ -53,8 +53,9 @@ overridable via `--changeset`:
 The skill does *not* maintain the *change set snapshot* of the plan
 (the attachment block of type `text/x-diff; charset=utf-8;
 kind="changeset"`), which only the `integrator` agent of `ase agent`
-updates after a successful integration, but passes an existing one
-through unchanged.
+updates after a successful integration (and `ase-repo-task --changeset`
+creates on deriving a task), but passes an existing one through
+unchanged.
 
 The *target* is selected by the plan's `Target:` frontmatter key
 (if absent, the configured default `project.task.default.target`),

@@ -1,6 +1,6 @@
 ---
 name: ase-repo-task
-argument-hint: "[--help|-h] [--focus|-f <section>[,...]] [--staged] [--unstaged] [--worktree|-w <name>] [--branch|-b <branch>] [--commit|-c <commit>] [<task-id>[:]] [<scope>]"
+argument-hint: "[--help|-h] [--focus|-f <section>[,...]] [--staged] [--unstaged] [--worktree|-w <name>] [--branch|-b <branch>] [--commit|-c <commit>] [--changeset] [<task-id>[:]] [<scope>]"
 description: >
     Derive a new task plan from a Git change set -- the staged changes
     (or, with `--unstaged`, the unstaged and untracked changes, with
@@ -9,9 +9,9 @@ description: >
     SPECIFICATION (WHAT), DESIGN (HOW), and VERIFICATION (WHEN) sections
     (or only the focused ones), so that a re-implementation of the task,
     e.g. after an export to a foreign issue tracker, yields a similar
-    change set. Use when the user wants a change set, branch, or commit
-    "turned into", "described as", or "reverse-engineered into" a "task",
-    "plan", or "issue".
+    change set, optionally attaching the change set itself. Use when the
+    user wants a change set, branch, or commit "turned into", "described
+    as", or "reverse-engineered into" a "task", "plan", or "issue".
 user-invocable: true
 disable-model-invocation: false
 effort: high
@@ -29,6 +29,9 @@ allowed-tools:
     - "Bash(git grep *)"
     - "Bash(git ls-tree *)"
     - "Bash(git -C *)"
+    - "Bash(GIT_INDEX_FILE=* git *)"
+    - "Bash(cp *)"
+    - "Bash(rm -f *)"
 ---
 
 @${CLAUDE_SKILL_DIR}/../../meta/ase-control.md
@@ -42,7 +45,7 @@ Derive a Task from a Change Set
 
 <expand name="getopt"
     arg1="ase-repo-task"
-    arg2="--focus|-f=(all|SPECIFICATION|SPEC|WHAT|DESIGN|DES|HOW|VERIFICATION|VERIFY|VER|WHEN)... --staged --unstaged --worktree|-w= --branch|-b= --commit|-c="
+    arg2="--focus|-f=(all|SPECIFICATION|SPEC|WHAT|DESIGN|DES|HOW|VERIFICATION|VERIFY|VER|WHEN)... --staged --unstaged --worktree|-w= --branch|-b= --commit|-c= --changeset"
     arg3="colon-or-bare">
     $ARGUMENTS
 </expand>
@@ -62,14 +65,17 @@ Procedure
 ---------
 
 This skill *never* modifies any artifact of the working copy: it only
-reads the change set and the project files, and persists the new task
-plan exclusively via the `ase_task_save` MCP tool.
+reads the change set and the project files (under `--changeset` through
+a temporary copy of the Git index, which it removes again), and persists
+the new task plan exclusively via the `ase_task_save` MCP tool.
 
 1.  **Determine Task and Scope:**
 
     1.  Set <instruction><getopt-arguments/></instruction>, with any
         leading and trailing whitespace stripped, and set
-        <new-task-id></new-task-id> and <scope></scope> (both empty).
+        <new-task-id></new-task-id>, <scope></scope>,
+        <attach-diff></attach-diff>, and <attach-base></attach-base>
+        (all empty).
         Inherit the always existing <ase-session-id/> from the current
         context. Do not output anything.
 
@@ -152,6 +158,79 @@ plan exclusively via the `ase_task_save` MCP tool.
         </template>
         </if>
 
+    4.  <if condition="<getopt-option-changeset/> is equal `true`">
+        Capture the *change set attachment* <attach-diff/> -- the
+        selected change set as *verbatim* Git output, including its
+        untracked files -- and its base commit <attach-base/>. Do not
+        output anything in this sub-step.
+
+        Set <git/> to `git` if <worktree-dir/> is empty, or to
+        `git -C "<worktree-dir/>"` otherwise, set <flags/> to
+        `--no-color --no-ext-diff --stat --patch --binary`, and set
+        <paths/> to `-- ":/" ":(top,exclude).ase"`, which keeps *ASE*'s
+        own state out. Then run the commands of the first matching case
+        below (each taken exactly as given) and capture their combined
+        output into <attach-diff/>:
+
+        -   If <commit-id/> is not empty:
+            `git show --format= <flags/> --diff-merges=first-parent "<commit-id/>" <paths/>`,
+            with <attach-base/> set to the output of the command
+            `git rev-parse --verify --quiet "<commit-id/>^"` (empty for a
+            root commit).
+
+        -   Else if <base-commit/> is not empty and <worktree-dir/> is
+            empty:
+            `git diff <flags/> "<base-commit/>..<changes-branch/>" <paths/>`,
+            with <attach-base><base-commit/></attach-base>.
+
+        -   Else if <base-commit/> is not empty, with
+            <attach-base><base-commit/></attach-base>:
+            `<git/> diff --cached <flags/> "<base-commit/>" <paths/>` if
+            <changes/> is `staged`, the *temporary index sequence* below
+            with <diff-args/> set to `<flags/> "<base-commit/>" <paths/>`
+            if <changes/> is `staged and unstaged`, resp.
+            `git diff <flags/> "<base-commit/>..<changes-branch/>" <paths/>`
+            followed by the temporary index sequence with <diff-args/>
+            set to `<flags/> <paths/>` if <changes/> is `unstaged`.
+
+        -   Else, with <attach-base/> set to the output of the command
+            `<git/> rev-parse HEAD`:
+            `<git/> diff --cached <flags/> HEAD <paths/>` if <changes/>
+            is `staged` or empty, the temporary index sequence with
+            <diff-args/> set to `<flags/> HEAD <paths/>` if <changes/>
+            is `staged and unstaged`, resp. with <diff-args/> set to
+            `<flags/> <paths/>` if <changes/> is `unstaged`.
+
+        The *temporary index sequence* lets the untracked files appear
+        in the Git output as new files, through intent-to-add marks in a
+        *copy* of the index, so the real index stays untouched. Run it as
+        *one single* command, in its POSIX variant through the `Bash`
+        tool (Linux, macOS, and Git Bash):
+
+        ```sh
+        tmp=$(<git/> rev-parse --path-format=absolute --git-path "index.diff-$$")
+        cp "$(<git/> rev-parse --path-format=absolute --git-path index)" "$tmp"
+        GIT_INDEX_FILE="$tmp" <git/> add -N <paths/>
+        GIT_INDEX_FILE="$tmp" <git/> diff <diff-args/>
+        rm -f "$tmp"
+        ```
+
+        resp. in its PowerShell variant through the `PowerShell` tool:
+
+        ```powershell
+        $tmp = <git/> rev-parse --path-format=absolute --git-path "index.diff-$PID"
+        Copy-Item (<git/> rev-parse --path-format=absolute --git-path index) $tmp
+        $env:GIT_INDEX_FILE = $tmp
+        <git/> add -N <paths/>
+        <git/> diff <diff-args/>
+        Remove-Item Env:GIT_INDEX_FILE
+        Remove-Item $tmp
+        ```
+
+        Finally, ensure that a non-empty <attach-diff/> ends with a
+        newline.
+        </if>
+
 3.  **Narrow and Comprehend Change Set:**
 
     1.  <if condition="<scope/> is not empty">
@@ -160,8 +239,12 @@ plan exclusively via the `ase_task_save` MCP tool.
         *semantically* belong to <scope/>, plus all other changes they
         *depend* on to be complete and consistent (like a new identifier
         and its declaration, or an option and its documentation), and
-        drop all others. If nothing remains, only output the following
-        <template/> and then *STOP* immediately:
+        drop all others. Narrow a non-empty <attach-diff/> to the same
+        changes, but at the granularity of whole file sections and hunks:
+        keep every file section and hunk *byte-for-byte* which carries a
+        kept change, drop all others, and drop its leading diffstat
+        lines, as they no longer match. If nothing remains, only output
+        the following <template/> and then *STOP* immediately:
 
         <template>
         ⧉ **ASE**: ✪ skill: **ase-repo-task**, ⌕ scope: **<scope/>**, ▶ status: **no changes match scope**
@@ -263,7 +346,8 @@ plan exclusively via the `ase_task_save` MCP tool.
         the `Status` is the *default* state of the task lifecycle model
         <ase-project-task-lifecycle/>, and the `Kind` is <task-kind/>.
         All bullet-points start as `[ ]`, and there is *no* "backmatter",
-        so the original change set is *never* attached to the plan.
+        so the original change set is attached to the plan *only* under
+        `--changeset`, as the attachment of step 5.
 
 5.  **Persist Task Plan:**
 
@@ -287,6 +371,29 @@ plan exclusively via the `ase_task_save` MCP tool.
         both the `Created` and the `Modified` frontmatter keys of
         <task-content/>, and set its `Id` frontmatter key to
         <new-task-id/>.
+
+        <if condition="<attach-diff/> is not empty">
+        Append <attach-diff/> as the *change set snapshot* attachment
+        block to the "backmatter" of <task-content/> with the following
+        <template/>, closely following the plan <format/>, where
+        <timestamp/> is the same `text` field, the `Desc` line is
+        omitted if <attach-base/> is empty, and <payload/> is
+        <attach-diff/> with *every* line -- including empty lines --
+        indented by *exactly* 4 spaces, so the YAML literal block scalar
+        of the `Data` key carries the diff *verbatim*. The "body" keeps
+        its trailing empty line directly before the `---` line of the
+        attachment block.
+
+        <template>
+        ---
+        Type:      text/x-diff; charset=utf-8; kind="changeset"
+        Desc:      base <attach-base/>
+        Created:   <timestamp/>
+        Modified:  <timestamp/>
+        Data:      |4+
+        <payload/>
+        </template>
+        </if>
 
     3.  Call the `ase_task_save(id: "<new-task-id/>", text:
         "<task-content/>", create: true)` tool of the `ase` MCP server
@@ -321,9 +428,16 @@ plan exclusively via the `ase_task_save` MCP tool.
         session to the new task plan. Do not output anything related to
         the MCP tool calls of this step except the following <template/>:
 
+        <if condition="<attach-diff/> is not empty">
+        <template>
+        ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ status: **task derived with change set attachment**
+        </template>
+        </if>
+        <else>
         <template>
         ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ status: **task derived**
         </template>
+        </else>
 
 6.  **Give Final Hints:**
 

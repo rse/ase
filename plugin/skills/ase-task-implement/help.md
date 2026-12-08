@@ -85,8 +85,8 @@ at its `HEAD`.
 The skill does *not* maintain the *change set snapshot* of the plan
 (the attachment block of type `text/x-diff; charset=utf-8;
 kind="changeset"`), which only the `implementer` agent of `ase agent`
-attaches after its implementation, but passes an existing one through
-unchanged.
+attaches after its implementation (and `ase-repo-task --changeset` on
+deriving a task), but passes an existing one through unchanged.
 
 Unless `--stateless` is given, the plan's `Status:` key follows the
 task lifecycle model: for `solo` it stays untouched (as the task is

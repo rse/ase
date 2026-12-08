@@ -111,6 +111,11 @@ ChangeLog
     The manual page of `ase statusline` tells that `%c` counts against the auto-compact window
     under Claude Code since 2.1.336, while `%C` keeps counting against the full context window.
 
+-   IMPROVEMENT [code, docs]: Option `--changeset` for `ase-repo-task`
+    The new option `--changeset` of `ase-repo-task` attaches the change set itself, including its
+    untracked files and narrowed to a given scope, as the change set snapshot (`kind="changeset"`)
+    to the derived task, so the original change set travels along with the task.
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.
