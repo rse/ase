@@ -107,35 +107,83 @@ const dropClass = (status: string) => drag.value === null ? {} : {
 
 /*  drag & drop a task box onto another lane (see "drag" of the model) through pointer events, as HTML5
     drag & drop is unsupported by off-screen rendering web views (like the one of the Herdr desktop app),
-    where the drag starts once the pressed pointer moved a few pixels, with a floating clone of the
-    task box following the pointer (like the HTML5 drag image), and ESC cancels it  */
-let press: { id: string, from: string, moves?: string[], x: number, y: number, el: HTMLElement, pid: number, ghost: HTMLElement | null } | null = null
+    where the drag starts once the pressed pointer moved a few pixels (resp. once a finger was held
+    still for a moment, as a moving one scrolls its lane and the board, see "pan"), with a floating
+    clone of the task box following the pointer (like the HTML5 drag image), and ESC cancels it, and
+    where the last tap of a finger onto a task box is kept (for a double tap)  */
+const HOLD_MS = 300
+let press: { id: string, from: string, moves?: string[], x: number, y: number, el: HTMLElement, pid: number, ghost: HTMLElement | null, hold: ReturnType<typeof setTimeout> | null, pan: { x: number, y: number } | null } | null = null
+let tap   = { id: "", at: 0 }
 const laneAt = (ev: PointerEvent) =>
     document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("#board .lane[data-status]")?.dataset.status ?? null
 const release = () => {
     press?.ghost?.remove()
+    if (press?.hold !== null && press?.hold !== undefined)
+        clearTimeout(press.hold)
     press = null
+}
+const lift = () => {
+    if (press === null)
+        return
+    const r = press.el.getBoundingClientRect()
+    press.ghost = press.el.cloneNode(true) as HTMLElement
+    press.ghost.classList.add("floating")
+    Object.assign(press.ghost.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px` })
+    boardEl.value?.appendChild(press.ghost)
+    press.el.setPointerCapture(press.pid)
+    drag.value = { id: press.id, from: press.from, moves: press.moves, over: null }
 }
 const pointerDown = (ev: PointerEvent, id: string, from: string, moves?: string[]) => {
     if (ev.button !== 0 || drag.value !== null)
         return
-    press = { id, from, moves, x: ev.clientX, y: ev.clientY, el: ev.currentTarget as HTMLElement, pid: ev.pointerId, ghost: null }
+    press = { id, from, moves, x: ev.clientX, y: ev.clientY, el: ev.currentTarget as HTMLElement, pid: ev.pointerId, ghost: null, hold: null, pan: null }
+
+    /*  a double tap opens a task, as the browser sends no "dblclick" under "touch-action: none"  */
+    if (ev.pointerType === "touch") {
+        const twice = tap.id === id && ev.timeStamp - tap.at < 400
+        tap = { id: twice ? "" : id, at: ev.timeStamp }
+        if (twice)
+            openTask(id)
+        else
+            press.hold = setTimeout(() => {
+                if (press !== null && drag.value === null) {
+                    press.hold = null
+                    lift()
+                }
+            }, HOLD_MS)
+    }
+}
+
+/*  a finger moving before it was held scrolls its lane and the board (unless the lane is grown)
+    itself, as the task boxes take every gesture from the browser, which would else cancel the
+    drag of a held finger once the page starts scrolling  */
+const pan = (ev: PointerEvent, from: { x: number, y: number }) => {
+    press?.el.closest<HTMLElement>(".cards")?.scrollBy(0, from.y - ev.clientY)
+    if (boardEl.value !== null && !boardEl.value.classList.contains("grown"))
+        boardEl.value.scrollBy(from.x - ev.clientX, 0)
 }
 const pointerMove = (ev: PointerEvent) => {
     if (press === null || ev.pointerId !== press.pid)
         return
+    if (press.pan !== null) {
+        pan(ev, press.pan)
+        press.pan = { x: ev.clientX, y: ev.clientY }
+        return
+    }
     if (press.ghost === null) {
         if (Math.hypot(ev.clientX - press.x, ev.clientY - press.y) < 5)
             return
-        const r = press.el.getBoundingClientRect()
-        press.ghost = press.el.cloneNode(true) as HTMLElement
-        press.ghost.classList.add("floating")
-        Object.assign(press.ghost.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px` })
-        boardEl.value?.appendChild(press.ghost)
-        press.el.setPointerCapture(ev.pointerId)
-        drag.value = { id: press.id, from: press.from, moves: press.moves, over: null }
+        if (press.hold !== null) {
+            clearTimeout(press.hold)
+            press.hold = null
+            press.pan  = { x: press.x, y: press.y }
+            pan(ev, press.pan)
+            press.pan  = { x: ev.clientX, y: ev.clientY }
+            return
+        }
+        lift()
     }
-    if (drag.value?.id !== press.id || drag.value.key === true) {
+    if (press.ghost === null || drag.value?.id !== press.id || drag.value.key === true) {
         release()
         return
     }
