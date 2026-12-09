@@ -251,7 +251,8 @@ a held task and resizing a lane by dragging, and choosing a view by the
 pulldown menu of the header. There, `⏎` inserts a line break into the
 prompt of a request, which is sent by the button, and the task dialog
 fits into the part of the page left by the on-screen keyboard while
-a text field (like the task plan editor) has the focus.
+a text field (like the task plan editor) has the focus. The task graph
+and the agent graph are panned by one finger and zoomed by two fingers.
 
 In the task dialog of the web board, `e` (or `✎`) edits the task plan
 in a Markdown editor (in the task lanes and task graph views, `e` opens the
