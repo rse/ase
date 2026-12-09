@@ -85,20 +85,25 @@
                 <Chat v-if="chatTask === task.id" :key="task.id" :target="taskChat(task.id)" />
             </div>
 
-            <!--  the footer: the key hints (those of the task dialog itself toggled by "?")  -->
-            <div v-if="chatFocused && surface.keys" class="dfoot"><kbd>Alt</kbd>+<kbd>Y</kbd><span class="action">switches focus</span><span class="sep">·</span><kbd>Alt</kbd>+<kbd>X</kbd><span class="action">suspends chat</span><span class="sep">·</span><kbd>Alt</kbd>+<kbd>+</kbd>/<kbd>-</kbd><span class="action">resizes chat</span></div>
-            <div v-else-if="chatFocused" class="dfoot"><kbd>Alt</kbd>+<kbd>Y</kbd>, then <kbd>?</kbd><span class="action">shows key hints</span></div>
-            <div v-else-if="editing?.keymap === 'vim'" class="dfoot"><kbd>:w</kbd><span class="action">saves</span><span class="sep">·</span><kbd>:q</kbd><span class="action">cancels</span><span class="sep">·</span><kbd>:q!</kbd><span class="action">discards</span><template v-if="chatTask === task.id"><span class="sep">·</span><kbd>Alt</kbd>+<kbd>Y</kbd><span class="action">switches focus</span></template></div>
-            <div v-else-if="editing?.keymap === 'emacs'" class="dfoot"><kbd>C-x C-s</kbd><span class="action">saves</span><span class="sep">·</span><kbd>C-x C-c</kbd><span class="action">cancels</span><template v-if="chatTask === task.id"><span class="sep">·</span><kbd>Alt</kbd>+<kbd>Y</kbd><span class="action">switches focus</span></template></div>
-            <div v-else-if="editing !== null" class="dfoot"><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd><span class="action">saves</span><span class="sep">·</span><kbd>ESC</kbd><span class="action">cancels</span><template v-if="chatTask === task.id"><span class="sep">·</span><kbd>Alt</kbd>+<kbd>Y</kbd><span class="action">switches focus</span></template></div>
-            <div v-else-if="surface.keys" class="dfoot"><template v-if="tab === 0 && taskDiff !== null"><kbd>#</kbd><span class="action">clears diff</span><span class="sep">·</span></template><kbd>←</kbd>/<kbd>→</kbd>/<kbd>⇤</kbd>/<kbd>⇥</kbd><span class="action">switches tab</span><span class="sep">·</span><kbd>↑</kbd>/<kbd>↓</kbd>/<kbd>⇈</kbd>/<kbd>⇊</kbd><span class="action">scrolls</span><span class="sep">·</span><kbd>e</kbd><span class="action">edits</span><span class="sep">·</span><kbd>E</kbd><span class="action">edits by prompt</span><span class="sep">·</span><kbd>R</kbd><span class="action">requests by prompt</span><br><kbd>x</kbd><span class="action">chats</span><template v-if="chatTask === task.id"><span class="sep">·</span><kbd>X</kbd><span class="action">places chat</span><span class="sep">·</span><kbd>+</kbd>/<kbd>-</kbd>/<kbd>0</kbd><span class="action">resizes plan</span><span class="sep">·</span><kbd>Alt</kbd>+<kbd>Y</kbd><span class="action">switches focus</span></template><span class="sep">·</span><kbd>T</kbd><span class="action">transitions</span><span class="sep">·</span><kbd>A</kbd><span class="action">assigns</span><span class="sep">·</span><kbd>D</kbd><span class="action">deletes</span><span class="sep">·</span><kbd>L</kbd><span class="action">cycles theme</span><span class="sep">·</span><kbd>?</kbd><span class="action">hides key hints</span><template v-if="watched === null"><span class="sep">·</span><kbd>⏎</kbd>/<kbd>ESC</kbd><span class="action">closes</span></template></div>
-            <div v-else class="dfoot"><kbd>?</kbd><span class="action">shows key hints</span></div>
+            <!--  the footer: the key hints (those of the task dialog itself toggled by "?"), which are buttons on touch
+                  devices (and then always shown), while the hint how to show the hidden ones again is for the keyboard only  -->
+            <div v-if="keysOff && chatFocused" class="dfoot keyoff"><kbd>Alt</kbd>+<kbd>Y</kbd>, then <kbd>?</kbd><span class="action">shows key hints</span></div>
+            <div v-else-if="keysOff" class="dfoot keyoff"><kbd>?</kbd><span class="action">shows key hints</span></div>
+            <div v-hint-breaks class="dfoot" :class="{ off: keysOff, empty: hints.every((hint) => hint.finger === true) }" @mousedown="onHintDown" @click="onHintClick">
+                <template v-for="(line, k) in hintLines" :key="k">
+                    <br v-if="k > 0">
+                    <template v-for="(hint, i) in line" :key="i">
+                        <span v-if="i > 0" class="sep">·</span><span class="hint" :class="{ finger: hint.finger }" :style="{ order: hintOrder(pressOf(hint)) }" :data-press="pressOf(hint)"><span class="caps"><template v-for="(key, j) in hint.keys" :key="j"><kbd v-if="j % 2 === 0">{{ key }}</kbd><template v-else>{{ key }}</template></template></span><span class="action">{{ hint.action }}</span></span>
+                    </template>
+                </template>
+                <span v-for="order in dividers" :key="order" class="hdiv" :style="{ order }"></span>
+            </div>
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from "vue"
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue"
 import TaskTitle from "./ase-task-board-web-client-title.vue"
 import Chat from "./ase-task-board-web-client-chat.vue"
 import {
@@ -106,9 +111,10 @@ import {
     surface, setSplit, SHARE_MIN, SHARE_MAX, openTask, closeTask, selectTab, updateTabScroll, themed
 } from "./ase-task-board-web-client-model"
 import {
-    editorEl, startEdit, saveEdit, stopEdit, leaveEdit, discardEdit, restoreDraft, dropDraft
+    editorEl, startEdit, saveEdit, stopEdit, leaveEdit, discardEdit, restoreDraft, dropDraft, revealEdit
 } from "./ase-task-board-web-client-editor"
 import { chatTask, chatFocused, toggleChat, taskChat } from "./ase-task-board-web-client-chat"
+import { vHintBreaks, onHintDown, onHintClick, hintOrder, hintDividers, pressOf, type Hint } from "./ase-task-board-web-client-control"
 
 /*  the document of the selected tab, themed only when it changes, as a theme
     change adjusts the root element of the shown one and must not reload it  */
@@ -116,6 +122,55 @@ const planDoc = computed(() => themed(tab.value === 0 ? (taskDiff.value ?? task.
 
 /*  whether the chat is shown beside the task plan (in a wide task dialog)  */
 const beside = computed(() => chatTask.value === task.value?.id && surface.value.beside)
+
+/*  the key hints of the footer, as lines of key caps (alternating with their separators) and actions (see the
+    key hints of the board), and whether the hint how to show the hidden ones again is shown instead of them  */
+const keysOff   = computed(() => !surface.value.keys && (chatFocused.value || editing.value === null))
+const hintLines = computed<Hint[][]>(() => {
+    const focus: Hint[] = chatTask.value === task.value?.id ? [ { keys: [ "Alt", "+", "Y" ], action: "switches focus", finger: true } ] : []
+    return chatFocused.value ? [ [
+        { keys: [ "Alt", "+", "Y" ],           action: "switches focus", finger: true },
+        { keys: [ "Alt", "+", "X" ],           action: "suspends chat", finger: true },
+        { keys: [ "Alt", "+", "+", "/", "-" ], action: "resizes chat", finger: true }
+    ] ] : editing.value?.keymap === "vim" ? [ [
+        { keys: [ ":w" ],                      action: "saves", press: "⌘+S" },
+        { keys: [ ":q" ],                      action: "cancels", finger: true },
+        { keys: [ ":q!" ],                     action: "discards", finger: true },
+        ...focus
+    ] ] : editing.value?.keymap === "emacs" ? [ [
+        { keys: [ "C-x C-s" ],                 action: "saves", press: "⌘+S" },
+        { keys: [ "C-x C-c" ],                 action: "cancels", finger: true },
+        ...focus
+    ] ] : editing.value !== null ? [ [
+        { keys: [ "Ctrl", "/", "⌘", "+", "S" ], action: "saves", press: "⌘+S" },
+        { keys: [ "ESC" ],                     action: "cancels" },
+        ...focus
+    ] ] : [ [
+        ...(tab.value === 0 && taskDiff.value !== null ? [ { keys: [ "#" ], action: "clears diff" } ] : []),
+        { keys: [ "←", "/", "→", "/", "⇤", "/", "⇥" ], action: "switches tab", finger: true },
+        { keys: [ "↑", "/", "↓", "/", "⇈", "/", "⇊" ], action: "scrolls", finger: true },
+        { keys: [ "e" ],                       action: "edits", finger: true },
+        { keys: [ "E" ],                       action: "edits by prompt" },
+        { keys: [ "R" ],                       action: "requests by prompt" }
+    ], [
+        { keys: [ "x" ],                       action: "chats", finger: true },
+        ...(chatTask.value === task.value?.id ? [
+            { keys: [ "X" ],                   action: "places chat", finger: true },
+            { keys: [ "+", "/", "-", "/", "0" ], action: "resizes plan", finger: true },
+            ...focus
+        ] : []),
+        { keys: [ "T" ],                       action: "transitions" },
+        { keys: [ "A" ],                       action: "assigns" },
+        { keys: [ "D" ],                       action: "deletes" },
+        { keys: [ "L" ],                       action: "cycles theme", finger: true },
+        { keys: [ "?" ],                       action: "hides key hints", finger: true },
+        ...(watched === null ? [ { keys: [ "⏎", "/", "ESC" ], action: "closes", finger: true } ] : [])
+    ] ]
+})
+const hints     = computed(() => hintLines.value.flat())
+
+/*  the orders of the dividers between the groups of the key hints shown on touch devices  */
+const dividers  = computed(() => hintDividers(hints.value.filter((hint) => hint.finger !== true).map(pressOf)))
 
 /*  the share of the task plan in the place of the chat (shown while dragging the bar, and
     remembered once dropped), where the bar captures the pointer, as the task plan and the chat
@@ -142,6 +197,58 @@ const splitDown = (ev: PointerEvent) => {
     bar.addEventListener("pointerup",     up)
     bar.addEventListener("pointercancel", up)
 }
+
+/*  while a text field (like the task plan editor or the chat) is focused, let the task dialog follow the visual
+    viewport, whose height the on-screen keyboard reduces (and whose top Safari moves while typing) without changing
+    the layout viewport, and keep the cursor of the task plan editor in view (all but while both viewports are the same),
+    where a removed text field (like the one of a closed task plan editor) loses its focus without a "focusout"  */
+const isTextField = (el: EventTarget | null) =>
+    el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)
+const followViewport = () => {
+    const vv   = window.visualViewport!
+    const root = document.documentElement.style
+    if (!isTextField(document.activeElement))
+        stopViewport()
+    else if (vv.height < window.innerHeight || vv.offsetTop > 0) {
+        root.setProperty("--dlg-top",    `${vv.offsetTop + vv.height * 0.015}px`)
+        root.setProperty("--dlg-height", `${vv.height * 0.97}px`)
+        requestAnimationFrame(revealEdit)
+    }
+    else {
+        root.removeProperty("--dlg-top")
+        root.removeProperty("--dlg-height")
+    }
+}
+const onFocusIn = (ev: FocusEvent) => {
+    if (!isTextField(ev.target) || window.visualViewport === null)
+        return
+    window.visualViewport.addEventListener("resize", followViewport)
+    window.visualViewport.addEventListener("scroll", followViewport)
+    followViewport()
+}
+const stopViewport = () => {
+    window.visualViewport?.removeEventListener("resize", followViewport)
+    window.visualViewport?.removeEventListener("scroll", followViewport)
+    document.documentElement.style.removeProperty("--dlg-top")
+    document.documentElement.style.removeProperty("--dlg-height")
+}
+const onFocusOut = (ev: FocusEvent) => {
+    if (!isTextField(ev.relatedTarget))
+        stopViewport()
+}
+watch(task, (t) => {
+    if (t === null)
+        stopViewport()
+})
+onMounted(() => {
+    document.addEventListener("focusin",  onFocusIn)
+    document.addEventListener("focusout", onFocusOut)
+})
+onBeforeUnmount(() => {
+    document.removeEventListener("focusin",  onFocusIn)
+    document.removeEventListener("focusout", onFocusOut)
+    stopViewport()
+})
 
 /*  restore the scroll position of the document of the selected tab once it is loaded  */
 const restorePlanScroll = () => {

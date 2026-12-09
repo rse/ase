@@ -36,8 +36,8 @@ watch(() => task.value?.id, (shown, prev) => {
     }
 })
 
-/*  the smallest window width for the chat beside the task plan (two columns of 600 pixels)  */
-const BESIDE_MIN = 1200
+/*  the smallest window width for the chat beside the task plan (two columns of 512 pixels, as on an iPad in landscape)  */
+const BESIDE_MIN = 1024
 
 /*  place the chat beside resp. below the task plan of the task dialog (remembered like the other
     display state), answering a note on its new place, resp. why it stays  */
