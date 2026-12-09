@@ -10,8 +10,8 @@
     <div v-show="view === 'graph'" id="gframe">
         <!-- eslint-disable vue/no-v-html -->
         <div id="graph" ref="graphEl" :class="{ titles, panning: pan !== null }" @click="graphClick" @dblclick="graphClick"
-            @wheel="graphZoom" @pointerdown="graphPanStart" @pointermove="graphPanMove" @pointerup="pan = null" @pointercancel="pan = null"
-            v-html="graph"></div>
+            @wheel="graphZoom" @pointerdown="graphPanStart" @pointermove="graphPanMove" @pointerup="graphPanEnd" @pointercancel="graphPanEnd"
+            @gesturestart.prevent @gesturechange.prevent @gestureend.prevent v-html="graph"></div>
         <!-- eslint-enable vue/no-v-html -->
         <div v-if="graphStats !== null" class="gstats">{{ graphStats.tasks }} tasks, {{ graphStats.dependencies }} dependencies</div>
     </div>
@@ -25,9 +25,14 @@ import {
     titles, grown, working, agentNames, badgesOf, openTask, raiseEdges
 } from "./ase-task-board-web-client-model"
 
-/*  the panning of the graph (by dragging its background), and its zoom factor  */
-const pan  = ref<{ x: number, y: number, left: number, top: number } | null>(null)
-let   zoom = 1
+/*  the panning of the graph (by dragging its background), its zoom factor, and the pointers
+    down (for zooming by two fingers) with the distance between two of them at their last move,
+    and the last tap of a finger onto a task (for a double tap)  */
+const pan      = ref<{ x: number, y: number, left: number, top: number } | null>(null)
+let   zoom     = 1
+const pointers = new Map<number, { x: number, y: number }>()
+let   pinch    = 0
+let   tap      = { id: "", at: 0 }
 
 /*  select the clicked task, resp. on a double click also open its dialog  */
 const graphClick = (ev: MouseEvent) => {
@@ -75,10 +80,31 @@ const graphZoom = (ev: WheelEvent) => {
     zoomBy(Math.exp(-delta * 0.002), ev.clientX, ev.clientY)
 }
 
-/*  scroll the graph by dragging its background with the left mouse button  */
+/*  scroll the graph by dragging its background with the left mouse button (or one finger), and zoom it by
+    two fingers by the ratio of their distances, keeping the point between them in place  */
 const graphPanStart = (ev: PointerEvent) => {
     const el = graphEl.value
-    if (el === null || ev.button !== 0 || (ev.target as Element).closest("g.node") !== null)
+    if (el === null)
+        return
+    if (ev.isPrimary)
+        pointers.clear()
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY })
+    if (pointers.size === 2) {
+        const [ a, b ] = [ ...pointers.values() ]
+        pinch     = Math.hypot(a.x - b.x, a.y - b.y)
+        pan.value = null
+        return
+    }
+
+    /*  a double tap opens a task, as the browser sends no "dblclick" under "touch-action: none"  */
+    const node = (ev.target as Element).closest<SVGGElement>("g.node[data-id]")
+    if (ev.pointerType === "touch" && node !== null) {
+        const twice = tap.id === node.dataset.id && ev.timeStamp - tap.at < 400
+        tap = { id: twice ? "" : node.dataset.id!, at: ev.timeStamp }
+        if (twice)
+            openTask(node.dataset.id!)
+    }
+    if (ev.button !== 0 || (ev.target as Element).closest("g.node") !== null)
         return
     ev.preventDefault()
     el.setPointerCapture(ev.pointerId)
@@ -86,10 +112,26 @@ const graphPanStart = (ev: PointerEvent) => {
 }
 const graphPanMove = (ev: PointerEvent) => {
     const el = graphEl.value
-    if (el === null || pan.value === null)
+    if (el === null)
         return
-    el.scrollLeft = pan.value.left - (ev.clientX - pan.value.x)
-    el.scrollTop  = pan.value.top  - (ev.clientY - pan.value.y)
+    if (pointers.has(ev.pointerId))
+        pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY })
+    if (pointers.size === 2) {
+        const [ a, b ] = [ ...pointers.values() ]
+        const dist     = Math.hypot(a.x - b.x, a.y - b.y)
+        if (pinch > 0 && dist > 0)
+            zoomBy(dist / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2)
+        pinch = dist
+    }
+    else if (pan.value !== null) {
+        el.scrollLeft = pan.value.left - (ev.clientX - pan.value.x)
+        el.scrollTop  = pan.value.top  - (ev.clientY - pan.value.y)
+    }
+}
+const graphPanEnd = (ev: PointerEvent) => {
+    pointers.delete(ev.pointerId)
+    pan.value = null
+    pinch     = 0
 }
 
 /*  place the badges onto the top borders of the graph nodes (like in the lanes)  */
