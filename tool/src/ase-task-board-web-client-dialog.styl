@@ -346,14 +346,16 @@
     color: var(--c-signal)
     white-space: pre-line
 
-/*  the task dialog: horizontally centered, of a fixed height, with its rows stacked  */
+/*  the task dialog: horizontally centered, of a fixed height (in dynamic viewport units, as Safari counts its
+    bars in "vh"), with its rows stacked, where the height and top follow the visual viewport while the on-screen
+    keyboard is shown (see "followViewport" of the task dialog), as it changes neither "vh" nor "dvh"  */
 #dlg
     position: absolute
     left: 50%
-    top: 1.5vh
+    top: var(--dlg-top, 1.5dvh)
     transform: translateX(-50%)
     width: unquote("min(900px, 94vw)")
-    height: 97vh
+    height: var(--dlg-height, 97dvh)
     display: flex
     flex-direction: column
     background: var(--c-paper)
