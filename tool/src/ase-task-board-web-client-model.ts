@@ -33,14 +33,16 @@ export const viewLabels: Record<View, string> = {
     chats:  "board-chats"
 }
 
-/*  the cycle order of the views (with the agent views only with an agent relay, and the chats view
-    only with enabled pseudo-terminal sessions), and the action of the key hint cycling them
-    forward ("v") and backward ("V")  */
-export const viewOrder = (relay: boolean, chats: boolean): View[] => [
-    "lanes", "graph", "stats", ...(relay ? [ "agents", "flow" ] as const : []), ...(chats ? [ "chats" ] as const : [])
+/*  the cycle order of the views (with the agent logs view only with an agent relay or a fleet
+    configuration, the agent graph view only with an agent relay, and the chats view only with
+    enabled pseudo-terminal sessions), and the action of the key hint cycling them forward ("v")
+    and backward ("V")  */
+export const viewOrder = (relay: boolean, fleet: boolean, chats: boolean): View[] => [
+    "lanes", "graph", "stats", ...(relay ? [ "agents", "flow" ] as const : fleet ? [ "agents" ] as const : []),
+    ...(chats ? [ "chats" ] as const : [])
 ]
-export const viewCycleHint = (v: View, relay: boolean, chats: boolean): string => {
-    const views = viewOrder(relay, chats)
+export const viewCycleHint = (v: View, relay: boolean, fleet: boolean, chats: boolean): string => {
+    const views = viewOrder(relay, fleet, chats)
     const i     = views.indexOf(v)
     return `view ${viewLabels[views[(i + 1) % views.length]]}/${viewLabels[views[(i + views.length - 1) % views.length]]}`
 }
@@ -86,6 +88,25 @@ export type AgentFlow  = { input: string[], activity?: string, output: string[],
 export type Agent      = { id: string, kind: string, name: string, mode?: string, title?: string, description?: string, request?: string, prompt?: "optional" | "ignored", states?: AgentFlow, host: string, pid: number, cwd?: string, user?: string, uid?: number, started?: number, state: "waiting" | "busy", tasks: string[], usage?: { total: AgentUsage, last: AgentUsage } | null, since: number, beat: number }
 export type Agents     = { connected: boolean, agents: Agent[] }
 export type AgentLogs  = Record<string, { reset: boolean, lines: AgentLine[] }>
+
+/*  the fleet of the project, as pushed by the service: its configuration file (and whether it
+    exists, and the error of its validation), whether the fleet runs, whether the configuration
+    changed since it started, the host name the agents report and the process id of each agent
+    member of the running fleet (null while awaiting its restart), and the agents of the
+    configuration, each with its section (active, inactive, or none for an agent kind not configured
+    at all), mode, whether its definition is in code, parallelism, model, operation, parameters,
+    prompts (each with the argument hint of its skill), and the error of its definition  */
+export type FleetParam  = { name: string, value: string, default: string, desc: string, allow: string[] }
+export type FleetPrompt = { name: "prompt" | "followup", skill: string, args: string, hint: string | null }
+export type FleetAgent  = {
+    name: string, kind: string, section: "active" | "inactive" | "none", mode: string, code: boolean,
+    parallel: string, model: string, title: string, description: string, params: FleetParam[],
+    prompts: FleetPrompt[], error: string | null
+}
+export type Fleet      = {
+    file: string, exists: boolean, error: string | null, running: boolean, changed: boolean,
+    host: string, members: Record<string, number | null>, agents: FleetAgent[]
+}
 
 /*  the key bindings of the task plan editor (see "board.web.editor.keymap")  */
 export type Keymap  = "default" | "vim" | "emacs"
@@ -182,6 +203,9 @@ const busyLabel = (url: string, opts?: RequestInit): BusyLabel => {
         const { id, status } = JSON.parse(opts.body) as { id: string, status: string }
         return { text: "moving task", id, suffix: `to ${status}` }
     }
+    const agent = /\/api\/fleet\/agent\/([^/?]+)$/.exec(url)?.[1]
+    if (agent !== undefined)
+        return { text: `saving fleet section of agent "${decodeURIComponent(agent)}"` }
     const fixed: Record<string, string> = {
         board:  "loading tasks",
         graph:  "loading graph",
@@ -445,11 +469,63 @@ const applyAgentLogs = (delta: AgentLogs) => {
     agentLogs.value = logs
 }
 
-/*  the agents view: the agents of the master list, the selected one (followed by its id, else the
-    first one), the detail view element, and whether it follows the bottom of the agent log  */
+/*  the fleet of the project (null until pushed), whether its configuration exists, and whether
+    it is valid (as the agents can be activated resp. deactivated only then)  */
+export const fleet       = shallowRef<Fleet | null>(null)
+export const fleetExists = computed(() => fleet.value?.exists === true)
+export const fleetValid  = computed(() => fleet.value?.exists === true && fleet.value.error === null)
+
+/*  the agents view: the running agents, the cards of the master list, one per agent of the fleet
+    configuration (with its running agent, if any) and one per running agent not of the fleet (so
+    agents of the same name on other hosts or run standalone keep their cards), with the state of
+    the card: running, restarting (a member of the running fleet awaiting its restart), configured
+    (to start at the next fleet start), stopping (a member of the running fleet to stop at its next
+    restart), or inactive, the running and the configured ones first, then the stopping ones, and
+    the inactive ones last (each in the order of the configuration), the selected card (followed by
+    its id, else the first one) with its running agent (if any) and its operation (as announced by
+    the running agent, else as resolved from the configuration), the detail view element, and
+    whether it follows the bottom of the agent log  */
+export type AgentState = "running" | "restarting" | "configured" | "stopping" | "inactive"
+export type AgentCard  = {
+    id: string, name: string, kind: string, state: AgentState, agent: Agent | null, entry: FleetAgent | null
+}
+export const agentStates: Record<AgentState, string> = {
+    running:    "",
+    restarting: "restarts after its exit",
+    configured: "starts at the next fleet start",
+    stopping:   "stops at the next fleet restart",
+    inactive:   "not started by the fleet"
+}
 export const agentList  = computed(() => agents.value?.agents ?? [])
+export const agentCards = computed<AgentCard[]>(() => {
+    const entries = fleet.value?.agents ?? []
+    const members = fleet.value?.members ?? {}
+    const names   = new Set(entries.map((e) => e.name))
+
+    /*  whether a running agent is a member of the running fleet of this host (by its pid)  */
+    const local   = (a: Agent) => a.host === fleet.value?.host && members[a.name] === a.pid
+    const cards   = [
+        ...entries.map((entry): AgentCard => {
+            const pid   = members[entry.name]
+            const agent = agentList.value.find((a) => local(a) && a.name === entry.name) ?? null
+            const state = entry.section === "active" ?
+                (pid === undefined ? "configured" : pid === null ? "restarting" : "running") :
+                (pid === undefined ? "inactive" : "stopping")
+            return { id: agent?.id ?? `fleet:${entry.name}`, name: entry.name, kind: entry.kind, state, agent, entry }
+        }),
+        ...agentList.value.filter((a) => !names.has(a.name) || !local(a)).map((agent): AgentCard => {
+            const state = local(agent) ? "stopping" : "running"
+            return { id: agent.id, name: agent.name, kind: agent.kind, state, agent, entry: null }
+        })
+    ]
+    const rank = (card: AgentCard) => card.state === "inactive" ? 2 : card.state === "stopping" ? 1 : 0
+    return cards.sort((a, b) => rank(a) - rank(b))
+})
 export const agentSelId = ref("")
-export const agentSel   = computed(() => agentList.value.find((a) => a.id === agentSelId.value) ?? agentList.value[0] ?? null)
+export const agentCard  = computed(() =>
+    agentCards.value.find((c) => c.id === agentSelId.value) ?? agentCards.value[0] ?? null)
+export const agentSel   = computed(() => agentCard.value?.agent ?? null)
+export const agentOp    = computed(() => agentSel.value ?? agentCard.value?.entry ?? null)
 export const logEl      = ref<HTMLElement | null>(null)
 export const logStick   = ref(true)
 
@@ -487,7 +563,7 @@ const surfaceParse = (text: string | null): Surface => {
     const heights = typeof s.heights === "object" && s.heights !== null && !Array.isArray(s.heights) ? s.heights : {}
     const split   = (typeof s.split === "object" && s.split !== null ? s.split : {}) as Partial<Record<keyof Split, unknown>>
     return {
-        view:       viewOrder(true, true).find((v) => v === s.view) ?? "lanes",
+        view:       viewOrder(true, true, true).find((v) => v === s.view) ?? "lanes",
         minimized:  strings(s.minimized),
         collapsed:  strings(s.collapsed),
         heights:    Object.fromEntries(Object.entries(heights)
@@ -503,7 +579,7 @@ const surfaceLoad  = (project: string): Surface => {
     try {
         const s    = surfaceParse(localStorage.getItem(surfaceKey(project)))
         const view = sessionStorage.getItem(surfaceKey(project))
-        return { ...s, view: viewOrder(true, true).find((v) => v === view) ?? s.view }
+        return { ...s, view: viewOrder(true, true, true).find((v) => v === view) ?? s.view }
     }
     catch (_err: unknown) {
         return surfaceParse(null)
@@ -567,7 +643,7 @@ export const agentDuration = (ms: number) => {
     const s = Math.max(0, Math.floor(ms / 1000))
     return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`
 }
-export const agentLabel = (agent: Agent) =>
+export const agentLabel = (agent: { name: string, kind: string }) =>
     agent.name !== agent.kind ? `${agent.name} (${agent.kind})` : agent.name
 
 /*  tick the wall-clock every second while the agents view is shown, for the live
@@ -617,9 +693,12 @@ watch(agents, (next) => {
 export const beatOf = (id: string) =>
     agentNow.value - (agentBeats.value.get(id)?.seen ?? 0) < BEAT_SHOWN_MS
 
-/*  fall back to the lanes view once it is known that no agent relay is configured  */
-watch(() => [ agentsKnown.value, agents.value, view.value ], () => {
-    if (agentsKnown.value && agents.value === null && (view.value === "agents" || view.value === "flow"))
+/*  fall back to the lanes view once it is known that no agent relay is configured (for the agent
+    graph view), resp. neither an agent relay nor a fleet configuration (for the agent logs
+    view)  */
+watch(() => [ agentsKnown.value, agents.value, fleet.value, view.value ], () => {
+    const none = agentsKnown.value && agents.value === null
+    if (none && (view.value === "flow" || (view.value === "agents" && fleet.value !== null && !fleet.value.exists)))
         setView("lanes")
 })
 
@@ -1031,10 +1110,11 @@ export const snapLane = (g: number, l: number, geom: LaneGeometry, dy: number): 
     return true
 }
 
-/*  cycle (forward or backward) through the views: lanes, graph, stats, (with an agent relay) agents and flow,
-    and (with enabled pseudo-terminal sessions) chats  */
+/*  cycle (forward or backward) through the views: lanes, graph, stats, and (with an agent relay or
+    a fleet configuration) agents, and (with an agent relay) flow, and (with enabled
+    pseudo-terminal sessions) chats  */
 export const cycleView = (back = false) => {
-    const views = viewOrder(agents.value !== null, chatsEnabled.value)
+    const views = viewOrder(agents.value !== null, fleetExists.value, chatsEnabled.value)
     setView(views[(views.indexOf(view.value) + (back ? views.length - 1 : 1)) % views.length])
 }
 
@@ -1097,6 +1177,7 @@ const connect = () => {
         if (view.value === "flow")
             renderFlow(true)
     })
+    events.addEventListener("fleet", (ev) => { fleet.value = JSON.parse((ev as MessageEvent<string>).data) as Fleet })
     events.addEventListener("logs", (ev) => applyAgentLogs(JSON.parse((ev as MessageEvent<string>).data) as AgentLogs))
     events.addEventListener("chats", (ev) => {
         const chats = JSON.parse((ev as MessageEvent<string>).data) as { enabled: boolean, names: string[] }

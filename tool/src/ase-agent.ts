@@ -7,9 +7,8 @@
 import type { Command }                  from "commander"
 
 import type Log                          from "./ase-lib-log.js"
-import { builtinKinds, discoverKinds }   from "./ase-agent-definition-loader.js"
-import AgentAdhoc, { AgentBuiltin, AgentOfDefinition } from "./ase-agent-runtime-engine.js"
-import type { DefinedAgent }             from "./ase-agent-runtime-engine.js"
+import { discoverKinds }                 from "./ase-agent-definition-loader.js"
+import { AgentOfDefinition, agentKinds, RESERVED_KINDS } from "./ase-agent-runtime-engine.js"
 import AgentProcessCommand               from "./ase-agent-process.js"
 import AgentRelayCommand                 from "./ase-agent-relay-server-cli.js"
 import AgentFleetCommand                 from "./ase-agent-fleet.js"
@@ -23,10 +22,7 @@ export default class AgentCommand {
         /*  the available agent kinds, each with the creation of a fresh agent: the built-in
             kinds (each the agent of its declarative definitions), the ad-hoc kind, and the
             definition kinds of the user and the project (see below)  */
-        const kinds = new Map<string, () => DefinedAgent>([
-            ...builtinKinds.map((spec) => () => new AgentBuiltin(this.log, spec)),
-            () => new AgentAdhoc(this.log)
-        ].map((create) => [ create().kind, create ]))
+        const kinds = agentKinds(this.log)
 
         /*  register CLI top-level command "ase agent"  */
         const cmd = program
@@ -57,7 +53,7 @@ export default class AgentCommand {
             if (sub !== cmd)
                 return
             const commands = cmd.commands as Command[]
-            for (const spec of discoverKinds(this.log, [ "adhoc", "relay", "fleet" ])) {
+            for (const spec of discoverKinds(this.log, RESERVED_KINDS)) {
                 const shadowed = commands.findIndex((command) => command.name() === spec.kind)
                 const create   = () => new AgentOfDefinition(this.log, spec, shadowed >= 0)
                 kinds.set(spec.kind, create)
