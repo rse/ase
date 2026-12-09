@@ -558,6 +558,18 @@ header
         padding-top: 16px
         padding-bottom: 8px
 
+        /*  the badges of the graph nodes (where the cards sit within foreignObjects) are no positioned or
+            transformed elements, as WebKit does not scale those within a foreignObject with the SVG, but
+            floats onto the top border: raised by the negative top margin (the top padding of the card
+            and half their height, so they take no room), and with the maximum width less the paddings  */
+        position: static
+        .cagents
+            position: static
+            float: left
+            transform: none
+            margin-top: calc(-16px - 0.5lh)
+            max-width: calc(100% - 20px)
+
 /*  the badges of the task (the agents busy with it, else its assignee), onto the left
     part of the top border of its box (leaving room on the right part for the pulse of the box),
     aligned with the left column of the task id (i.e., the left padding of the box)  */
@@ -605,29 +617,48 @@ header
     in a lighter accent color (or in signal color when selected), stopped on reduced motion,
     where the agent card of a waiting agent shows just the ring (in its border color)  */
 #board .lane.active .card:not(.ghost):not(.carried), #graph .node.tone-active:not(.context) .card, #agents .acard, #flow .acard
-    position: relative
     overflow: visible
+#board .lane.active .card:not(.ghost):not(.carried)::after, #graph .node.tone-active:not(.context) .card::before, #agents .acard::after, #flow .acard::before
+    --pulse: var(--c-accent-light)
+    display: block
+    width: 8px
+    height: 8px
+    border: 1.25px solid var(--pulse)
+    border-radius: 50%
+    background: var(--pulse)
+    content: ""
+    animation: pulse 2.5s step-end infinite
+#board .lane.active .card.sel:not(.ghost):not(.carried)::after, #graph .node.tone-active.sel:not(.context) .card::before, #agents .acard.sel::after, #flow .acard.sel::before
+    --pulse: var(--c-signal)
+#agents .acard:not(.busy)::after, #flow .acard:not(.busy)::before
+    animation: none
+    background: var(--c-paper)
+#agents .acard:not(.busy):not(.sel)::after, #flow .acard:not(.busy):not(.sel)::before
+    --pulse: var(--c-border-strong)
+
+/*  the ring of the lanes and of the agents view is positioned onto the top border line, and
+    the ring of the graphs (where the cards sit within foreignObjects) is a float in front of the
+    content instead, as WebKit does not scale positioned or transformed elements within a foreignObject
+    with the SVG: spaced onto the border line by the negative top margin (the top padding of the card,
+    plus the 5.75px of the offset and half the size of the ring, so it takes no room), and onto
+    its offset by the right margin (the 12px of the offset, less the right padding of the card)  */
+#board .lane.active .card:not(.ghost):not(.carried), #agents .acard
+    position: relative
     &::after
-        --pulse: var(--c-accent-light)
-        display: block
         position: absolute
         top: -0.5px
         right: 12px
         transform: translateY(-50%)
-        width: 8px
-        height: 8px
-        border: 1.25px solid var(--pulse)
-        border-radius: 50%
-        background: var(--pulse)
-        content: ""
-        animation: pulse 2.5s step-end infinite
-#board .lane.active .card.sel:not(.ghost):not(.carried)::after, #graph .node.tone-active.sel:not(.context) .card::after, #agents .acard.sel::after, #flow .acard.sel::after
-    --pulse: var(--c-signal)
-#agents .acard:not(.busy)::after, #flow .acard:not(.busy)::after
-    animation: none
-    background: var(--c-paper)
-#agents .acard:not(.busy):not(.sel)::after, #flow .acard:not(.busy):not(.sel)::after
-    --pulse: var(--c-border-strong)
+#graph .node.tone-active:not(.context) .card::before
+    float: right
+    margin: calc(-12px - 5.75px) 2px 0 0
+#graph .node.tone-active:not(.context) .card.badged::before
+    margin-top: calc(-16px - 5.75px)
+#flow .acard::before
+    float: right
+    margin: calc(-6px - 5.75px) 2px 0 0
+#flow .acard.sel::before
+    margin: calc(-5px - 5.75px) 3px 0 0
 
 /*  the frames of the pulse (like "pulseFrames" of the TUI: "●", "◉", "⦿", "○", "⦿", "◉"):
     10 frames of 250ms, staying on the filled circle for the first half  */
@@ -645,7 +676,7 @@ header
     90%
         background: radial-gradient(circle closest-side, var(--pulse) 60%, var(--c-accent-paper) 60%)
 @media (prefers-reduced-motion: reduce)
-    #board .lane.active .card:not(.ghost):not(.carried)::after, #graph .node.tone-active:not(.context) .card::after, #agents .acard::after, #flow .acard::after
+    #board .lane.active .card:not(.ghost):not(.carried)::after, #graph .node.tone-active:not(.context) .card::before, #agents .acard::after, #flow .acard::before
         animation: none
     #busy .spinner, #busy .bar .block
         animation: none
