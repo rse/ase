@@ -276,8 +276,8 @@ export const drawFlowSVG = (flow: Flow, layout: GraphLayout): string => {
         out.push(`<g class="node" data-id="${escapeXML(card.id)}">` +
             `<foreignObject x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}">` +
             `<div xmlns="http://www.w3.org/1999/xhtml" class="acard${card.busy ? " busy" : ""}">` +
-            `<div class="aname"><span class="abadge"><span class="aicon">⚉</span> ${escapeXML(clean(cardName(card)))}</span></div>` +
             `<span class="abeat" data-agents="${escapeXML(card.agents.map((a) => a.id).join(" "))}">♡</span>` +
+            `<div class="aname"><span class="abadge"><span class="aicon">⚉</span> ${escapeXML(clean(cardName(card)))}</span></div>` +
             "<div class=\"afields\">" +
             field("kind:", card.kind) + field("mode:", card.mode !== "" ? card.mode : "none") +
             `<span>task:</span><span class="aval atasks">${tasks}</span>` +
