@@ -249,7 +249,9 @@ actions done by a finger: selecting and navigating by tapping, viewing
 a task and collapsing a lane or phase by double tapping, transitioning
 a held task and resizing a lane by dragging, and choosing a view by the
 pulldown menu of the header. There, `⏎` inserts a line break into the
-prompt of a request, which is sent by the button.
+prompt of a request, which is sent by the button, and the task dialog
+fits into the part of the page left by the on-screen keyboard while
+a text field (like the task plan editor) has the focus.
 
 In the task dialog of the web board, `e` (or `✎`) edits the task plan
 in a Markdown editor (in the task lanes and task graph views, `e` opens the
