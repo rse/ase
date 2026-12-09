@@ -240,6 +240,20 @@ and lane heights are stored once per project in the local storage of
 the browser, so all open web boards of the same browser share them and
 pick up a change immediately.
 
+On touch devices (without a mouse to point, as detected by the
+browser), the color theme and the login URL are buttons at the end of
+the header, and the key hints of the footer and of the task dialog are
+buttons labeled by their action, which act like their key and are
+always shown (also while the key hints are hidden), except for the
+actions done by a finger: selecting and navigating by tapping, viewing
+a task and collapsing a lane or phase by double tapping, transitioning
+a held task and resizing a lane by dragging, and choosing a view by the
+pulldown menu of the header. There, `⏎` inserts a line break into the
+prompt of a request, which is sent by the button, and the task dialog
+fits into the part of the page left by the on-screen keyboard while
+a text field (like the task plan editor) has the focus. The task graph
+and the agent graph are panned by one finger and zoomed by two fingers.
+
 In the task dialog of the web board, `e` (or `✎`) edits the task plan
 in a Markdown editor (in the task lanes and task graph views, `e` opens the
 selected task directly for editing): `Ctrl`/`⌘`+`S` saves it, but only

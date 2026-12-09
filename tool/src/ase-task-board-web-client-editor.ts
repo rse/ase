@@ -243,6 +243,12 @@ export const focusEdit = () => {
     editor?.focus()
 }
 
+/*  keep the line with the cursor of the task plan editor (if open) in view, after it got smaller  */
+export const revealEdit = () => {
+    if (editor !== null)
+        editor.dispatch({ effects: EditorView.scrollIntoView(editor.state.selection.main, { y: "nearest" }) })
+}
+
 /*  leave the editor, or the dialog (and with it the editor), after
     a confirmation if the edited task plan was changed  */
 export const leaveEdit = (close: boolean) => {

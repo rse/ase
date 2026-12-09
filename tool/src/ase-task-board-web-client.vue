@@ -14,7 +14,7 @@
             <span class="sep">·</span>mode: <span class="emph">{{ board?.mode }}</span>
             <span class="sep">·</span>tasks: <span class="emph">{{ taskCount }}</span>
             <span class="sep">·</span>view: <span class="viewmenu" @mouseenter="viewMenu = true" @mouseleave="viewMenu = false">
-                <span class="val pulldown view"><span v-for="(label, v) in viewLabels" :key="v" :class="{ off: v !== view }">{{ label }}</span></span>
+                <span class="val pulldown view" @click="viewMenu = true"><span v-for="(label, v) in viewLabels" :key="v" :class="{ off: v !== view }">{{ label }}</span></span>
                 <span v-show="viewMenu" class="menu"><span class="items">
                     <button v-for="v in viewOrder(agents !== null, chatsEnabled)" :key="v" class="item" :class="{ sel: v === view }" @mousedown.prevent @click="selectView(v)">{{ viewLabels[v] }}</button>
                 </span></span>
@@ -26,6 +26,12 @@
                     <button v-show="filter !== '' && !unfiltered && !carrying" class="clear" title="clear filter (ESC)" @click="clearFilter">✕</button>
                 </span>
             </span>
+        </span>
+
+        <!--  the tool buttons of the color theme and the login URL (the key hints "L" and "U" on touch devices)  -->
+        <span class="tools">
+            <button class="tool" type="button" :title="`color theme: ${colorTheme} (click for ${nextTheme})`" @mousedown.prevent @click="cycleTheme">◐ {{ colorTheme }}</button>
+            <button class="tool" type="button" title="copy a login URL for another browser" @mousedown.prevent @click="copyLoginURL">⎘ login URL</button>
         </span>
     </header>
     <div v-if="watched === null" id="view">
@@ -54,10 +60,14 @@
         <button :style="{ visibility: view === 'lanes' && !scroll.all && !grown ? 'visible' : 'hidden' }" @mousedown.prevent @click="scrollBy(240)">▶</button>
     </div>
     <footer v-if="watched === null">
-        <div v-for="(line, k) in (surface.keys ? hints : [])" :key="k" class="hints">
-            <template v-for="(hint, i) in line" :key="hint.key">
-                <span v-if="i > 0" class="sep">·</span><template v-for="(key, j) in (hint.key === '/' ? [ '/' ] : hint.key.split('/'))" :key="j"><template v-if="j > 0">/</template><kbd>{{ key }}</kbd></template><span class="action">{{ hint.action }}</span>
-            </template>
+        <!--  the key hints, which are buttons on touch devices (and then always shown)  -->
+        <div v-hint-breaks class="hintbox" @mousedown="onHintDown" @click="onHintClick">
+            <div v-for="(line, k) in hints" :key="k" class="hints" :class="{ off: !surface.keys }">
+                <template v-for="(hint, i) in line" :key="hint.key">
+                    <span v-if="i > 0" class="sep">·</span><span class="hint" :class="{ finger: hint.finger }" :style="{ order: hintOrder(pressOf(hint)) }" :data-press="pressOf(hint)"><span class="caps"><template v-for="(key, j) in (hint.key === '/' ? [ '/' ] : hint.key!.split('/'))" :key="j"><template v-if="j > 0">/</template><kbd>{{ key }}</kbd></template></span><span class="action">{{ hint.action }}</span></span>
+                </template>
+            </div>
+            <span v-for="order in dividers" :key="order" class="hdiv" :style="{ order }"></span>
         </div>
         <div v-if="warning !== ''" class="status">{{ warning }}</div>
         <div v-else class="status idle"><template v-if="board !== null">⧉ ASE: <b>Task Board</b><span class="sep">·</span>service: <span :class="{ off: !online }">{{ online ? "●" : "○" }}</span><template v-if="store !== null"><span class="sep">·</span>store: <b>{{ store.kind }}</b> <span :class="{ off: !online || !store.connected }">{{ online && store.connected ? "●" : "○" }}</span></template><template v-if="agents !== null"><span class="sep">·</span>agents: <b>{{ agents.agents.length }}</b> <span :class="{ off: !online || !agents.connected }">{{ online && agents.connected ? "●" : "○" }}</span></template><span class="sep">·</span>version: <b>ASE {{ board.version }}</b></template></div>
@@ -83,7 +93,10 @@ import {
 } from "./ase-task-board-web-client-model"
 import { stopEdit }                  from "./ase-task-board-web-client-editor"
 import { chatSel, chatFocused }      from "./ase-task-board-web-client-chat"
-import { controlStart, controlStop } from "./ase-task-board-web-client-control"
+import {
+    controlStart, controlStop, vHintBreaks, onHintDown, onHintClick, hintOrder, hintDividers, pressOf, colorTheme, nextTheme,
+    cycleTheme, copyLoginURL, type Hint
+} from "./ase-task-board-web-client-control"
 
 /*  the number of open and of all tasks, for the header  */
 const taskCount = computed(() => {
@@ -149,7 +162,8 @@ const selStatus = computed(() => {
 /*  the action of the key hint cycling the views forward and backward from a view  */
 const cycleHint = (v: View) => viewCycleHint(v, agents.value !== null, chatsEnabled.value)
 
-/*  the status line and the key hints of the footer  */
+/*  the status line and the key hints of the footer (where the finger ones are those of the actions done by a finger
+    resp. by a button of their own, which are not shown as buttons on touch devices)  */
 const warning   = computed(() => {
     if (actionError.value !== null)
         return `⚠ ${actionError.value}`
@@ -161,17 +175,17 @@ const warning   = computed(() => {
         return "filtering tasks by fuzzy matched keywords or effort:<size> (SPACE: and, COMMA: or): ⏎ keeps, ESC clears"
     return (board.value?.warnings.length ?? 0) > 0 ? `⚠ ${board.value!.warnings.join(" · ")}` : ""
 })
-const hints     = computed(() => {
+const hints     = computed<Hint[][]>(() => {
     const group  = board.value?.groups[sel.value.g]
     const minned = surface.value.minimized.includes(group?.lanes[sel.value.l]?.status ?? "")
     const folded = surface.value.collapsed.includes(group?.title ?? "")
     const rowMin = board.value !== null && rowLanes(board.value, surface.value, sel.value.l).every((s) => surface.value.minimized.includes(s))
     return grown.value ? [ [
-        { key: "↑/↓/←/→",       action: "select task" },
-        { key: "⇈/⇊/⇱/⇲",       action: "page/first/last task" },
-        { key: "⏎",             action: "view task" },
+        { key: "↑/↓/←/→",       action: "select task", finger: true },
+        { key: "⇈/⇊/⇱/⇲",       action: "page/first/last task", finger: true },
+        { key: "⏎",             action: "view task", finger: true },
         { key: "e",             action: "edit task" },
-        { key: "SPACE",         action: "start transition task" },
+        { key: "SPACE",         action: "start transition task", finger: true },
         { key: "T",             action: "transition task" }
     ], [
         { key: "D",             action: "delete task" },
@@ -183,39 +197,39 @@ const hints     = computed(() => {
         { key: "g/ESC",         action: "shrink lane" }
     ], [
         { key: "t",             action: `${titles.value ? "collapse" : "expand"} titles` },
-        { key: "/",             action: "filter tasks" },
-        { key: "v/V",           action: cycleHint("lanes") }
+        { key: "/",             action: "filter tasks", finger: true },
+        { key: "v/V",           action: cycleHint("lanes"), finger: true }
     ], [
-        { key: "Left-Click",    action: "select task" },
-        { key: "Double-Click",  action: "view task / shrink lane" },
-        { key: "U",             action: "copy login URL" },
-        { key: "L",             action: "cycle theme" },
-        { key: "?",             action: "hide key hints" }
+        { key: "Left-Click",    action: "select task", finger: true },
+        { key: "Double-Click",  action: "view task / shrink lane", finger: true },
+        { key: "U",             action: "copy login URL", finger: true },
+        { key: "L",             action: "cycle theme", finger: true },
+        { key: "?",             action: "hide key hints", finger: true }
     ] ] : view.value === "lanes" && carrying.value ? [ [
         /*  (while moving a task, only the keys working then, like in the terminal board)  */
-        { key: "↑/↓/←/→/⇈/⇊/⇤/⇥", action: "select target lane" },
-        { key: "SPACE",         action: "drop task" },
-        { key: "ESC",           action: "cancel move" }
+        { key: "↑/↓/←/→/⇈/⇊/⇤/⇥", action: "select target lane", finger: true },
+        { key: "SPACE",         action: "drop task", finger: true },
+        { key: "ESC",           action: "cancel move", finger: true }
     ], [
-        { key: "m",             action: `${minned ? "maximize/expand" : "minimize/collapse"} lane` },
-        { key: "c",             action: `${folded ? "expand" : "collapse"} phase` },
+        { key: "m",             action: `${minned ? "maximize/expand" : "minimize/collapse"} lane`, finger: true },
+        { key: "c",             action: `${folded ? "expand" : "collapse"} phase`, finger: true },
         { key: "C",             action: `${rowMin ? "expand" : "collapse"} lane row` }
     ], [
         { key: "t",             action: `${titles.value ? "collapse" : "expand"} titles` },
-        { key: "v/V",           action: `${cycleHint("lanes")} (cancels move)` }
+        { key: "v/V",           action: `${cycleHint("lanes")} (cancels move)`, finger: true }
     ], [
-        { key: "Left-Click",    action: "select target lane" },
-        { key: "U",             action: "copy login URL" },
-        { key: "L",             action: "cycle theme" },
-        { key: "?",             action: "hide key hints" }
+        { key: "Left-Click",    action: "select target lane", finger: true },
+        { key: "U",             action: "copy login URL", finger: true },
+        { key: "L",             action: "cycle theme", finger: true },
+        { key: "?",             action: "hide key hints", finger: true }
     ] ] : view.value === "lanes" ? [ [
-        { key: "↑/↓/←/→",       action: "select task" },
-        { key: "⇱/⇲",           action: "first/last task" },
-        { key: "⇈/⇊/⇤/⇥",       action: "select lane" },
-        { key: "⏎",             action: "view task" },
+        { key: "↑/↓/←/→",       action: "select task", finger: true },
+        { key: "⇱/⇲",           action: "first/last task", finger: true },
+        { key: "⇈/⇊/⇤/⇥",       action: "select lane", finger: true },
+        { key: "⏎",             action: "view task", finger: true },
         { key: "e",             action: "edit task" },
-        { key: "SPACE",         action: "start/stop transition task" },
-        { key: "T",             action: "transition task" }
+        { key: "SPACE",         action: "start/stop transition task", finger: true },
+        { key: "T",             action: "transition task", finger: true }
     ], [
         { key: "D",             action: "delete task" },
         { key: "A",             action: "assign task" },
@@ -223,66 +237,66 @@ const hints     = computed(() => {
         { key: "R",             action: "request by prompt" },
         { key: "x",             action: "chat" },
         { key: "N",             action: "new task" },
-        { key: "m",             action: `${minned ? "maximize/expand" : "minimize/collapse"} lane` },
+        { key: "m",             action: `${minned ? "maximize/expand" : "minimize/collapse"} lane`, finger: true },
         { key: "g",             action: "grow lane" }
     ], [
-        { key: "c",             action: `${folded ? "expand" : "collapse"} phase` },
+        { key: "c",             action: `${folded ? "expand" : "collapse"} phase`, finger: true },
         { key: "C",             action: `${rowMin ? "expand" : "collapse"} lane row` },
-        { key: "+/-/0",         action: "resize/reset lane" },
+        { key: "+/-/0",         action: "resize/reset lane", finger: true },
         { key: "t",             action: `${titles.value ? "collapse" : "expand"} titles` },
-        { key: "/",             action: "filter tasks" },
-        { key: "v/V",           action: cycleHint("lanes") }
+        { key: "/",             action: "filter tasks", finger: true },
+        { key: "v/V",           action: cycleHint("lanes"), finger: true }
     ], [
-        { key: "Left-Click",    action: "select task/lane/phase" },
-        { key: "Double-Click",  action: "view task, collapse/expand lane/phase" },
-        { key: "Drag & Drop",   action: "directly transition task" },
-        { key: "Grip-Drag",     action: "resize lane" },
-        { key: "U",             action: "copy login URL" },
-        { key: "L",             action: "cycle theme" },
-        { key: "?",             action: "hide key hints" }
+        { key: "Left-Click",    action: "select task/lane/phase", finger: true },
+        { key: "Double-Click",  action: "view task, collapse/expand lane/phase", finger: true },
+        { key: "Drag & Drop",   action: "directly transition task", finger: true },
+        { key: "Grip-Drag",     action: "resize lane", finger: true },
+        { key: "U",             action: "copy login URL", finger: true },
+        { key: "L",             action: "cycle theme", finger: true },
+        { key: "?",             action: "hide key hints", finger: true }
     ] ] : view.value === "agents" ? [ [
-        { key: "↑/↓/Left-Click", action: "select agent" },
-        { key: "⇈/⇊/⇱/⇲",       action: "page/top/bottom agent log" },
-        { key: "⇧↑/⇧↓/Wheel",   action: "scroll agent log" }
+        { key: "↑/↓/Left-Click", action: "select agent", finger: true },
+        { key: "⇈/⇊/⇱/⇲",       action: "page/top/bottom agent log", finger: true },
+        { key: "⇧↑/⇧↓/Wheel",   action: "scroll agent log", finger: true }
     ], [
-        { key: "v/V",           action: cycleHint("agents") },
-        { key: "U",             action: "copy login URL" },
-        { key: "L",             action: "cycle theme" },
-        { key: "?",             action: "hide key hints" }
+        { key: "v/V",           action: cycleHint("agents"), finger: true },
+        { key: "U",             action: "copy login URL", finger: true },
+        { key: "L",             action: "cycle theme", finger: true },
+        { key: "?",             action: "hide key hints", finger: true }
     ] ] : view.value === "flow" ? [ [
-        { key: "↑/↓/←/→/Left-Click", action: "select agent/state" },
-        { key: "⏎/Double-Click", action: "view agent" },
-        { key: "+/-/0/Wheel",   action: "zoom in/out/reset" },
-        { key: "Left-Drag",     action: "scroll canvas" }
+        { key: "↑/↓/←/→/Left-Click", action: "select agent/state", finger: true },
+        { key: "⏎/Double-Click", action: "view agent", finger: true },
+        { key: "+/-/0/Wheel",   action: "zoom in/out/reset", finger: true },
+        { key: "Left-Drag",     action: "scroll canvas", finger: true }
     ], [
-        { key: "v/V",           action: cycleHint("flow") },
-        { key: "U",             action: "copy login URL" },
-        { key: "L",             action: "cycle theme" },
-        { key: "?",             action: "hide key hints" }
+        { key: "v/V",           action: cycleHint("flow"), finger: true },
+        { key: "U",             action: "copy login URL", finger: true },
+        { key: "L",             action: "cycle theme", finger: true },
+        { key: "?",             action: "hide key hints", finger: true }
     ] ] : view.value === "chats" && chatFocused.value ? [ [
-        { key: "Alt+Y",         action: "switch focus" }
+        { key: "Alt+Y",         action: "switch focus", finger: true }
     ], [
-        { key: "Alt+X",         action: "suspend chat" }
+        { key: "Alt+X",         action: "suspend chat", finger: true }
     ] ] : view.value === "chats" ? [ [
-        { key: "←/→",           action: "select chat" },
-        { key: "n",             action: "new chat" },
-        ...(chatSel.value !== "" ? [ { key: "Alt+Y", action: "focus chat" } ] : [])
+        { key: "←/→",           action: "select chat", finger: true },
+        { key: "n",             action: "new chat", finger: true },
+        ...(chatSel.value !== "" ? [ { key: "Alt+Y", action: "focus chat", finger: true } ] : [])
     ], [
-        { key: "v/V",           action: cycleHint("chats") },
-        { key: "U",             action: "copy login URL" },
-        { key: "L",             action: "cycle theme" },
-        { key: "?",             action: "hide key hints" }
+        { key: "v/V",           action: cycleHint("chats"), finger: true },
+        { key: "U",             action: "copy login URL", finger: true },
+        { key: "L",             action: "cycle theme", finger: true },
+        { key: "?",             action: "hide key hints", finger: true }
     ] ] : view.value === "stats" ? [ [
-        { key: "←/→",           action: "select time range" },
-        { key: "/",             action: "filter tasks" },
-        { key: "v/V",           action: cycleHint("stats") }
+        { key: "←/→",           action: "select time range", finger: true },
+        { key: "/",             action: "filter tasks", finger: true },
+        { key: "v/V",           action: cycleHint("stats"), finger: true }
     ], [
-        { key: "U",             action: "copy login URL" },
-        { key: "L",             action: "cycle theme" },
-        { key: "?",             action: "hide key hints" }
+        { key: "U",             action: "copy login URL", finger: true },
+        { key: "L",             action: "cycle theme", finger: true },
+        { key: "?",             action: "hide key hints", finger: true }
     ] ] : [ [
-        { key: "↑/↓/←/→/Left-Click", action: "select task" },
-        { key: "⏎/Double-Click", action: "view task" },
+        { key: "↑/↓/←/→/Left-Click", action: "select task", finger: true },
+        { key: "⏎/Double-Click", action: "view task", finger: true },
         { key: "e",             action: "edit task" },
         { key: "T",             action: "transition task" }
     ], [
@@ -295,15 +309,18 @@ const hints     = computed(() => {
         { key: "t",             action: `${titles.value ? "collapse" : "expand"} titles` },
         { key: "s",             action: `${surface.value.standalone ? "hide" : "show"} standalone tasks` }
     ], [
-        { key: "/",             action: "filter tasks" },
-        { key: "v/V",           action: cycleHint("graph") },
-        { key: "+/-/0/Wheel",   action: "zoom in/out/reset" },
-        { key: "Left-Drag",     action: "scroll canvas" },
-        { key: "U",             action: "copy login URL" },
-        { key: "L",             action: "cycle theme" },
-        { key: "?",             action: "hide key hints" }
+        { key: "/",             action: "filter tasks", finger: true },
+        { key: "v/V",           action: cycleHint("graph"), finger: true },
+        { key: "+/-/0/Wheel",   action: "zoom in/out/reset", finger: true },
+        { key: "Left-Drag",     action: "scroll canvas", finger: true },
+        { key: "U",             action: "copy login URL", finger: true },
+        { key: "L",             action: "cycle theme", finger: true },
+        { key: "?",             action: "hide key hints", finger: true }
     ] ]
 })
+
+/*  the orders of the dividers between the groups of the key hints shown on touch devices  */
+const dividers  = computed(() => hintDividers(hints.value.flat().filter((hint) => hint.finger !== true).map(pressOf)))
 
 /*  keep the scroll states of the lanes view and the tab bar on resizing
     (the agents view keeps the position within its agent log itself)  */
