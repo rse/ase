@@ -56,10 +56,11 @@ Besides the *task lanes* view, the boards show the *task graph* view,
 the dependency graph of the tasks derived from their `After:` keys
 (where an epic implicitly comes after all other tasks of its group),
 the *task stats* view with the statistics of the tasks, and with an
-agent relay the *agent logs* view and the *agent graph* view, and with
-pseudo-terminal sessions the *board chats* view. All views are cycled
-via `v`, while hovering over the `view:` value of the header opens a
-pulldown menu of all views, where a click onto a view selects it
+agent relay the *agent logs* view and the *agent graph* view (the web
+board shows the agent logs view with a fleet configuration, too), and
+with pseudo-terminal sessions the *board chats* view. All views are
+cycled via `v`, while hovering over the `view:` value of the header
+opens a pulldown menu of all views, where a click onto a view selects it
 directly (a click onto the `view:` value itself does nothing).
 
 The last shown view, the minimized lanes, the collapsed phases, the lane
@@ -500,13 +501,92 @@ is selected instead.
 
 The information line shows the selected agent and the title of its
 operation (if any). Without an agent relay,
-the agent logs view is skipped.
+the agent logs view is skipped (in the web board: without a fleet
+configuration, too).
 
 An agent stopping vanishes from the board immediately, while an agent
 missing its heartbeat vanishes after 30 to 35 seconds. A relay
 connection without any traffic for 15 to 30 seconds (e.g. after a
 network partition) is detected, reported as disconnected (dropping the
 shown agents), and re-established.
+
+### Fleet in the Agent Logs View (web board only)
+
+The agent logs view also lists the agents of the fleet configuration
+`.ase/fleet.yaml` of the project (see `ase-agent-fleet`(1)), without an
+agent relay and while the fleet does not run, and follows the changes of
+the configuration and of the fleet. The board manages this file only: a
+fleet run with another configuration file is shown as running, but never
+as changed.
+
+The line `fleet:` above the cards shows whether the fleet runs (or
+restarts), how many of its configured agents are active (e.g., `5 of 9
+agents active`), whether `fleet.yaml` was modified since the fleet
+loaded it (as a change applies at the next fleet start), and the error
+of the configuration, if invalid (then without the count), in the signal
+color. Each card shows its state besides its name:
+
+- `running`: the agent runs.
+- `restarting`: the agent is a member of the running fleet, which
+  restarts it after its exit.
+- `configured`: the agent has an active section, but is no member of the
+  running fleet, so it starts at the next fleet start.
+- `stopping`: the agent is a member of the running fleet, but has no
+  active section, so it stops at the next fleet restart.
+- `inactive`: the agent has a commented-out section or is an available
+  agent kind not configured at all. Its card is dimmed.
+
+An agent running on another host or outside of the fleet has a card of
+its own, showing just `running`, as have agents of the same name on
+different hosts. The running and configured agents are listed first,
+then the stopping and the inactive ones. The framed pane `Fleet
+Section` above `Process` and `Accounting` shows the section of the
+selected agent in the configuration: its `kind:`, `mode:`, `section:`,
+`parallel:`, and `model:` (`default` if not given), its parameters, and
+its `prompt:` and `followup:` prompts with the skill and the arguments,
+each followed by the argument hint of the skill, and the error of the
+agent, if any, in the signal color. A definition in a TypeScript or
+JavaScript file is not run by the board, so the pane notes that it is
+checked at the fleet start only. The panes `Process` and `Accounting`
+show `not running` for an agent not running.
+
+The button `activate` resp. `deactivate` in the head of each card (or
+`a` for the selected agent) activates resp. deactivates the agent: the
+board comments out its section in the configuration file resp.
+uncomments its commented-out section (or adds a section for an agent
+kind not configured yet), keeping all comments, but only if the
+resulting configuration is valid, else it shows the error and leaves the
+file untouched. Like the chats, it requires the authentication of the
+service (see `ase-service`(1)). A change applies at the next start of
+the fleet.
+
+The button `start fleet` resp. `restart fleet` in the line `fleet:` (or
+`F`) starts the fleet with the configuration file, resp. restarts the
+running one, after a confirmation naming the busy agents of a restart. A
+start waits until the fleet is ready and shows the error of a failure,
+while a restart, which can take long, is run in the background and
+followed in the line `fleet:`, which shows `restarting` meanwhile, where
+every further start or restart is refused. The failure of the last start
+or restart stays in the line in the signal color until the next one
+succeeds. An invalid configuration is refused at once with its error
+(the button is muted), and so are a restart of a fleet run with another
+configuration file and a configuration running the fleet in the
+foreground. Like the chats, it requires the authentication of the
+service (see `ase-service`(1)).
+
+The title of the detail view shows `Recent Log Entries | Definition`,
+both parts clickable (or `d`), switching it between the agent log and
+the read-only definition of the selected agent, which stays shown while
+selecting other agents. The definition shows its sources as small tabs
+(selected by a click or `Tab`), followed by `read-only`, and the text of
+the selected one below: `fleet.yaml › <section>`, the lines of the
+section of the agent as in the configuration file (for an inactive agent
+its commented-out lines, with the token of an agent relay URL redacted),
+`kind <kind>`, the definition of its agent kind (the text of its
+definition file, or the definition of a built-in kind as YAML, resp. a
+note for a definition in a TypeScript or JavaScript file), and
+`skill <name>`, the frontmatter of the skill of its prompt, each only if
+available.
 
 ### Agent Graph View
 
@@ -587,7 +667,8 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 ### Every View
 
 - `v`: Cycle the view: task lanes, task graph, task stats, (with an
-  agent relay) agent logs and agent graph, and (with pseudo-terminal
+  agent relay) agent logs and agent graph (the web board also shows the
+  agent logs with a fleet configuration), and (with pseudo-terminal
   sessions) board chats.
 - `V`: Cycle the view backward.
 - `/`: Focus the `filter:` field (not in the agent logs, agent graph,
@@ -675,11 +756,21 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 
 - `↑`/`↓`, mouse click: Select the previous/next agent, resp. the
   clicked one.
-- `Shift`+`↑`/`↓`, mouse wheel: Scroll the log of the detail view by
-  one line resp. some lines.
-- `PgUp`/`PgDn`: Scroll the log of the detail view by one page.
-- `Home`/`End`: Scroll to the top/bottom of the log of the detail view,
-  where scrolling down to its bottom follows it again.
+- `Shift`+`↑`/`↓`, mouse wheel: Scroll the log of the detail view
+  (resp. its definition) by one line resp. some lines.
+- `PgUp`/`PgDn`: Scroll the log of the detail view (resp. its
+  definition) by one page.
+- `Home`/`End`: Scroll to the top/bottom of the log of the detail view
+  (resp. its definition), where scrolling down to the bottom of the log
+  follows it again.
+- `a`: Activate resp. deactivate the selected agent, if it has a section
+  (web board only). See **Fleet in the Agent Logs View**.
+- `F`: Start the fleet, resp. restart the running fleet, after a
+  confirmation (web board only). See **Fleet in the Agent Logs View**.
+- `d`: Toggle the detail view between the log and the definition of the
+  selected agent (web board only). See **Fleet in the Agent Logs View**.
+- `Tab`: Select the next source of the definition, around, while it is
+  shown (web board only). See **Fleet in the Agent Logs View**.
 
 ### Agent Graph View
 
@@ -795,9 +886,11 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 
 ### Deletion Confirmation
 
-- `y`: Delete the task.
+- `y`: Delete the task (resp. start or restart the fleet, in the web
+  board).
 - `n`, `ESC`: Cancel (also a click outside of the popup).
-- `←`/`→`, `Tab`: Switch between the `delete` and `cancel` buttons.
+- `←`/`→`, `Tab`: Switch between the `delete` (resp. `start` or
+  `restart`) and `cancel` buttons.
 - `⏎`, `SPACE`: Press the selected button (default: `cancel`; also a
   click onto a button).
 

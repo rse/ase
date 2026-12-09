@@ -612,8 +612,9 @@ export default class ServiceCommand {
             first request only, its board core dependencies at service startup)  */
         const { registerBoardRoutes } = await import("./ase-task-board-web-server.js")
         registerBoardRoutes(server, this.log, {
-            token:   ctx.token,
-            persist: ctx.auth === "persisted" && ctx.portPref === ctx.port,
+            token:         ctx.token,
+            persist:       ctx.auth === "persisted" && ctx.portPref === ctx.port,
+            authenticated: ctx.auth !== "none",
             capability
         }, pty)
 

@@ -8,6 +8,9 @@
 \[`--lifecycle` *model*\]
 \[`--force`\]
 
+`ase agent fleet check`
+\[`-c`|`--config` *file*\]
+
 `ase agent fleet start`
 \[`-c`|`--config` *file*\]
 \[`-f`|`--foreground`\]
@@ -125,6 +128,13 @@ members) or `ase agent fleet stop`.
       or `enterprise` (default: the configured `project.task.lifecycle`,
       else `solo`).
     - \[`--force`\]: overwrite an already existing configuration file.
+    - \[`-h`|`--help`\]: show the usage information and exit.
+
+- `ase agent fleet check` \[`-c`|`--config` *file*\]:
+  Validate the YAML configuration *file* (see **CONFIGURATION**) like
+  `ase agent fleet start` does, without starting anything. Options:
+    - \[`-c`|`--config` *file*\]: the YAML configuration file (default:
+      `.ase/fleet.yaml` of the project).
     - \[`-h`|`--help`\]: show the usage information and exit.
 
 - `ase agent fleet start` \[`-c`|`--config` *file*\] \[`-f`|`--foreground`\]:
@@ -319,10 +329,10 @@ are checked only once the corresponding member starts.
 
 ## EXIT STATUS
 
-`init`, `start`, `stop`, and `restart` exit with status 0 on success
-(also for a fleet already running resp. not running) and 1 on any
-error. `status` exits with status 1 if the fleet is not running. `log`
-exits with status 0.
+`init`, `check`, `start`, `stop`, and `restart` exit with status 0 on
+success (also for a fleet already running resp. not running) and 1 on
+any error. `status` exits with status 1 if the fleet is not running.
+`log` exits with status 0.
 
 ## EXAMPLES
 
@@ -335,6 +345,9 @@ $ ase agent fleet log -f
 
 # stop the fleet with all its members
 $ ase agent fleet stop
+
+# validate the fleet configuration
+$ ase agent fleet check
 ```
 
 A configuration `.ase/fleet.yaml` with the agent relay, the built-in

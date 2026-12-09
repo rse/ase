@@ -36,7 +36,7 @@
 \[*options*\]
 
 `ase agent fleet`
-`init`|`start`|`status`|`log`|`stop`|`restart`
+`init`|`check`|`start`|`status`|`log`|`stop`|`restart`
 \[*options*\]
 
 ## DESCRIPTION
@@ -554,7 +554,8 @@ The following sub-command groups exist:
   The per-user agent relay server, passing the live presence of the
   agents to the task boards. See `ase-agent-relay`(1).
 
-- `ase agent fleet` `init`|`start`|`status`|`log`|`stop`|`restart`:
+- `ase agent fleet`
+  `init`|`check`|`start`|`status`|`log`|`stop`|`restart`:
   A fleet of agents (and of the agent relay they report to), running
   each in its own process and restarting it whenever it exits. See
   `ase-agent-fleet`(1).
