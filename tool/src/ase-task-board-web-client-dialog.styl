@@ -561,6 +561,10 @@
         text-align: center
         align-content: center
 
+        /*  the key hints while hidden (which are always shown on touch devices, where the hint for the keyboard is not)  */
+        &.off
+            display: none
+
 /*  the tabs: the task plan, followed by its attachments, all filled,
     the selected one in signal color, the others in accent color
     (outside the task dialog, too, as the button bar of a chat)  */
@@ -631,6 +635,34 @@
     &:hover
         border-color: var(--c-signal)
         color: var(--c-signal)
+
+/*  on touch devices: the key hints of the task dialog as buttons (see the key hints of the footer, and while
+    nothing is left of them, without their bar), the larger icon buttons and popup buttons, and the popups
+    without their key hints, as all their keys have a button, and a tap beside them cancels  */
+@media (pointer: coarse)
+    #dlg .dfoot, #dlg .dfoot.off
+        display: flex
+        flex-wrap: wrap
+        justify-content: center
+        align-items: center
+        gap: 6px 8px
+        min-height: 0
+        padding: 8px 20px
+        br
+            display: none
+    #dlg .dfoot.keyoff, #dlg .dfoot.empty
+        display: none
+    .dbtn
+        min-width: 38px
+        height: 38px
+        font-size: 1rem
+    #confirm .box button, #assign .box button, #prompt .box button, #newchat .box button
+        min-width: 88px
+        min-height: 36px
+    #transfer .states button
+        min-height: 36px
+    #confirm .keys, #transfer .keys, #assign .keys, #prompt .keys, #newchat .keys
+        display: none
 
 /*  the task id references to the predecessors and successors, filled
     like the task id boxes: accent for active, dim for done, else default  */

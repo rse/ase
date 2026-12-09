@@ -6,8 +6,8 @@
 
 /*  the control of the browser client of the web board: the actions on the
     tasks, the popups of these actions, and the dispatching of all keys  */
-import { ref, computed, nextTick, watch } from "vue"
-import Mousetrap                          from "mousetrap"
+import { ref, computed, nextTick, watch, type Directive } from "vue"
+import Mousetrap                                          from "mousetrap"
 import {
     type Board, type Card, type Group, type Sel, type Surface,
     api, groupItems, rowLanes, relocate, setHeights, lanePreview, stopSnap, laneGeometry, snapLane,
@@ -384,7 +384,7 @@ export const chatPlace = () => {
 
 /*  copy a login URL of the web board for another browser, with a fresh one-time nonce,
     into the clipboard (resp. show it in the status line, if the clipboard is unavailable)  */
-const copyLoginURL = async () => {
+export const copyLoginURL = async () => {
     const res = await api<{ nonce: string, ttl: number }>("/task-board/api/nonce", { method: "POST" })
     if (res.error !== undefined) {
         actionError.value = `issuing login URL failed: ${res.error}`
@@ -405,19 +405,22 @@ const copyLoginURL = async () => {
 /*  cycle the color theme (auto, light, dark) of the page and of the shown task document,
     overriding the configured one in this browser until cycled back to it
     (silently not remembered if the browser storage is unavailable), where
-    the page itself applies the remembered theme before its first paint  */
+    the page itself applies the remembered theme before its first paint, and
+    the shown theme (and the one to cycle to) is reactive, for the header button on touch devices  */
 const themes          = [ "auto", "light", "dark" ]
 const themeKey        = "ase-task-board:theme"
 const themeConfigured = document.documentElement.dataset.themeConfigured ?? "auto"
+export const colorTheme = ref(document.documentElement.dataset.theme ?? "auto")
+export const nextTheme  = computed(() => themes[(themes.indexOf(colorTheme.value) + 1) % themes.length])
 const applyTheme = (theme: string) => {
     document.documentElement.dataset.theme = theme
+    colorTheme.value = theme
     const root = planEl.value?.contentDocument?.documentElement
     if (root !== undefined)
         root.dataset.theme = theme
 }
-const cycleTheme = () => {
-    const current = document.documentElement.dataset.theme ?? "auto"
-    const theme   = themes[(themes.indexOf(current) + 1) % themes.length]
+export const cycleTheme = () => {
+    const theme = nextTheme.value
     applyTheme(theme)
     try {
         if (theme === themeConfigured)
@@ -1000,6 +1003,11 @@ const onAssignKey = (ev: KeyboardEvent, a: { id: string, name: string, typed: st
 const onPromptKey = (ev: KeyboardEvent) => {
     if (ev.isComposing || ev.keyCode === 229)
         return
+
+    /*  on a touch device, RETURN in the text area inserts a line break (its on-screen keyboard has no
+        Shift+RETURN), and the request button sends the prompt  */
+    if (ev.key === "Enter" && ev.target === promptEl.value && matchMedia("(pointer: coarse)").matches)
+        return
     const choices = requestChoices.value
     if (ev.key === "Tab" && !ev.ctrlKey && !ev.altKey && !ev.metaKey) {
         ev.preventDefault()
@@ -1140,6 +1148,90 @@ const onBusyKey = (ev: KeyboardEvent) => {
         return
     ev.preventDefault()
     ev.stopImmediatePropagation()
+}
+
+/*  a key hint (its key caps, resp. for the task dialog their sequence of key caps and separators, and its action),
+    where the key to press by a tap (on touch devices, where the hints are buttons) is the first key or the "press" one,
+    and a hint of an action done by a finger (a gesture, or a button of its own) is not shown there at all  */
+export type Hint = { key?: string, keys?: string[], action: string, press?: string, finger?: boolean }
+export const pressOf = (hint: Hint): string => hint.press ?? hint.key?.split("/")[0] ?? hint.keys?.[0] ?? ""
+
+/*  the keys of the key hints by purpose (create and change, delete, and view ones), for
+    their order on touch devices, where the keys not listed (yet) are ordered last among the view ones  */
+const HINT_ORDER = [
+    [ "N", "e", "E", "R", "x", "A", "T", "⌘+S", "ESC" ],
+    [ "D" ],
+    [ "g", "C", "t", "s", "#" ]
+]
+export const hintOrder = (press: string): number => {
+    for (let g = 0; g < HINT_ORDER.length; g++) {
+        const i = HINT_ORDER[g].indexOf(press)
+        if (i >= 0)
+            return g * 1000 + i
+    }
+    return 2 * 1000 + 500
+}
+
+/*  the orders of the dividers between the groups of the shown key hints (given by their keys)  */
+export const hintDividers = (presses: string[]): number[] =>
+    [ ...new Set(presses.map((press) => Math.floor(hintOrder(press) / 1000))) ].sort().slice(1).map((g) => g * 1000 - 1)
+
+/*  press the key of a key hint (a character, "ESC", or "⌘+" and a letter) as on the keyboard, by a keydown and
+    (for a character, unless the keydown was handled) a keypress event on the document, so that the key dispatching and the
+    single-key bindings act as for the real key ("Mousetrap.trigger()" passes an empty event and skips the stop callback)  */
+const pressKey = (name: string) => {
+    const meta = name.startsWith("⌘+")
+    const key  = name === "ESC" ? "Escape" : meta ? name.slice(2).toLowerCase() : name
+    const init = { key, metaKey: meta, shiftKey: key.length === 1 && key !== key.toLowerCase(), bubbles: true, cancelable: true }
+    const fire = (type: string, which: number) => {
+        const ev = new KeyboardEvent(type, init)
+        Object.defineProperties(ev, { keyCode: { value: which }, which: { value: which } })
+        return document.dispatchEvent(ev)
+    }
+    if (fire("keydown", name === "ESC" ? 27 : key.toUpperCase().charCodeAt(0)) && key.length === 1 && !meta)
+        fire("keypress", key.charCodeAt(0))
+}
+
+/*  the key hint element of a pointer event (only on touch devices, where the key hints are buttons,
+    while on other devices a key hint does not react to a click at all)  */
+const hintOf = (ev: Event) => matchMedia("(pointer: coarse)").matches ?
+    (ev.target as Element).closest<HTMLElement>("[data-press]") : null
+
+/*  press the key of a tapped key hint, where the press does not take the focus from a field (like the one of the task plan editor)  */
+export const onHintDown = (ev: MouseEvent) => {
+    if (hintOf(ev) !== null)
+        ev.preventDefault()
+}
+export const onHintClick = (ev: MouseEvent) => {
+    const hint = hintOf(ev)
+    if (hint !== null)
+        pressKey(hint.dataset.press!)
+}
+
+/*  hide the divider between two groups of key hints on touch devices where the hints wrap
+    to a new line (a comparison of their positions, which CSS cannot do), on every resize and change  */
+const hintBreaks = new WeakMap<Element, [ ResizeObserver, MutationObserver ]>()
+export const vHintBreaks: Directive<HTMLElement> = {
+    mounted (box) {
+        const update = () => {
+            const items = [ ...box.querySelectorAll<HTMLElement>(".hint:not(.finger), .hdiv") ]
+                .sort((a, b) => Number(a.style.order) - Number(b.style.order))
+            items.forEach((item, i) => {
+                if (item.classList.contains("hdiv"))
+                    item.classList.toggle("wrap", items[i - 1]?.offsetTop !== items[i + 1]?.offsetTop)
+            })
+        }
+        const resize = new ResizeObserver(update)
+        const change = new MutationObserver(update)
+        resize.observe(box)
+        change.observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: [ "style" ] })
+        hintBreaks.set(box, [ resize, change ])
+        update()
+    },
+    unmounted (box) {
+        hintBreaks.get(box)?.forEach((observer) => observer.disconnect())
+        hintBreaks.delete(box)
+    }
 }
 
 /*  the original stop callback of the single-key bindings, restored on stopping the key handling  */

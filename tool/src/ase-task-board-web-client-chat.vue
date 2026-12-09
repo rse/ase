@@ -12,7 +12,7 @@
       note on its start, end, or failure (a box over the emulator, as it is empty until the agent
       tool draws), where the buttons never take the focus from the emulator  -->
 <template>
-    <div id="chat">
+    <div id="chat" ref="chatEl">
         <div class="dtabs cbar">
             <span ref="btnsEl" class="cbtns">
                 <button v-for="(button, i) in target.buttons" :key="button.id" class="tab"
@@ -24,8 +24,9 @@
                 @mousedown.prevent @click="chatPlace()">{{ surface.beside ? "⬓" : "◧" }}</button>
             <button class="dbtn" title="close chat (x, Alt+X)" @click="target.toggle()">✕</button>
         </div>
-        <div class="cbox" @focusin="focusIn" @focusout="chatFocused = false">
-            <div ref="rootEl" class="cterm"></div>
+        <div class="cbox" @focusin="focusIn" @focusout="focusOut">
+            <div ref="rootEl" class="cterm" @pointerdown.capture="swipe" @pointermove.capture="swipe"
+                @pointerup.capture="swipe" @pointercancel.capture="swipe" @touchend="tapEnd"></div>
             <div v-if="note !== null" class="cnote">{{ note }}</div>
         </div>
     </div>
@@ -33,7 +34,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from "vue"
-import { chatAttach, chatFocused, chatEnded } from "./ase-task-board-web-client-chat"
+import { chatAttach, chatFocused, chatEnded, focusChat } from "./ase-task-board-web-client-chat"
 import type { ChatAttached, ChatTarget } from "./ase-task-board-web-client-chat"
 import { surface } from "./ase-task-board-web-client-model"
 import { chatPlace } from "./ase-task-board-web-client-control"
@@ -83,8 +84,61 @@ const focusIn = (ev: FocusEvent) => {
         chatFocused.value = true
 }
 
+/*  the chat gives the keys back once the focus leaves it, but not while the focus only moves within it
+    (from its canvas to its text input on a tap), as the task dialog switches its footer on that  */
+const focusOut = (ev: FocusEvent) => {
+    if (!(ev.relatedTarget instanceof Node && (ev.currentTarget as HTMLElement).contains(ev.relatedTarget)))
+        chatFocused.value = false
+}
+
+/*  a finger scrolls the chat by wheel events (its scrollback, resp. the agent tool taking the mouse),
+    instead of the emulator, which takes a finger as a mouse button of the agent tool  */
+let finger: { id: number, y: number, y0: number } | null = null
+let swiped = false
+const swipe = (ev: PointerEvent) => {
+    if (ev.pointerType !== "touch" || !(ev.target instanceof HTMLCanvasElement))
+        return
+    ev.stopPropagation()
+    if (ev.type === "pointerdown") {
+        finger = { id: ev.pointerId, y: ev.clientY, y0: ev.clientY }
+        swiped = false
+    }
+    else if (ev.type === "pointermove" && finger?.id === ev.pointerId) {
+        ev.target.dispatchEvent(new WheelEvent("wheel", {
+            deltaY: finger.y - ev.clientY, clientX: ev.clientX, clientY: ev.clientY, cancelable: true
+        }))
+        finger.y = ev.clientY
+        swiped ||= Math.abs(ev.clientY - finger.y0) > 10
+    }
+    else if (finger?.id === ev.pointerId)
+        finger = null
+}
+
+/*  a tap (not a swipe) gives the chat the keys, at its end, as only a focus moved within a touch shows
+    the on-screen keyboard, without the mouse events emulated after it, as they would move the focus
+    to the canvas of the emulator, which the keyboard does not survive  */
+const tapEnd = (ev: TouchEvent) => {
+    if (!ev.cancelable || !(ev.target instanceof HTMLCanvasElement))
+        return
+    ev.preventDefault()
+    if (!swiped)
+        focusChat()
+}
+
+/*  a finger outside the chat takes the keys from it (except into another text input), like a mouse,
+    which a touch device does not do by itself, keeping its on-screen keyboard  */
+const chatEl = ref<HTMLElement | null>(null)
+const away   = (ev: PointerEvent) => {
+    const active = document.activeElement
+    if (ev.pointerType === "touch" && ev.target instanceof Element && !chatEl.value?.contains(ev.target)
+        && ev.target.closest("input, textarea, select, [contenteditable]") === null
+        && active instanceof HTMLElement && rootEl.value?.contains(active))
+        active.blur()
+}
+
 onMounted(async () => {
     observer.observe(btnsEl.value!)
+    document.addEventListener("pointerdown", away, true)
     document.fonts.ready.then(() => { fit() }).catch(() => {})
     attached = await chatAttach(props.target, rootEl.value!, (text) => { note.value = text },
         () => hidden)
@@ -95,6 +149,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
     observer.disconnect()
+    document.removeEventListener("pointerdown", away, true)
     hidden = true
     chatFocused.value = false
     attached.detach()

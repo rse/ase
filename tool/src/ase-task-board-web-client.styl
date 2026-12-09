@@ -288,6 +288,10 @@ header
                     background: var(--c-ground-light)
                     color: var(--c-text)
 
+    /*  the tool buttons of the color theme and the login URL, shown on touch devices only (see below)  */
+    .tools
+        display: none
+
 /*  the lanes view  */
 #view
     flex: 1
@@ -735,11 +739,14 @@ footer
     color: var(--c-text-soft)
     font-size: 0.8125rem
 
-    /*  the key hint lines, truncated with an ellipsis instead of broken (like in the TUI)  */
+    /*  the key hint lines, truncated with an ellipsis instead of broken (like in the TUI), and
+        the hidden ones, which are always shown on touch devices (see the key hint buttons below)  */
     .hints
         overflow: hidden
         white-space: nowrap
         text-overflow: ellipsis
+        &.off
+            display: none
 
     /*  the status line in the last line, below the key hints, on the background of
         the header, with the line above it turning downward with rounded corners at
@@ -774,6 +781,69 @@ footer kbd, #hscroll kbd, #dlg .dfoot kbd, #confirm .keys kbd, #transfer .keys k
     background: var(--c-paper)
     font: inherit
     font-weight: bold
+
+/*  the key hints of the footer and of the task dialog as buttons on touch devices (without a mouse to point and a
+    keyboard to type): labeled by their action only, in the order of three groups by purpose (create and change,
+    delete, view) with a divider between them (hidden by the key hints directive where the groups wrap), and
+    without the hints of the actions done by a finger, and the tool buttons of the header (the color theme and the
+    login URL, as small as the key hint buttons, at the end of its last line, which they join if they fit)  */
+.hdiv
+    display: none
+@media (pointer: coarse)
+    #hscroll .keys
+        display: none
+    .hintbox
+        display: flex
+        flex-wrap: wrap
+        justify-content: center
+        align-items: center
+        gap: 6px 8px
+        padding: 4px 0
+    footer .hints, footer .hints.off
+        display: contents
+    .hints .sep, .dfoot .sep, .caps
+        display: none
+    .hint
+        display: inline-flex
+        align-items: center
+        height: 36px
+        padding: 0 12px
+        border: 1px solid var(--c-border-strong)
+        border-radius: 4px
+        color: var(--c-text)
+        font-size: 0.8125rem
+        white-space: nowrap
+        cursor: pointer
+        .action
+            margin-left: 0
+        &[data-press="D"]
+            border-color: var(--c-signal)
+            color: var(--c-signal-strong)
+        &.finger
+            display: none
+    .hdiv
+        display: block
+        width: 1px
+        height: 24px
+        margin: 0 8px
+        background: var(--c-border-strong)
+        &.wrap
+            visibility: hidden
+    header .tools
+        display: flex
+        gap: 8px
+        margin-left: auto
+    header .tool
+        height: 36px
+        padding: 0 12px
+        border: 1px solid var(--c-border-strong)
+        border-radius: 4px
+        background: none
+        color: var(--c-text)
+        font: inherit
+        font-size: 0.8125rem
+        white-space: nowrap
+        cursor: pointer
 
 /*  the agents, statistics, and graph views, the task dialog with its popups, and its chat  */
 @import "ase-task-board-web-client-views.styl"
