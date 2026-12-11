@@ -134,7 +134,8 @@ Set <args></args> (set args to empty).
         *measured* length instead of an estimate.
 
         -   <if condition="the condensed <task-content/> has strictly fewer `chars` than <content-before/>">
-            <expand name="task-save-content" arg1="plan condensed"></expand>
+            <expand name="task-save-content" arg1="plan condensed"
+                arg2="Re-apply the condense ruleset of step 3.1 to it."></expand>
             </if>
 
         -   <if condition="the condensed <task-content/> has NOT strictly fewer `chars` than <content-before/>">

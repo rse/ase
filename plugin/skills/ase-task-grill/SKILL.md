@@ -363,7 +363,8 @@ Procedure
             </template>
             </if>
             <else>
-            <expand name="task-save-content" arg1="plan updated"></expand>
+            <expand name="task-save-content" arg1="plan updated"
+                arg2="Re-run item 4 of this round on it with the same combined reply and questions, locating their bullet-points anew, but without asking any question or outputting any warning again, and then set the `grilled:` tags as above."></expand>
             </else>
 
         6.  SHOW PLAN CHANGES:

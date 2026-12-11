@@ -215,6 +215,10 @@ artifacts. Do not output anything.
 
 <define name="task-save-content">
 
+Save the task plan, where <arg1/> is the status of the save and the
+optional <arg2/> tells how to re-apply the change of the skill onto a
+reloaded plan. Set <save-status><arg1/></save-status>.
+
 Update <timestamp-modified/> with the current time in ISO-style
 format, which has to be determined by calling the
 `ase_timestamp(format: "yyyy-LL-dd HH:mm")` tool of the `ase`
@@ -242,17 +246,31 @@ its output carry the `<task-plan-tag>` delimiter line, which
 lets a subsequent skill invoked with `--int-reuse-task` reuse the
 just-saved plan instead of loading it again. Set <task-tag/> to the
 content enclosed in this `<task-plan-tag>` delimiter line, and set
-<short-tag/> to its first 8 characters, as the evidence of the save. If
-the save is refused (e.g. because the plan was changed meanwhile and
-cannot be merged, was created meanwhile, or got an invalid status
-transition), output the error message and stop the skill. This
+<short-tag/> to its first 8 characters, as the evidence of the save.
+
+If the save is refused because the plan was *changed* meanwhile and
+cannot be merged, and <arg2/> is given and not empty, *recover* instead
+of failing (overriding the generic MCP tool error handling): set
+<task-content/> and <task-tag/> from a new `ase_task_load(id:
+"<ase-task-id/>", tag: true)` tool call exactly as in the
+`task-load-content` definition (without its output), re-apply the change
+of the skill onto this reloaded <task-content/> as follows -- assuming
+that the change made meanwhile does not affect it -- and then repeat
+this definition from its beginning, keeping <save-status/>, at most
+*three* save attempts in total: <arg2/> After such a recovery, set
+<save-status><arg1/> -- re-applied after concurrent change</save-status>.
+
+On any other refusal (e.g. because the plan was created meanwhile or got
+an invalid status transition), on a refusal without <arg2/>, or on a
+refusal of the third save attempt, output the error message and stop the
+skill. This
 `ase_task_save` MCP tool call is the *only* permitted way to persist the
 task plan -- you *MUST* *NEVER* write the plan file via `Write`/`Edit` or
 by executing a shell command. Do not output anything related to this MCP
 call except the following <template/>:
 
 <template>
-⧉ **ASE**: ◉ task: **<ase-task-id/>**, ⌗ tag: **<short-tag/>**, ▶ status: **<arg1/>**
+⧉ **ASE**: ◉ task: **<ase-task-id/>**, ⌗ tag: **<short-tag/>**, ▶ status: **<save-status/>**
 </template>
 
 </define>

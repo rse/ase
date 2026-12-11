@@ -121,6 +121,11 @@ ChangeLog
     erasing of the terminal task board, moved as `lateErasing` into `ase-task-board-tui-model.ts`,
     so they no longer flicker in terminals without synchronized output, like tmux popups.
 
+-   IMPROVEMENT [code]: Plan Saves Recover from Concurrent Changes
+    `ase-task-grill`, `ase-task-condense`, and `ase-task-reboot` no longer fail when the plan was
+    changed meanwhile in the same parts, but reload it, re-apply their change, and save it again,
+    at most three times in total, reporting the recovery in their status line.
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.

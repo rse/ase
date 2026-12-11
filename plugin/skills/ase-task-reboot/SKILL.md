@@ -194,7 +194,8 @@ Procedure
         -   the entire "backmatter" of the previous plan is passed
             through *verbatim*.
 
-    8.  <expand name="task-save-content" arg1="plan rebooted"></expand>
+    8.  <expand name="task-save-content" arg1="plan rebooted"
+            arg2="Re-derive the instruction from it as in the steps 3.1 to 3.4 and re-create the plan from it as in step 3.7, without repeating any output or the grounding."></expand>
 
 4.  **Decide Next Step:**
 
