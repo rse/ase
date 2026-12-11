@@ -126,6 +126,11 @@ ChangeLog
     changed meanwhile in the same parts, but reload it, re-apply their change, and save it again,
     at most three times in total, reporting the recovery in their status line.
 
+-   IMPROVEMENT [code, docs]: Unchecked Auto Mode Actions of Agents
+    The agents log each action of Claude which its auto mode could not check (denied and, since
+    Claude Code 2.1.337, failing the run) with its reason, and name the passed-through environment
+    variable `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1`, which tolerates such actions.
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.

@@ -97,14 +97,23 @@ const toolEvents: Record<Tool, (ev: any) => ToolEntry[]> = {
         else if (ev.type === "user")
             return content.filter((block) => block.type === "tool_result" && block.is_error === true)
                 .map((block) => warn(`tool failed: ${brief(block.content)}`))
-        else if (ev.type === "result")
+        else if (ev.type === "result") {
+            /*  a denial without a verdict of the safety check of the auto mode (because the check
+                does not run for the session, resp. gave no verdict) fails an otherwise successful run  */
+            const denials: any[] = Array.isArray(ev.permission_denials) ? ev.permission_denials : []
+            const unchecked = (denial: any) => typeof denial.auto_mode_unchecked === "string" ? denial.auto_mode_unchecked : ""
+            const count     = denials.filter((denial) => unchecked(denial) !== "").length
             return [
-                ...(Array.isArray(ev.permission_denials) ? ev.permission_denials : [])
-                    .map((denial: any) => warn(`permission denied: tool ${denial.tool_name}: ${brief(denial.tool_input)}`)),
+                ...denials.map((denial) => warn("permission denied" +
+                    (unchecked(denial) !== "" ? ` (auto mode unchecked: ${unchecked(denial)})` : "") +
+                    `: tool ${denial.tool_name}: ${brief(denial.tool_input)}`)),
                 ...(ev.subtype === "error_max_budget_usd" ? [ warn(`budget exhausted: ${brief(ev.errors ?? "")}`) ] : []),
+                ...(ev.subtype === "success" && ev.is_error === true && count > 0 ? [ warn("failed, as the auto mode " +
+                    `could not check ${count} action(s) (CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1 tolerates this)`) ] : []),
                 note(ev.is_error === true, `result: ${ev.subtype} (turns: ${ev.num_turns}, ` +
                     `duration: ${Math.round((ev.duration_ms ?? 0) / 1000)}s, cost: $${Number(ev.total_cost_usd ?? 0).toFixed(2)})`)
             ]
+        }
         return []
     },
     "copilot": (ev) => {

@@ -258,6 +258,13 @@ additional `--add-dir` *dir*. A skill *prompt* is `/`*skill* *args*
 un-namespaced *ASE* skill (`ase-*`) gets the plugin namespace `ase:`
 for `claude` only.
 
+An action of `claude` which the safety check of its auto mode could
+not check (as the check does not run for the session, resp. gave no
+verdict on it) is denied, logged with its reason (`no_check_in_session`
+resp. `no_verdict`), and fails the run, even if it otherwise succeeded,
+unless `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` is set in the
+environment of the agent.
+
 The agent tool and, for an agent of a working directory other than
 `project` (i.e., all built-in agents except `rebooter`, `condenser`,
 `griller`, and `estimator`, see `--workdir`), `git` have to be found in
@@ -609,6 +616,10 @@ The sub-commands of every agent kind *agent* are:
 
 - `ASE_HEADLESS`:
   Set to `true` for the agent tool processes spawned by the agents.
+
+- `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR`:
+  Passed through to `claude`: set to `1` to not fail a run on the
+  actions its auto mode could not check (still denied).
 
 - `PATH`:
   Searched for the agent tool (`claude`, `copilot`, or `codex`) and
