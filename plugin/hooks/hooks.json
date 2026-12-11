@@ -60,6 +60,26 @@
                     }
                 ]
             }
+        ],
+        "StopFailure": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "ase hook interrupt"
+                    }
+                ]
+            }
+        ],
+        "Interrupt": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "ase hook interrupt"
+                    }
+                ]
+            }
         ]
     }
 }

@@ -672,6 +672,14 @@ export default class HookCommand {
         return 0
     }
 
+    /*  handler for "ase hook interrupt" (Anthropic Claude Code CLI only): mark the agent
+        as ready on a turn ended by an interrupt or an API error, as "Stop" fires on neither  */
+    private async doInterrupt (_tool: Tool): Promise<number> {
+        await this.drainStdin()
+        this.writeAgentStatus("ready")
+        return 0
+    }
+
     /*  handler for "ase hook stop" (all tools)  */
     private async doStop (tool: Tool): Promise<number> {
         const stdin = await readStdin().catch(() => "")
@@ -1081,7 +1089,8 @@ export default class HookCommand {
             { name: "pre-tool-use",       desc: "handle tool PreToolUse hook event",        handler: (tool) => this.doPreToolUse(tool)        },
             { name: "permission-request", desc: "handle tool PermissionRequest hook event", handler: (tool) => this.doPermissionRequest(tool) },
             { name: "user-prompt-submit", desc: "handle UserPromptSubmit hook event",       handler: (tool) => this.doUserPromptSubmit(tool)  },
-            { name: "stop",               desc: "handle Stop hook event",                   handler: (tool) => this.doStop(tool)              }
+            { name: "stop",               desc: "handle Stop hook event",                   handler: (tool) => this.doStop(tool)              },
+            { name: "interrupt",          desc: "handle Interrupt/StopFailure hook event",  handler: (tool) => this.doInterrupt(tool)         }
         ]
         for (const { name, desc, handler } of subCmds)
             hookCmd

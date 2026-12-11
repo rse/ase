@@ -78,6 +78,11 @@ format is read and written:
   spans) still carries unfilled template placeholders like
   `<ase-task-id/>`. See `ase-hook-stop`(1).
 
+- `ase hook interrupt`:
+  Handle the `Interrupt` and `StopFailure` events of *Anthropic Claude
+  Code CLI*, which end a turn instead of `Stop`: mark the agent as
+  ready. See `ase-hook-interrupt`(1).
+
 ## ENVIRONMENT
 
 - `ASE_TOOL`:
@@ -95,7 +100,8 @@ without a sub-command exits with status `1`.
 `ase`(1), `ase-hook-session-start`(1), `ase-hook-session-persona`(1),
 `ase-hook-session-end`(1),
 `ase-hook-pre-tool-use`(1), `ase-hook-permission-request`(1),
-`ase-hook-user-prompt-submit`(1), `ase-hook-stop`(1), `ase-setup`(1).
+`ase-hook-user-prompt-submit`(1), `ase-hook-stop`(1),
+`ase-hook-interrupt`(1), `ase-setup`(1).
 
 ## AUTHOR
 

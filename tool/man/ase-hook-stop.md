@@ -45,7 +45,8 @@ Exits with status `0`, unless `--tool` is invalid (status `1`).
 
 ## SEE ALSO
 
-`ase`(1), `ase-hook`(1), `ase-hook-user-prompt-submit`(1), `tmux`(1).
+`ase`(1), `ase-hook`(1), `ase-hook-user-prompt-submit`(1),
+`ase-hook-interrupt`(1), `tmux`(1).
 
 ## AUTHOR
 

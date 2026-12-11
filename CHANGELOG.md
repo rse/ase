@@ -163,6 +163,11 @@ ChangeLog
     `ase config delete` and the MCP tool `ase_config_delete` prune the parent maps which became
     empty, so a `set` followed by a `delete` of the same key leaves the configuration file unchanged.
 
+-   BUGFIX [code, docs]: Agent Status Ready After Interrupted Turns
+    The new hook handler `ase hook interrupt`, wired to the Claude Code events `Interrupt` and
+    `StopFailure`, sets `@ase_agent_status` to ready, as `Stop` fires on neither an `Esc` nor an
+    API error and so left the tmux pane status at busy.
+
 -   REFACTOR [code]: Surface State of Terminal Task Board as Sub-Hook
     The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and
     flags) and its persisting actions moved out of the overlong board state hook into a sub-hook.
