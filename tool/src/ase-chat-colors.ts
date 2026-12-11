@@ -181,11 +181,13 @@ export class ChatColors {
     }
 }
 
-/*  the SGR sequences (with numeric parameters only), and an escape sequence at the end of a chunk,
-    which could still become one  */
+/*  the SGR sequences (with numeric parameters only), the SGR sequences and an escape sequence at
+    the end of a chunk, which could still become one resp. precede a placeholder, and the
+    SGR sequences right in front of a Unicode placeholder of the Kitty Graphics Protocol  */
 /*  eslint-disable no-control-regex  */
-const SGR_RE  = /\x1b\[([\d;]*)m/g
-const TAIL_RE = /\x1b(?:\[[\d;]*)?$/
+const SGR_RE         = /\x1b\[([\d;]*)m/g
+const TAIL_RE        = /(?:\x1b\[[\d;]*m)*(?:\x1b(?:\[[\d;]*)?)?$/
+const PLACEHOLDER_RE = /(?:\x1b\[[\d;]*m)*\u{10EEEE}/uy
 /*  eslint-enable no-control-regex  */
 
 /*  the rewriting of the output of a program, chunk by chunk, with the colors of its SGR sequences
@@ -193,7 +195,8 @@ const TAIL_RE = /\x1b(?:\[[\d;]*)?$/
     escape sequence at the end of a chunk is held back until the next chunk completes it, and
     where the current colors and reverse video are tracked, as the mapping rules match the color
     pair and the text color is mapped in front of the back color: a sequence changing them emits
-    both mapped colors anew, after its other parameters (see "cell")  */
+    both mapped colors anew, after its other parameters (see "cell"), except the text color in
+    front of a placeholder, which is the id of its image, and the underline color, its placement  */
 export const chatRewriter = (colors: ChatColors): (text: string) => string => {
     let held  = ""
     let state = { fg: null as ChatColor, bg: null as ChatColor, inverse: false }
@@ -203,13 +206,15 @@ export const chatRewriter = (colors: ChatColors): (text: string) => string => {
         const c = rgbOf(color)
         return `${kind === "fg" ? 38 : 48};2;${c.r};${c.g};${c.b}`
     }
-    const rewrite = (params: string): string => {
+    const rewrite = (params: string, keep: boolean): string => {
         const p   = params.split(";")
         const out = [] as string[]
         let touched = false
-        const color = (kind: "fg" | "bg", value: ChatColor) => {
+        const color = (kind: "fg" | "bg", value: ChatColor, args: string[]) => {
             state[kind] = value
             touched     = true
+            if (keep && kind === "fg")
+                out.push(...args)
         }
         for (let i = 0; i < p.length; i++) {
             const n = Number(p[i])
@@ -219,27 +224,32 @@ export const chatRewriter = (colors: ChatColors): (text: string) => string => {
                 touched = true
             }
             else if (n === 39 || n === 49)
-                color(n === 39 ? "fg" : "bg", null)
+                color(n === 39 ? "fg" : "bg", null, p.slice(i, i + 1))
             else if ((n >= 30 && n <= 37) || (n >= 40 && n <= 47))
-                color(n < 40 ? "fg" : "bg", n % 10)
+                color(n < 40 ? "fg" : "bg", n % 10, p.slice(i, i + 1))
             else if ((n >= 90 && n <= 97) || (n >= 100 && n <= 107))
-                color(n < 100 ? "fg" : "bg", n % 10 + 8)
+                color(n < 100 ? "fg" : "bg", n % 10 + 8, p.slice(i, i + 1))
             else if ((n === 38 || n === 48) && p[i + 1] === "5" && i + 2 < p.length && Number(p[i + 2]) <= 255) {
-                color(n === 38 ? "fg" : "bg", Number(p[i + 2]))
+                color(n === 38 ? "fg" : "bg", Number(p[i + 2]), p.slice(i, i + 3))
                 i += 2
             }
             else if ((n === 38 || n === 48) && p[i + 1] === "2" && i + 4 < p.length
                 && p.slice(i + 2, i + 5).every((v) => Number(v) <= 255)) {
                 const [ r, g, b ] = p.slice(i + 2, i + 5).map(Number)
-                color(n === 38 ? "fg" : "bg", hexOf({ r, g, b }))
+                color(n === 38 ? "fg" : "bg", hexOf({ r, g, b }), p.slice(i, i + 5))
                 i += 4
+            }
+            else if (n === 58 && (p[i + 1] === "5" || p[i + 1] === "2")) {
+                const span = p[i + 1] === "5" ? 3 : 5
+                out.push(...p.slice(i, i + span))
+                i += span - 1
             }
             else
                 out.push(p[i])
         }
         if (touched) {
             const [ fg, bg ] = colors.cell(state.fg, state.bg, state.inverse)
-            out.push(truecolor("fg", fg), truecolor("bg", bg))
+            out.push(...(keep ? [] : [ truecolor("fg", fg) ]), truecolor("bg", bg))
         }
         return out.join(";")
     }
@@ -249,7 +259,10 @@ export const chatRewriter = (colors: ChatColors): (text: string) => string => {
         held = tail !== null ? tail[0] : ""
         if (tail !== null)
             data = data.substring(0, tail.index)
-        return data.replace(SGR_RE, (_, params: string) => `\x1b[${rewrite(params)}m`)
+        return data.replace(SGR_RE, (match: string, params: string, offset: number) => {
+            PLACEHOLDER_RE.lastIndex = offset + match.length
+            return `\x1b[${rewrite(params, PLACEHOLDER_RE.test(data))}m`
+        })
     }
 }
 
