@@ -168,6 +168,11 @@ ChangeLog
     `StopFailure`, sets `@ase_agent_status` to ready, as `Stop` fires on neither an `Esc` nor an
     API error and so left the tmux pane status at busy.
 
+-   BUGFIX [code]: Chat Busy State via OSC 7501
+    The busy state of a detachable chat of Claude follows its OSC 7501 status reports, else the
+    glyph of its window title, so a title without glyph (in a terminal answering the OSC 7501 probe,
+    or with the title mark turned off) no longer keeps the chat busy, beyond its idle time, forever.
+
 -   REFACTOR [code]: Surface State of Terminal Task Board as Sub-Hook
     The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and
     flags) and its persisting actions moved out of the overlong board state hook into a sub-hook.

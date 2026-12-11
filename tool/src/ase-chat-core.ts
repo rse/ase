@@ -294,17 +294,41 @@ const chatPrepare = async (opts: ChatOptions): Promise<ChatInvocation> => {
     return { cli, args: [ ...chatArgs[opts.tool](session, resume), ...opts.args ], cwd, env }
 }
 
-/*  whether the agent tool of a chat is working on a turn, from the window title Claude sets in its
-    output (a spinner glyph while working, "✳" while waiting for input), scanned across the chunks
-    of the output (the tail of the last one kept for a title split between two)  */
-export type ChatBusy = { busy: boolean, tail: Buffer }
+/*  whether the agent tool of a chat is working on a turn, from the OSC 7501 status reports of
+    Claude (state "working"), sent once the terminal answered its probe, else from the glyph of its
+    window title (a spinner glyph while working, "✳" while waiting for input, none in a terminal
+    answering the probe or with the title mark of Claude turned off, which keeps the state), scanned
+    across the chunks of the output (the tail of the last one kept for a sequence split between two)  */
+export type ChatBusy = { busy: boolean, tail: Buffer, status: boolean }
+const chatStates = new Set([ "idle", "working", "blocked", "done", "error", "clear" ])
 export const chatBusyScan = (state: ChatBusy, data: Buffer): void => {
     const all = Buffer.concat([ state.tail, data ])
-    const at  = Math.max(all.lastIndexOf("\x1b]0;"), all.lastIndexOf("\x1b]2;"))
-    if (at >= 0) {
-        const end = [ all.indexOf(0x07, at), all.indexOf(0x1b, at + 4) ].filter((i) => i >= 0).sort((a, b) => a - b)[0]
-        if (end !== undefined)
-            state.busy = !all.subarray(at + 4, end).toString("utf8").startsWith("✳")
+    const end = (at: number, len: number): number | undefined =>
+        [ all.indexOf(0x07, at + len), all.indexOf(0x1b, at + len) ].filter((i) => i >= 0).sort((a, b) => a - b)[0]
+
+    /*  take the last complete status report (skipping the probe and invalid reports)  */
+    let at = all.lastIndexOf("\x1b]7501;")
+    while (at >= 0) {
+        const stop  = end(at, 7)
+        const value = stop === undefined ? undefined : all.subarray(at + 7, stop).toString("utf8")
+            .split(":").map((pair) => pair.split("=")).find(([ key ]) => key === "state")?.[1]
+        if (value !== undefined && chatStates.has(value)) {
+            state.status = true
+            state.busy   = value === "working"
+            break
+        }
+        at = at > 0 ? all.lastIndexOf("\x1b]7501;", at - 1) : -1
+    }
+
+    /*  take the glyph of the last complete window title, unless status reports arrive  */
+    if (!state.status) {
+        const pos  = Math.max(all.lastIndexOf("\x1b]0;"), all.lastIndexOf("\x1b]2;"))
+        const stop = pos >= 0 ? end(pos, 4) : undefined
+        if (stop !== undefined) {
+            const glyph = /^([^\p{L}\p{N}\s]) /u.exec(all.subarray(pos + 4, stop).toString("utf8"))
+            if (glyph !== null)
+                state.busy = glyph[1] !== "✳"
+        }
     }
     state.tail = all.subarray(Math.max(0, all.length - 1024))
 }

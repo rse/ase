@@ -83,7 +83,7 @@ export const registerPtyRoutes = (server: Hapi.Server, log: Log, enabled: boolea
                 busy.delete(k)
         if (!key.startsWith("chat:claude:"))
             return host.start(key, spec)
-        const state: ChatBusy = { busy: false, tail: Buffer.alloc(0) }
+        const state: ChatBusy = { busy: false, tail: Buffer.alloc(0), status: false }
         const started = await host.start(key, { ...spec, output: (data) => { chatBusyScan(state, data) } })
         if (started)
             busy.set(key, state)
