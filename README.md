@@ -650,6 +650,22 @@ first. The export is always configured on user level (so it takes no
 `http://127.0.0.1:44318` (configuration `telemetry.service.port`), and
 never touches a telemetry export configured for foreign receivers.
 
+### Unattended Skill Runs
+
+Since Claude Code 2.1.325, a `/loop` and a scheduled task ask before running a skill
+which declares `allowed-tools`, as 30 *ASE* skills do (like `ase-code-lint`,
+`ase-code-analyze`, `ase-repo-review`, or `ase-repo-diff`), so an unattended run
+waits for an answer. To run such a skill unattended, allow it in the
+`permissions.allow` list of the `settings.json` of Claude Code, without and with
+arguments:
+
+```json
+{ "permissions": { "allow": [ "Skill(ase:ase-code-lint)", "Skill(ase:ase-code-lint *)" ] } }
+```
+
+A full alias of `ase alias` reaches a scheduled run as plain text only (as its
+shim skill is not invocable by the model), so there use the skill command itself.
+
 Foreign MCP Servers
 -------------------
 

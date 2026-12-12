@@ -144,6 +144,11 @@ ChangeLog
     value of the new mod contract `plugin/types/ase.d.ts`, with `lasts: "transcript"`), so a
     resume, a fork, a rewind, and a compaction bring it back, resp. close it again.
 
+-   IMPROVEMENT [docs]: Unattended Skill Runs
+    The README tells how to run the 30 *ASE* skills declaring `allowed-tools` unattended in a
+    `/loop` or a scheduled task, which Claude Code (since 2.1.325) asks before, through
+    `Skill(...)` allow rules, and that a full alias of `ase alias` reaches such runs as text only.
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.
