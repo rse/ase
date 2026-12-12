@@ -514,7 +514,7 @@ const createRenderers = (ctx: RenderCtx): Record<string, () => void> => {
         /*  ==== CONTEXT ====  */
         c: () => {
             /*  render the bar over the full context window, with the current tokens dark, the rest
-                of the auto-compact window medium, and the rest of the full window light, resp.,
+                of the auto-compact window light, and the rest of the full window light and dimmed, resp.,
                 without a known auto-compact window, as the used percentage (dark) and the rest (light)  */
             const { pct, cur, full, auto } = context()
             const percent = Math.min(100, Math.max(0, Math.floor(pct)))
@@ -522,7 +522,8 @@ const createRenderers = (ctx: RenderCtx): Record<string, () => void> => {
             const cells   = (n: number) => Math.min(barSize, Math.max(0, Math.round(n / full * barSize)))
             const used    = auto > 0 ? cells(cur) : Math.round(percent / 100 * barSize)
             const until   = auto > 0 ? Math.max(used, cells(auto)) : used
-            const bar     = "█".repeat(used) + "▒".repeat(until - used) + "░".repeat(barSize - until)
+            const rest    = "░".repeat(barSize - until)
+            const bar     = "█".repeat(used) + "░".repeat(until - used) + (auto > 0 ? c.dim(rest) : rest)
             emit(`${prefix("◔", "context")}${bar} ${percent}% (${formatTokens(cur)})`)
         },
         C: () => {
