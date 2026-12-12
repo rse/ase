@@ -133,6 +133,12 @@ ChangeLog
     Claude Code 2.1.337, failing the run) with its reason, and name the passed-through environment
     variable `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1`, which tolerates such actions.
 
+-   IMPROVEMENT [code]: Tool Traits of the Function Hooks Module
+    The tools `ase_mods_render_image`, `ase_mods_diagram`, and `ase_mods_grill_details` declare
+    the traits `isReadOnly` and `isConcurrencySafe` (Claude Code 2.1.333), and `ase_task_band`
+    the trait `isReadOnly`, so the engine treats their calls as changing nothing, resp. runs
+    them in parallel.
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.

@@ -43,7 +43,9 @@ export const TOOL = {
             rows:       { type: "number",  description: "maximum height in terminal rows (default: unbounded, " +
                 "as the transcript scrolls vertically)" }
         }
-    }
+    },
+    isReadOnly:        true as const,
+    isConcurrencySafe: true as const
 }
 
 /*  the tool showing a diagram, as listed for the model  */
@@ -74,7 +76,9 @@ export const DIAGRAM = {
                 "as the transcript scrolls vertically)" }
         },
         required: [ "diagram" ]
-    }
+    },
+    isReadOnly:        true as const,
+    isConcurrencySafe: true as const
 }
 
 /*  the full names of the tools, the columns of the transcript taken by its

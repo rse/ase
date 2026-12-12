@@ -31,7 +31,8 @@ export const TOOL = {
                 "or empty to show the entire task" }
         },
         required: [ "id" ]
-    }
+    },
+    isReadOnly: true as const
 }
 
 /*  the next steps of the skill closing the band once submitted, the entity tag

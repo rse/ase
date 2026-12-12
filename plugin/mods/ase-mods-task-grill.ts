@@ -48,7 +48,9 @@ export const TOOL = {
                     "keyed by its number \"n\"" }
         },
         required: [ "details" ]
-    }
+    },
+    isReadOnly:        true as const,
+    isConcurrencySafe: true as const
 }
 
 /*  the full name of the tool, and the color of the frame of a detail card  */
