@@ -157,22 +157,33 @@ Output:
 Context:
 
 - `%c`:
-  The context usage (`context_window.used_percentage`) as a progress
-  bar of 20 cells (`█` filled, `░` empty) plus the percentage and, if
-  known, the current context tokens (as for `%C`), e.g.,
-  `████████░░░░░░░░░░░░ 42% (84.2k)`, with icon `◔`. Under Claude Code
+  The context usage as a progress bar of 20 cells over the full context
+  window, with the current tokens (`█`), the rest of the auto-compact
+  window (`▒`), and the rest of the full context window (`░`), plus the
+  used percentage (`context_window.current_context_used_percentage`,
+  else `used_percentage`) and the current context tokens (as for `%C`,
+  `0` if none), e.g., `████▒▒▒▒░░░░░░░░░░░░ 50% (200.0k)`, with icon `◔`.
+  Without a known auto-compact window (as for `%C`), the bar shows the
+  used percentage (`█`) and the rest (`░`) only. Under Claude Code
   (since 2.1.336), the percentage counts against the auto-compact window
-  (as `/context` does), so a full bar means the next auto-compaction,
-  while `%C` keeps counting against the full context window.
+  (as `/context` does), so 100% means the next auto-compaction.
 
 - `%C`:
-  The current and the maximum context tokens, e.g., `334.0k/1.0M`, with
+  Under Claude Code, the current context tokens, the estimated
+  auto-compact window, and the full context window, e.g.,
+  `200.0k/400.0k/1.0M`, and under GitHub Copilot CLI, the current context
+  tokens and the full context window only, e.g., `50.0k/128.0k`, with
   icon `◆`. The current tokens are taken from
-  `context_window.current_context_tokens`, else
-  `last_call_input_tokens`, else `total_input_tokens`; the maximum from
-  `context_window.displayed_context_limit`, else
-  `context_window_size`, else derived from the current tokens and the
-  used percentage. *Suppressed* without a maximum.
+  `context_window.current_context_tokens`, else `last_call_input_tokens`,
+  else `total_input_tokens`; the full window from
+  `context_window.displayed_context_limit`, else `context_window_size`,
+  else estimated from the current tokens and the used percentage. The
+  auto-compact window, which Claude Code does not report, is estimated
+  from the current tokens and the used percentage, as the roundest number
+  within the rounding of the percentage, and is the full window (e.g.,
+  `15.5k/200.0k/200.0k`) while unknown or not below the full window
+  (e.g., without any usage yet, or with auto-compaction off).
+  *Suppressed* without any window.
 
 Rate limits:
 

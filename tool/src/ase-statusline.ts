@@ -57,9 +57,10 @@ interface StatuslineInput {
         total_output_tokens?:  number
         context_window_size?:  number
         /*  GitHub Copilot CLI only: live-context view  */
-        current_context_tokens?:  number
-        displayed_context_limit?: number
-        last_call_input_tokens?:  number
+        current_context_tokens?:          number
+        displayed_context_limit?:         number
+        current_context_used_percentage?: number
+        last_call_input_tokens?:          number
         current_usage?: {
             input_tokens?:                number
             output_tokens?:               number
@@ -156,6 +157,20 @@ const formatScaled = (n: number, base: number): string => {
 
 /*  format a token count as a compact human-readable string (e.g. 334k, 104.9M)  */
 const formatTokens = (n: number): string => formatScaled(n, 1000)
+
+/*  the roundest number of the interval (<lo>, <hi>], i.e., the one with the fewest significant
+    digits (among several, the one nearest to <mid>), else <mid> itself  */
+const roundest = (lo: number, hi: number, mid: number): number => {
+    const top = hi * (1 + 1e-9)
+    for (let digits = 1; digits <= 3; digits++) {
+        const step  = 10 ** (Math.floor(Math.log10(top)) - digits + 1)
+        const first = Math.floor(lo / step) + 1
+        const last  = Math.floor(top / step)
+        if (first <= last)
+            return Math.min(last, Math.max(first, Math.round(mid / step))) * step
+    }
+    return Math.round(mid)
+}
 
 /*  format a byte count as a compact human-readable string (e.g. 33.2G, 512M)  */
 const formatBytes = (n: number): string => formatScaled(n, 1024)
@@ -425,6 +440,33 @@ type RenderCtx = {
 const createRenderers = (ctx: RenderCtx): Record<string, () => void> => {
     const { data, tool, limits, emit, prefix, getSession, getCfg, getModel, getGit, getMem } = ctx
 
+    /*  the context figures: the used percentage and the current tokens (probing the live-context
+        fields first and falling back to the cumulative ones, as GitHub Copilot CLI reports the
+        live window separately, whereas Anthropic Claude Code CLI folds it into "total_input_tokens"),
+        the full context window (else estimated from both), and, for Anthropic Claude Code CLI
+        only, the auto-compact window (zero if unknown or not below the full one), estimated as
+        the roundest number within the rounding of the used percentage, which it reports against
+        this window since 2.1.336, but only as an integer  */
+    const context = () => {
+        const cw  = data.context_window
+        const pct = cw?.current_context_used_percentage ?? cw?.used_percentage ?? 0
+        const cur = cw?.current_context_tokens ?? cw?.last_call_input_tokens ?? cw?.total_input_tokens ?? 0
+        let full  = cw?.displayed_context_limit ?? cw?.context_window_size ?? 0
+        let est   = 0
+        if (pct > 0 && cur > 0) {
+            const [ up, down ] = Number.isInteger(pct) ? [ 1, 0.5 ] : [ 0.01, 0.01 ]
+            est = roundest(cur * 100 / (pct + up), cur * 100 / Math.max(pct - down, 0.01), cur * 100 / pct)
+        }
+        let auto = tool === "claude" ? est : 0
+        if (full === 0) {
+            full = est
+            auto = 0
+        }
+        else if (auto >= full * 0.98)
+            auto = 0
+        return { pct, cur, full, auto }
+    }
+
     /*  render a configuration value (if non-empty) with its icon and label  */
     const cfgValue = (key: keyof StatuslineCfg, icon: string, label: string) => () => {
         const value = getCfg()[key]
@@ -471,33 +513,23 @@ const createRenderers = (ctx: RenderCtx): Record<string, () => void> => {
 
         /*  ==== CONTEXT ====  */
         c: () => {
-            const pct     = Math.min(100, Math.max(0, Math.floor(data.context_window?.used_percentage ?? 0)))
+            /*  render the bar over the full context window, with the current tokens dark, the rest
+                of the auto-compact window medium, and the rest of the full window light, resp.,
+                without a known auto-compact window, as the used percentage (dark) and the rest (light)  */
+            const { pct, cur, full, auto } = context()
+            const percent = Math.min(100, Math.max(0, Math.floor(pct)))
             const barSize = 20
-            const filled  = Math.round(pct / 100 * barSize)
-            const bar     = "█".repeat(filled) + "░".repeat(barSize - filled)
-
-            /*  append the current context tokens (probed as in "%C"), if known  */
-            const cw      = data.context_window
-            const tokens  = cw?.current_context_tokens ??
-                cw?.last_call_input_tokens ?? cw?.total_input_tokens ?? 0
-            const count   = tokens > 0 ? ` (${formatTokens(tokens)})` : ""
-            emit(`${prefix("◔", "context")}${bar} ${pct}%${count}`)
+            const cells   = (n: number) => Math.min(barSize, Math.max(0, Math.round(n / full * barSize)))
+            const used    = auto > 0 ? cells(cur) : Math.round(percent / 100 * barSize)
+            const until   = auto > 0 ? Math.max(used, cells(auto)) : used
+            const bar     = "█".repeat(used) + "▒".repeat(until - used) + "░".repeat(barSize - until)
+            emit(`${prefix("◔", "context")}${bar} ${percent}% (${formatTokens(cur)})`)
         },
         C: () => {
-            /*  probe the live-context fields first and fall back to the
-                cumulative ones, so each harness contributes its own view:
-                GitHub Copilot CLI reports the live window separately (its
-                "total_*" are session sums), whereas Anthropic Claude Code CLI
-                folds it into "total_input_tokens". Output tokens stay out --
-                "used_percentage" is input-side only.  */
-            const cw        = data.context_window
-            const pct       = cw?.used_percentage ?? 0
-            const tokensCur = cw?.current_context_tokens ??
-                cw?.last_call_input_tokens ?? cw?.total_input_tokens ?? 0
-            const tokensLim = cw?.displayed_context_limit ?? cw?.context_window_size ??
-                (pct > 0 && tokensCur > 0 ? Math.round(tokensCur * 100 / pct) : 0)
-            if (tokensLim > 0)
-                emit(`${prefix("◆", "tokens")}${c.bold(formatTokens(tokensCur) + "/" + formatTokens(tokensLim))}`)
+            const { cur, full, auto } = context()
+            if (full > 0)
+                emit(`${prefix("◆", "tokens")}${c.bold(formatTokens(cur) + "/" +
+                    (tool === "claude" ? formatTokens(auto > 0 ? auto : full) + "/" : "") + formatTokens(full))}`)
         },
 
         /*  ==== RATE LIMITS ====  */

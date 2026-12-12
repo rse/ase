@@ -107,9 +107,11 @@ ChangeLog
     The new value `native` of `agent.open.file` leaves the file references of
     `ase-mods-render-refs.ts` unlinked to the own file viewer of Claude Code beside the chat.
 
--   IMPROVEMENT [docs]: Context Percentage of the Statusline
-    The manual page of `ase statusline` tells that `%c` counts against the auto-compact window
-    under Claude Code since 2.1.336, while `%C` keeps counting against the full context window.
+-   IMPROVEMENT [code, docs]: Auto-Compact Window in the Statusline
+    As the used percentage of Claude Code counts against the auto-compact window since 2.1.336,
+    `ase statusline` estimates this window: `%C` shows `<current>/<auto-compact>/<full>` tokens,
+    and the bar of `%c` spans the full window with the shades `█`, `▒`, and `░` for these three,
+    while Copilot keeps `<current>/<full>`, now with its `current_context_used_percentage`.
 
 -   IMPROVEMENT [code, docs]: Option `--changeset` for `ase-repo-task`
     The new option `--changeset` of `ase-repo-task` attaches the change set itself, including its
