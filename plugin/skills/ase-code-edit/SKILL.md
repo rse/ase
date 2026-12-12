@@ -34,7 +34,8 @@ to craft something new, refactor, or resolve a problem), an optional
 
 4.  Read the code related to the query and make the change, in the
     style of the existing code. Decide open details yourself. Change
-    nothing unrelated to the query.
+    nothing unrelated to the query. Keep code comments brief: they
+    describe what the code does, not the constraints of the query.
 
 5.  If the project has an obvious, fast lint or test command, run it
     once. Report a failure, but do not start a fix loop.
