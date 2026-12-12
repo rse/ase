@@ -185,6 +185,11 @@ ChangeLog
     GenAI usage attributes since 2.1.331), as its `api_request` events already book the usage, so
     an additionally exported trace no longer double-books it.
 
+-   BUGFIX [code]: Git WorkTree Operations Outside the Sandbox
+    As the Bash sandbox of Claude Code lets `git worktree add|move|remove` and commits in other
+    worktrees fail since 2.1.323, the skills run exactly these Git commands outside the sandbox
+    (via `dangerouslyDisableSandbox`), through a new rule of the shared `ase-control.md`.
+
 -   REFACTOR [code]: Surface State of Terminal Task Board as Sub-Hook
     The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and
     flags) and its persisting actions moved out of the overlong board state hook into a sub-hook.
