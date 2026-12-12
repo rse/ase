@@ -11,6 +11,7 @@
         "skipLibCheck":             true
     },
     "include": [
-        "../mods/**/*.ts"
+        "../mods/**/*.ts",
+        "../types/**/*.d.ts"
     ]
 }

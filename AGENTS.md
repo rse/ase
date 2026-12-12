@@ -98,7 +98,9 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         the module, rendered in the band above the prompt and following
         all changes of the task, with the last change shown as a unified diff
         with line numbers (removed by a `##` at the prompt), until a next
-        step of the skill is submitted), `ase-mods-cache.ts` for the
+        step of the skill is submitted, and kept with the conversation, so
+        a resume, a fork, a rewind, and a compaction bring it back),
+        `ase-mods-cache.ts` for the
         cache controller of the own session (the state of the prompt cache in a
         label of the footer, a SOFT auto-warm of a big idle cache by a few forked
         pings, the last one recapping the session (goal, open point, and next step)
@@ -144,6 +146,10 @@ Copilot CLI* and *OpenAI Codex CLI* are secondary targets, selected via
         highlighted, the adjustment named in the hint line and the spinner,
         and the answering model resp. effort named under the answer, derived from
         `use-haiku` and `think-hard` of `midudev/better-claude`)
+
+    -   `plugin/types/ase.d.ts`: the contract of the function hooks module
+        (named by `types` of `plugin/.claude-plugin/plugin.json`), declaring
+        its state values kept by the engine, like the task band
 
     -   `plugin/.claude-plugin/`, `plugin/.codex-plugin/`,
         `plugin/.github/plugin/`: the per-agent-tool plugin manifests

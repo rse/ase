@@ -51,7 +51,8 @@ export type Engine = {
     exists:     (path: string) => Promise<boolean>,
     run:        (argv: string[]) => Promise<{ exitCode: number, stdout: string }>,
     tmpdir:     () => Promise<string | undefined>,
-    tuning:     (skill: string) => Promise<{ options: Record<string, string>, defaults: string[] }>
+    tuning:     (skill: string) => Promise<{ options: Record<string, string>, defaults: string[] }>,
+    keep:       (band: { id: string, sections: string } | null) => void
 }
 
 /*  the colors of a picked (resp. selected or focused) item, of a code span,

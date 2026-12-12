@@ -139,6 +139,11 @@ ChangeLog
     the trait `isReadOnly`, so the engine treats their calls as changing nothing, resp. runs
     them in parallel.
 
+-   IMPROVEMENT [code, docs]: Task Band Kept with the Conversation
+    The task band of `ase-task-edit --interactive` is kept with the conversation (as a state
+    value of the new mod contract `plugin/types/ase.d.ts`, with `lasts: "transcript"`), so a
+    resume, a fork, a rewind, and a compaction bring it back, resp. close it again.
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.

@@ -6,6 +6,7 @@
     "homepage":    "https://ase.tools",
     "repository":  "https://github.com/rse/ase",
     "license":     "Apache-2.0",
+    "types":       "./types/ase.d.ts",
     "author": {
         "name":    "Dr. Ralf S. Engelschall",
         "email":   "rse@engelschall.com",

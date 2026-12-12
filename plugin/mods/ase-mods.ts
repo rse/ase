@@ -75,6 +75,24 @@ const tuning = ($: EngineInterface): Engine["tuning"] => async (skill) => {
     return JSON.parse(text) as Awaited<ReturnType<Engine["tuning"]>>
 }
 
+/*  the task band kept with the conversation (see "../types/ase.d.ts")  */
+const BAND = { plugin: "ase", key: "taskBand" } as const
+
+/*  bind the engine services of the task band (at the top level of this module,
+    as the engine follows "$" only into such a function)  */
+const banding = ($: EngineInterface): Pick<Engine, "load" | "every" | "invalidate" | "keep" | "sleep"> => ({
+    invalidate: () => $.ui.invalidate("ui.render"),
+    every:      (ms, fn) => $.clock.every(ms, fn),
+    sleep:      (ms) => $.clock.sleep(ms),
+    load:       async (id) => (await $.tool.call({ tool: "mcp__plugin_ase_ase__ase_task_load",
+        id, variant: "source", tag: true })).text ?? "",
+    keep:       (band) => {
+        $.state.set(BAND, band, { lasts: "transcript" }).catch(() => {
+            /*  ignore a value which cannot be kept  */
+        })
+    }
+})
+
 /*  bind the engine services of the reference rendering (at the top level of
     this module, as the engine follows "$" only into such a function)  */
 const opener = ($: EngineInterface): Opener => ({
@@ -116,6 +134,11 @@ export const register: Register = (on, options) => {
         else the image rendering shows the text art of the images  */
     let probed: Promise<boolean> = Promise.resolve(true)
 
+    /*  whether the session runs in the interactive terminal (where the task band
+        exists), and the task band kept with the conversation raised ahead of it  */
+    let terminal = false
+    let kept: { id: string, sections: string } | null | undefined
+
     /*  provide the tools of the task band, the answer details of the grill table,
         and the image and diagram rendering where a person sees the band, the
         details, resp. the image only (the diagram rendering only where the terminal
@@ -140,6 +163,9 @@ export const register: Register = (on, options) => {
             await $.tool.register(TOOL)
             await $.tool.register(DETAILS)
             await $.tool.register(IMAGE)
+            terminal = true
+            if (kept !== undefined)
+                void task.restore(kept, banding($))
             if (await probed) {
                 await $.tool.register(DIAGRAM)
                 thumb.start({
@@ -248,13 +274,21 @@ export const register: Register = (on, options) => {
         shows a task, and whose loading of the task is as harmless  */
     on("tool.check", { tool: "mcp__ase__ase_task_band" }, () => ({ decision: "allow" }))
     on("tool.call", { tool: "mcp__ase__ase_task_band" }, async ($, e) => ({
-        result: await task.open(String(e.id), String(e.sections ?? ""), {
-            invalidate: () => $.ui.invalidate("ui.render"),
-            every:      (ms, fn) => $.clock.every(ms, fn),
-            load:       async (id) => (await $.tool.call({ tool: "mcp__plugin_ase_ase__ase_task_load",
-                id, variant: "source", tag: true })).text ?? ""
-        })
+        result: await task.open(String(e.id), String(e.sections ?? ""), banding($))
     }))
+
+    /*  bring back resp. close the task band kept with the conversation, once the
+        engine raises its value again (on a resume, a fork, a rewind, or a compaction,
+        where the value raised for an own write leaves the band as it stands), but
+        only in the interactive terminal, the band's only place (so a value raised
+        ahead of the start of the session waits for it), without holding the event  */
+    on("state.set", { plugin: "ase", key: "taskBand" }, ($, e, next) => {
+        if (terminal)
+            void task.restore(e.value, banding($))
+        else
+            kept = e.value
+        return next(e)
+    })
 
     /*  serve the tool of the question and answer details of the grill table, which needs no
         permission, as it just takes the details for revealing them on hovering  */
@@ -517,7 +551,7 @@ export const register: Register = (on, options) => {
         manual.reset()
         hint.reset()
         thumb.reset()
-        task.submit(e.text)
+        task.submit(e.text, banding($))
         $.ui.invalidate("ui.render")
 
         /*  adjust the turn of a prefixed prompt (stripping its prefix)  */

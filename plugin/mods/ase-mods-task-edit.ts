@@ -335,9 +335,10 @@ export const modTaskEdit = () => {
     }
 
     /*  show the task band of a task and follow the changes of the task, where an
-        update keeps the scroll position, and determine the answer of the tool  */
+        update keeps the scroll position, keep the band with the conversation, and
+        determine the answer of the tool  */
     const open = async (id: string, sections: string,
-        engine: Pick<Engine, "load" | "every" | "invalidate">): Promise<string> => {
+        engine: Pick<Engine, "load" | "every" | "invalidate" | "keep">): Promise<string> => {
         const loaded = await engine.load(id).catch(() => "")
         if (!TAG.test(loaded))
             return `ERROR: task "${id}" cannot be loaded`
@@ -369,13 +370,38 @@ export const modTaskEdit = () => {
             })
         })
         engine.invalidate()
+        engine.keep({ id, sections: band.sections.join(",") })
         return `OK: showing task "${id}" in the band above the prompt`
     }
 
-    /*  close the task band once a next step of the skill is submitted at the prompt  */
-    const submit = (text: string): void => {
-        if (CLOSE.test(text.trim()))
+    /*  close the task band once a next step of the skill is submitted at the prompt
+        (and keep the closing with the conversation)  */
+    const submit = (text: string, engine: Pick<Engine, "keep">): void => {
+        if (CLOSE.test(text.trim()) && shown !== undefined) {
             reset()
+            engine.keep(null)
+        }
+    }
+
+    /*  bring back the task band kept with the conversation (on a resume, a fork, a
+        rewind, or a compaction), resp. close it, unless the band already stands so,
+        retrying a task store which is not yet accessible (like at the start)  */
+    const restore = async (kept: { id: string, sections: string } | null | undefined,
+        engine: Pick<Engine, "load" | "every" | "invalidate" | "keep" | "sleep">): Promise<void> => {
+        if (kept === null || kept === undefined) {
+            if (shown !== undefined) {
+                reset()
+                engine.invalidate()
+            }
+            return
+        }
+        for (let attempt = 0; attempt < 5; attempt++) {
+            if (shown !== undefined && shown.id === kept.id && shown.sections.join(",") === kept.sections)
+                return
+            if ((await open(kept.id, kept.sections, engine)).startsWith("OK:"))
+                return
+            await engine.sleep(POLL)
+        }
     }
 
     /*  drop the diff of the last change from the task band, so just the latest state
@@ -429,5 +455,5 @@ export const modTaskEdit = () => {
         ] })
     }
 
-    return { active, reset, open, submit, edit, scroll, render }
+    return { active, reset, open, submit, restore, edit, scroll, render }
 }
