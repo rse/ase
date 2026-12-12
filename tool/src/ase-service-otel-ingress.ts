@@ -155,7 +155,8 @@ export type UsageRecord = {
     "response.completed") events of OpenAI Codex CLI (with the duration from the preceding
     "codex.websocket_request" or "codex.api_request" event of the conversation, as it reports
     none itself), and the GenAI inference ("chat") spans of GitHub Copilot CLI (and any other
-    tool following the GenAI semantic conventions); records without a session are dropped;
+    tool following the GenAI semantic conventions, except Claude Code, whose spans would double
+    its "api_request" events); records without a session are dropped;
     the input tokens of Claude Code exclude the cache tokens, while those of Codex (OpenAI
     style) and of the GenAI semantic conventions include them, so for the latter the cache
     tokens are subtracted  */
@@ -230,6 +231,11 @@ export const usageRecords = (signal: "logs" | "traces", req: Record<string, any>
                         })
                 }
                 else {
+                    /*  skip the spans of Claude Code (like "claude_code.llm_request", carrying the
+                        GenAI usage attributes since 2.1.331), as its "api_request" events count already  */
+                    if (String(res.get("service.name") ?? "").startsWith("claude-code")
+                        || String(item?.name ?? "").startsWith("claude_code."))
+                        continue
                     const op = String(attr("gen_ai.operation.name") ?? "")
                     if (!(op === "chat" || op === "text_completion" || op === "generate_content"
                         || (op === "" && String(item?.name ?? "").startsWith("chat"))))

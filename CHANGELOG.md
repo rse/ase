@@ -180,6 +180,11 @@ ChangeLog
     glyph of its window title, so a title without glyph (in a terminal answering the OSC 7501 probe,
     or with the title mark turned off) no longer keeps the chat busy, beyond its idle time, forever.
 
+-   BUGFIX [code]: No Double-Booked Usage from Claude Code Traces
+    The OTLP ingress of the AI usage accounting skips the spans of Claude Code (which carry the
+    GenAI usage attributes since 2.1.331), as its `api_request` events already book the usage, so
+    an additionally exported trace no longer double-books it.
+
 -   REFACTOR [code]: Surface State of Terminal Task Board as Sub-Hook
     The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and
     flags) and its persisting actions moved out of the overlong board state hook into a sub-hook.
