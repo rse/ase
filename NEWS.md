@@ -22,6 +22,10 @@ defaults of the skill, the **statusline** shows the auto-compact window of Claud
 `ase-task-edit --interactive` is kept with the conversation, and plan saves recover from
 concurrent changes on their own.
 
+The **skills** also start considerably leaner: they load the optional parts of the shared meta
+files, the operation-specific tenets, and the persona rules of the active style only on demand,
+which saves several thousand tokens of context per skill run.
+
 #### Agent Tool Chats: Chat in named, resumable, and detachable sessions
 
 The new command `ase chat` runs the interactive agent tool in a new, unnamed session, resp. in a
@@ -58,11 +62,17 @@ ase task board --web
 -   **Detachable Chats**: `--detachable` runs a chat in a pseudo-terminal session of the service,
     detached via `Alt`+`X`, and ended via `--kill` resp. after its idle time (`agent.chat.idle`).
 
+-   **Task and Board Sessions**: `ase chat --session` also accepts the sessions `task:<id>` and
+    `board:<name>` of the task and board chats, e.g. to attach to them via `--detachable`.
+
 -   **Task Chat in Task Boards**: the key `x` of both task boards shows the task chat in a
     resizable terminal pane of the task dialog, focused via `Alt`+`Y`.
 
 -   **Board Chats View**: the new last view of both task boards shows the board chats with
     `claude`, not bound to a task, each a detachable session `board:<name>`.
+
+-   **Neutral Chat Background**: `board.web.chat.ground` set to `neutral` gives the chat terminal
+    of the web board a white resp. near-black background instead of the tinted blue one.
 
 -   **Embedded Plan Editor**: the keys `e` and `N` of the terminal task board edit the task plan
     in an embedded editor with the key bindings of `board.tui.editor.keymap`.
@@ -93,6 +103,15 @@ ase task board --web
 
 -   **Unattended Skill Runs**: the README tells how to run ASE skills unattended in a `/loop` or
     a scheduled task through `Skill(...)` allow rules.
+
+-   **Unchecked Agent Actions**: the agents log each action the auto mode of Claude could not
+    check, and pass through `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` to tolerate them.
+
+-   **Flicker-Free Terminal UIs**: `ase man` and `ase config edit` render incrementally, so they
+    no longer flicker in terminals without synchronized output, like tmux popups.
+
+-   **Leaner Skill Context**: the skills load optional meta file parts, operation-specific tenets,
+    and only the persona rules of the active style on demand, saving up to 11k tokens per run.
 
 ### INCOMPATIBILITIES
 
