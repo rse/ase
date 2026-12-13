@@ -149,6 +149,10 @@ ChangeLog
     `/loop` or a scheduled task, which Claude Code (since 2.1.325) asks before, through
     `Skill(...)` allow rules, and that a full alias of `ase alias` reaches such runs as text only.
 
+-   IMPROVEMENT [docs]: Condensed Agent Guidance
+    The `AGENTS.md` shrank from 35 KB to 7 KB by condensing its repository layout into a map and
+    its setup and CLI sections into pointers to the manual pages, saving 10k tokens per session.
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.
