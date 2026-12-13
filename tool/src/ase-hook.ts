@@ -452,18 +452,13 @@ export default class HookCommand {
         /*  determine user id  */
         const userId = process.env.USER ?? process.env.LOGNAME ?? "unknown"
 
-        /*  helper function: determine a setting from the explicitly configured
-            scopes, falling back to an environment variable and a default; the
-            built-in "default" scope layer is deliberately skipped, as its preset
-            value is always present and would hence shadow the environment variable  */
-        const setting = (key: string, envVar: string, dflt: string): string => {
-            const val = cfg.getExplicit(key)
-            return typeof val === "string" ? val : (process.env[envVar] ?? dflt)
-        }
+        /*  helper function: determine a setting from the configuration  */
+        const setting = (key: string, envVar: string, dflt: string): string =>
+            this.configSetting(cfg, key, envVar, dflt)
 
         /*  determine agent persona style, agent guidance level,
             project boxing transparency, and project task lifecycle  */
-        const persona   = setting("agent.persona",          "ASE_PERSONA_STYLE",          "engineer")
+        const persona   = this.personaStyle(cfg)
         const guidance  = setting("agent.guidance",         "ASE_GUIDANCE_LEVEL",         "normal")
         const boxing    = setting("project.boxing",         "ASE_PROJECT_BOXING",         "white")
         const lifecycle = setting("project.task.lifecycle", "ASE_PROJECT_TASK_LIFECYCLE", "solo")
@@ -516,13 +511,78 @@ export default class HookCommand {
         return 0
     }
 
+    /*  determine a setting from the explicitly configured scopes, falling back to
+        an environment variable and a default; the built-in "default" scope layer
+        is deliberately skipped, as its preset value is always present and would
+        hence shadow the environment variable  */
+    private configSetting (cfg: Config, key: string, envVar: string, dflt: string): string {
+        const val = cfg.getExplicit(key)
+        return typeof val === "string" ? val : (process.env[envVar] ?? dflt)
+    }
+
+    /*  determine the agent persona style  */
+    private personaStyle (cfg: Config): string {
+        return this.configSetting(cfg, "agent.persona", "ASE_PERSONA_STYLE", "engineer")
+    }
+
+    /*  reduce the conditional persona rules to the rule blocks whose condition
+        names the persona style "style" (without their condition), so only the
+        rules of the active style are injected; on an unknown style, keep all rules  */
+    private personaRules (md: string, style: string): string {
+        const rules: string[] = []
+        let keep: boolean | null = null
+        for (const line of md.split(/\r?\n/)) {
+            const m = line.match(/^- {3}If <ase-persona-style\/> is (.+):$/)
+            if (m !== null) {
+                const styles = [ ...m[1].matchAll(/`([^`]+)`/g) ].map((x) => x[1])
+                keep = styles.includes(style)
+            }
+            else if (keep !== null && line.startsWith("    ")) {
+                if (keep) {
+                    const rule = line.slice(4)
+                    rules.push(/^[\s-]/.test(rule) ? rule : `-   ${rule}`)
+                }
+            }
+            else
+                keep = null
+        }
+        if (rules.length === 0)
+            return md
+        return "\n## Persona Communication Style\n\n" +
+            "*IMPORTANT*: The communication style in your outputs *MUST* follow the\n" +
+            `following rules of the persona style \`${style}\` of <ase-persona-style/>.\n` +
+            "Whenever the value of <ase-persona-style/> changes during a session, use\n" +
+            "the `Read` tool to read the file `meta/ase-persona.md` of <ase-plugin-root/>\n" +
+            "and strictly honor its rules for the new value instead.\n\n" +
+            rules.join("\n") + "\n"
+    }
+
     /*  handler for "ase hook session-persona" (all tools): inject the persona rules
-        as a separate hook output, as agent tools like Anthropic Claude Code CLI
-        persist any hook output beyond 10,000 characters to a file and only show a preview  */
+        of the active persona style as a separate hook output, as agent tools like
+        Anthropic Claude Code CLI persist any hook output beyond 10,000 characters
+        to a file and only show a preview  */
     private async doSessionPersona (tool: Tool): Promise<number> {
-        /*  read persona file  */
+        /*  read session information (see "session-start")  */
+        const stdin = await readStdin().catch(() => "")
+        const input = this.parseJSON(stdin, v.object({
+            session_id: v.optional(v.string()),
+            sessionId:  v.optional(v.string()),
+            cwd:        v.optional(v.string())
+        }))
+        const sessionId = this.pickSessionId(input)
+        if (tool === "copilot")
+            this.switchDir(input.cwd)
+
+        /*  determine persona style from the (session-scoped) configuration  */
+        const cfg = new Config("config", configSchema, this.log,
+            this.isValidSessionId(sessionId) ? parseScope(`session:${sessionId}`) : parseScope(undefined))
+        cfg.read()
+        const style = this.personaStyle(cfg)
+
+        /*  read persona file and reduce it to the rules of the persona style  */
         const pluginRoot = this.pluginRoot(tool)
-        const persona    = this.readPluginFile(path.join(pluginRoot, "meta", "ase-persona.md"), "persona file")
+        const persona    = this.personaRules(
+            this.readPluginFile(path.join(pluginRoot, "meta", "ase-persona.md"), "persona file"), style)
 
         /*  inject markdown into session context (same nesting as for "session-start")  */
         const payload: Record<string, unknown> = tool !== "copilot" ? {

@@ -17,10 +17,13 @@ configured hook handler only, and not directly by end users.
 
 The handler determines the plugin root directory (see
 `ase-hook-session-start`(1)), reads the persona rules
-`meta/ase-persona.md` from it, and writes them as the hook output
-payload to standard output, as `hookSpecificOutput.additionalContext`
-(`claude` and `codex`), resp. as the top-level field
-`additionalContext` (`copilot`).
+`meta/ase-persona.md` from it, reduces them to the rules of the
+persona style of the configuration key `agent.persona` (resp. of
+`ASE_PERSONA_STYLE`, default: `engineer`) of the session, and writes
+them as the hook output payload to standard output, as
+`hookSpecificOutput.additionalContext` (`claude` and `codex`), resp.
+as the top-level field `additionalContext` (`copilot`). For an unknown
+persona style, all persona rules are written.
 
 The persona rules are injected by this separate handler, as agent tools
 like *Anthropic Claude Code CLI* show only a preview of a hook output
@@ -48,6 +51,10 @@ each other and their execution order does not matter.
 
 - `ASE_TOOL`:
   The default of `--tool`.
+
+- `ASE_PERSONA_STYLE`:
+  The persona style, if the configuration key `agent.persona` is not
+  explicitly set.
 
 ## EXIT STATUS
 

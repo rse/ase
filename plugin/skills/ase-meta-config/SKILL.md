@@ -128,8 +128,12 @@ Procedure
         the remainder of the session -- *including* the output of this
         very skill run -- by re-evaluating and internalizing the
         corresponding rules of the constitution: for `agent.persona` set
-        <ase-persona-style><value/></ase-persona-style> and re-evaluate
-        the `Persona Communication Style` rules, for `agent.guidance` set
+        <ase-persona-style><value/></ase-persona-style>, use the `Read`
+        tool to read the file `meta/ase-persona.md` (with its file path
+        formed by joining <ase-plugin-root/> and the file name with
+        exactly *one* `/` separator), as the session context carries only
+        the rules of the previous persona style, and re-evaluate its
+        `Persona Communication Style` rules, for `agent.guidance` set
         <ase-guidance-level><value/></ase-guidance-level> and re-evaluate
         the `Guidance Hint Level` rules, for `agent.diagram.format` set
         <ase-diagram-format><value/></ase-diagram-format> (or, if <value/>

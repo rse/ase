@@ -165,6 +165,11 @@ ChangeLog
     skills needing them, and the dialog key/pad templates into `ase-dialog.md`, so a skill loads up
     to 4k tokens less (10.5 KB of 30.4 KB).
 
+-   IMPROVEMENT [code, docs]: Persona Rules of the Active Style Only
+    `ase hook session-persona` injects only the rules of the configured persona style (0.9-2.6 KB
+    instead of 5.8 KB), and `ase-meta-config` reads all persona rules from `ase-persona.md` on a
+    change of `agent.persona` within the session.
+
 -   IMPROVEMENT [docs]: Condensed Agent Guidance
     The `AGENTS.md` shrank from 35 KB to 7 KB by condensing its repository layout into a map and
     its setup and CLI sections into pointers to the manual pages, saving 10k tokens per session.
