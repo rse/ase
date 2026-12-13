@@ -52,6 +52,11 @@ export interface NewsRelease {
     (`pages/etc/astro.config.mjs` runs from there).  */
 const newsFile = path.resolve(process.cwd(), "..", "NEWS.md")
 
+/*  determine the released version (as "<major>.<minor>"), as bumped into
+    `pages/package.json` on publishing, to suppress yet unreleased news  */
+const released = (JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf8")) as
+    { version: string }).version.split(".").slice(0, 2).map(Number)
+
 /*  turn an upper-case heading like "INCOMPATIBILITIES" into "Incompatibilities"  */
 const capitalize = (text: string) =>
     text.charAt(0).toUpperCase() + text.slice(1).toLowerCase()
@@ -75,14 +80,14 @@ const markupCommand = (line: string) =>
     opens a section, and every item of a list becomes an entry of the
     current section. The content is trusted, build-time, in-repo material,
     so it is rendered without an HTML sanitizer.  */
-export const newsReleases: NewsRelease[] = []
+const allReleases: NewsRelease[] = []
 for (const token of marked.lexer(fs.readFileSync(newsFile, "utf8"))) {
-    const release   = newsReleases.at(-1)
+    const release   = allReleases.at(-1)
     const section   = release?.sections.at(-1)
     const highlight = release?.highlights.at(-1)
     if (token.type === "heading" && token.depth === 2) {
         const title = token.text.replace(/^.*\s+to\s+/, "")
-        newsReleases.push({ id: slugify(title), label: token.text, title, intro: [], highlights: [], sections: [] })
+        allReleases.push({ id: slugify(title), label: token.text, title, intro: [], highlights: [], sections: [] })
     }
     else if (token.type === "heading" && token.depth === 4 && release !== undefined && section === undefined) {
         const m = token.text.match(/^(.+?):\s+(.+)$/)
@@ -117,4 +122,11 @@ for (const token of marked.lexer(fs.readFileSync(newsFile, "utf8"))) {
         }
     }
 }
+
+/*  provide only the releases up to the released version, e.g. no "ASE 2.2"
+    while still on 2.1.x, so news of an upcoming release can be prepared  */
+export const newsReleases = allReleases.filter((release) => {
+    const [ major, minor ] = release.title.replace(/^\D*/, "").split(".").map(Number)
+    return major < released[0] || (major === released[0] && minor <= released[1])
+})
 
