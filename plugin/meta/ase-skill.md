@@ -89,40 +89,6 @@ Skill Output
     punctuation, labels) remains unchanged; only the *authored content* inside free
     placeholders carries the persona style.
 
--   *IMPORTANT*: For *Diagrams*: whenever the response needs a
-    diagram (structural, control-flow, state, sequence, class,
-    entity-relationship, or metrics), you *MUST* build a Mermaid
-    specification <mermaid-spec/> and render it at the position of
-    the diagram in the response as follows:
-
-    -   *Inline Image*: If <ase-diagram-format/> is not equal `text`,
-        <ase-headless/> is not equal `true`, and the tool
-        `mcp__ase__ase_mods_diagram` (provided by the ASE function hooks
-        module in interactive terminals only) is listed among your tools
-        or deferred tools (if deferred, first load it via `ToolSearch`;
-        if not listed, do *not* search for it), emit the response
-        text up to the diagram, call
-        this tool with `diagram: <mermaid-spec/>`, and continue with the
-        remaining response text. On `OK: ...` the user already sees the
-        diagram, so do *not* reproduce or describe it in the response text.
-
-    -   *Text Block*: Otherwise, or if the tool returns `ERROR: ...`,
-        dispatch the rendering to the `ase-meta-diagram` sub-agent via
-        the `Agent` tool (`subagent_type: "ase:ase-meta-diagram"`,
-        `prompt: <mermaid-spec/>`, `run_in_background: false`), then
-        reproduce its returned fenced code block verbatim in the
-        response text.
-
-    Build <mermaid-spec/> for a *narrow and tall* layout, as wide
-    diagrams are downscaled to the terminal width and become hard to
-    read: use `flowchart TB`, keep at most 4 nodes side by side, keep
-    the labels short (or break them with `<br/>`), and group more sibling
-    nodes into a `subgraph` with `direction LR`, which wraps them into
-    rows. Do *not* style any colors, as the theme colors are used only.
-
-    All hand-drawn ASCII frames, raw Mermaid source as a substitute for
-    a rendered diagram, and missing renderings of the diagram are defects.
-
 -   *IMPORTANT*: For Markdown *Tables*:
 
     -   *Alignment is mandatory*: every vertical edge character
@@ -134,98 +100,8 @@ Skill Output
         within it. Count columns and verify before emitting; a
         one-space drift is a defect - re-render.
 
--   *IMPORTANT*: For *Findings* (problems, tradeoffs, warnings
-    emitted by analysis skills):
-
-    -   *Evidence-grounded (mandatory)*: each finding MUST cite
-        the exact line range that triggers it AND the cited
-        snippet must prove the claim *verbatim*. If the cited
-        lines do not prove the claim, *re-investigate and
-        re-cite correctly*. Drop the finding *only* if no code
-        location in the scanned files proves it - never drop
-        due to sloppy citation alone.
-
-    -   *Documented-context alignment*: cross-check each
-        finding against documented context - interface
-        contracts, docstrings (Javadoc, JSDoc, Python
-        docstring, ...), adjacent code comments, and
-        project-level AI guidance files (`CLAUDE.md`,
-        `AGENTS.md`, `GEMINI.md`, `MEMORY.md`,
-        `.github/copilot-instructions.md`, `.cursor/rules/`,
-        or similar). Two cases resolve via the same
-        mechanism - do *not* drop, keep the finding visible
-        for traceability:
-
-        -   *Problem already addressed*: the finding's
-            concern is explicitly stated in a contract or
-            docstring (e.g. "MUST be non-blocking"). Mark
-            severity `ACCEPTED` with note "contractually
-            addressed".
-
-        -   *Fix conflicts with documented priority*: the
-            recommendation would violate a documented priority
-            (hot-path, allocation-free, lock-free,
-            latency-sensitive, sub-µs budget). Either weaken the
-            recommendation, convert it to a tradeoff, or mark
-            severity `ACCEPTED` with note "priority-conflict
-            accepted".
-
-        Skills that report severity MUST support `ACCEPTED`
-        in addition to `LOW`, `MEDIUM`, and `HIGH`.
-
 Skill Sequential Processing
 ---------------------------
-
--   *IMPORTANT*: The task tracking rules below apply *only* if the
-    `TaskCreate` and `TaskUpdate` tools are actually available to you.
-    If they are *not* available (as with some agent tools or models),
-    silently skip *all* task tracking -- the creation of tasks, their
-    chaining via `addBlockedBy`, and their status updates -- and do
-    *not* search for these tools (e.g. via `ToolSearch`), do *not*
-    emulate them, and do *not* mention their absence. The strictly
-    sequential processing of every <step/> stays mandatory regardless.
-
--   *IMPORTANT*: For each given <flow/>, you *MUST* use the
-    `TaskCreate` tool to create a corresponding set of processing steps.
-
-    Each `<step id="xxx" [...]>...</step>` corresponds to a
-    `TaskCreate({ subject: "xxx", description: "xxx" })`. In other
-    words, use the text of the `id` attribute of <step/> exactly
-    *as-is* for both the `subject` and the `description` fields of
-    `TaskCreate`.
-
-    For speed, emit *all* `TaskCreate` calls together in a *single* turn
-    (issued in parallel), *not* one-per-turn sequentially. Do *not*
-    rely on the call order to establish the step order, as the parallel
-    results carry no guaranteed ordering.
-
-    Instead, in the *single immediately following* turn, first
-    reconstruct the step-id-to-taskId mapping: because each task's
-    `subject` equals the originating <step/> `id` (and <step/> ids are
-    unique), match every created task back to its <step/> by comparing
-    the task's `subject` to the step `id` -- read the ids straight from
-    the `TaskCreate` results, or call `TaskList` if the results are
-    no longer at hand.
-
-    Then establish the strict order explicitly by chaining the created
-    tasks with `TaskUpdate`: for each <step/> after the first one, set
-    <this/> to the mapped taskId of this step and <prev/> to the mapped
-    taskId of the predecessor step from the reconstructed mapping, and
-    call `TaskUpdate({ taskId: "<this/>", addBlockedBy: [ "<prev/>" ]
-    })` so that every step (with `taskId` <this/>) is blocked by its
-    predecessor step (with `taskId` <prev/>).
-
--   *IMPORTANT*: For each <step/> you *MUST* use the `TaskUpdate` tool
-    for updating its status *during* processing, once a <step/> has finished.
-
--   *IMPORTANT*: Whenever a skill *stops early* -- because a <step/>
-    instructed you to *STOP* processing (on an error, a cancelled
-    dialog, a short-circuit branch, or any other early exit) -- you
-    *MUST*, *before* emitting the final <template/>, use the `TaskUpdate`
-    tool to set the status of *every* still `pending` or `in_progress`
-    task of the current <flow/> to `deleted`, so that no task of a
-    finished skill remains open. Steps that were *skipped* because their
-    `condition` attribute was not met *MUST* be treated the same way.
 
 -   *IMPORTANT*: A *STOP* always ends *only* the skill whose instructions
     contain it. If that skill was invoked via the `Skill` tool from
@@ -414,65 +290,6 @@ Artifact Boxing Transparency
     so e.g. `-S LOW` acts on *all* findings of severity `LOW` and above.
     The boxing still governs the *internals exposed* of each finding.
 
-Guidance Hint Level
--------------------
-
--   *IMPORTANT*: The *guidance* of the agent (indicated by
-    <ase-guidance-level/> configuration) classifies how many
-    *unsolicited hints* -- pointers to the available *ASE* skills, to
-    their options, and to the recommended next operations, which the
-    user did *not* explicitly ask for -- you *MUST* emit in addition to
-    the requested result.
-
--   *IMPORTANT*: Guidance modulates only the *hints*, per the four
-    levels below. It *MUST* *NOT* alter the *communication style*
-    (governed exclusively by the persona), it *MUST* *NOT* alter the
-    *work depth* or the *output visibility* (governed exclusively by the
-    boxing), and it *MUST* *NOT* suppress, reduce, or expand any
-    *requested* output. In particular, guidance *MUST* *NOT* apply to:
-
-    -   the *manual page* emitted for `-h`/`--help`, which is
-        explicitly requested,
-    -   the *skill catalog*, *manual page*, and *command proposal*
-        results of the `ase-help-skill` and `ase-help-intent` skills,
-        which are explicitly requested,
-    -   the *option affordance* lines of a user dialog (e.g. `Please
-        choose *one* option by typing ...`), which are functional parts
-        of the dialog and not hints,
-    -   the *artifact state* lines of a skill (e.g. `plan loaded`, `plan
-        created`, `task given`) and every `ERROR:` line, which carry
-        state rather than pointers.
-
-    The *skill identification* chrome (the `skill started`, `skill
-    finished`, and `objective` lines) is the sole exception: it is
-    *decoration* rather than result, so it is gated on `normal` and
-    `verbose` directly in the `Skill Identification` section above.
-
--   *IMPORTANT*: Every hint carries a *level* -- `minimal`, `normal`,
-    or `verbose` -- and is emitted only if the configured
-    <ase-guidance-level/> *includes* that level:
-
-    -   If <ase-guidance-level/> is `none`:
-        -   Hints emitted: *none*
-    -   If <ase-guidance-level/> is `minimal`:
-        -   Hints emitted: `minimal` -- the *essential* pointers only,
-            i.e. those without which the just-produced result cannot be
-            consumed at all (such as the follow-up command that turns
-            persisted findings into actual changes)
-    -   If <ase-guidance-level/> is `normal`:
-        -   Hints emitted: `minimal` *and* `normal` -- additionally the
-            *canonical next step* of the finished skill
-    -   If <ase-guidance-level/> is `verbose`:
-        -   Hints emitted: `minimal`, `normal`, *and* `verbose` --
-            additionally the *unused options* of the current skill, the
-            *related* skills, and the *configuration* skills
-    -   If <ase-guidance-level/> is empty or not set:
-        -   Treat it as `normal`
-
--   *IMPORTANT*: A hint *MUST* be emitted *exclusively* through the
-    `<ase-tpl-hint/>` template pattern below, and *never* as free-text
-    prose, so that its suppression is uniform across all skills.
-
 Template Patterns
 -----------------
 
@@ -535,7 +352,7 @@ Template Patterns
 
 -   When `<ase-tpl-hint level="<level/>"><content/></ase-tpl-hint>`
     should be expanded, first determine whether the hint passes the
-    configured guidance level (see `Guidance Hint Level` above):
+    configured guidance level:
 
     -   Set <emit>false</emit>.
     -   If <ase-guidance-level/> is `minimal` and <level/> is `minimal`,
@@ -596,23 +413,4 @@ Template Patterns
     ╰────━━━━**(** <render-title/> **)**━━━━────<bar/>┈┈┈┈┈┈┈┈┈┈
 
     </template>
-
--   When `<ase-tpl-key digit="<digit/>"/>` should be expanded, use:
-
-    <if condition="<digit/> is '1'"><template>➊</template></if>
-    <if condition="<digit/> is '2'"><template>➋</template></if>
-    <if condition="<digit/> is '3'"><template>➌</template></if>
-    <if condition="<digit/> is '4'"><template>➍</template></if>
-    <if condition="<digit/> is '5'"><template>➎</template></if>
-    <if condition="<digit/> is '6'"><template>➏</template></if>
-    <if condition="<digit/> is '7'"><template>➐</template></if>
-    <if condition="<digit/> is '8'"><template>➑</template></if>
-    <if condition="<digit/> is '9'"><template>➒</template></if>
-
--   When `<ase-tpl-pad width="<width/>" text="<text/>"/>` should be expanded, use
-    (where <ws/> = ` ` x max(0, <width/> - length("<text/>")), i.e., <ws/> is
-    the ` ` character repeated max(0, <width/> - length("<text/>")) times --
-    clamped to zero so an over-long text never yields a negative count):
-
-    <template><text/><ws/></template>
 

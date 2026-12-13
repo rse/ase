@@ -14,7 +14,12 @@ allowed-tools:
 ---
 
 @${CLAUDE_SKILL_DIR}/../../meta/ase-control.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-control-subagent.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-control-worktree.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-hint.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-tracking.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-findings.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-dialog.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
 

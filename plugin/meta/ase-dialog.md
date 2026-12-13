@@ -13,6 +13,25 @@ User Dialog
     <user-dialog-tool>none</user-dialog-tool>
 </if>
 
+-   When `<ase-tpl-key digit="<digit/>"/>` should be expanded, use:
+
+    <if condition="<digit/> is '1'"><template>➊</template></if>
+    <if condition="<digit/> is '2'"><template>➋</template></if>
+    <if condition="<digit/> is '3'"><template>➌</template></if>
+    <if condition="<digit/> is '4'"><template>➍</template></if>
+    <if condition="<digit/> is '5'"><template>➎</template></if>
+    <if condition="<digit/> is '6'"><template>➏</template></if>
+    <if condition="<digit/> is '7'"><template>➐</template></if>
+    <if condition="<digit/> is '8'"><template>➑</template></if>
+    <if condition="<digit/> is '9'"><template>➒</template></if>
+
+-   When `<ase-tpl-pad width="<width/>" text="<text/>"/>` should be expanded, use
+    (where <ws/> = ` ` x max(0, <width/> - length("<text/>")), i.e., <ws/> is
+    the ` ` character repeated max(0, <width/> - length("<text/>")) times --
+    clamped to zero so an over-long text never yields a negative count):
+
+    <template><text/><ws/></template>
+
 <define name="custom-dialog">
 
 In the following, you *MUST* *NOT* use the <user-dialog-tool/> tool!

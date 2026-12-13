@@ -154,6 +154,17 @@ ChangeLog
     `ase-tenets-<kind>.md`, which the skills read only for the operation kind at hand, so
     `ase-code-edit`, `ase-task-edit`, and `ase-task-implement` load about 3k tokens less.
 
+-   IMPROVEMENT [code]: Optional Control Flow Parts Loaded on Demand
+    The workflow constructs, the sub-agent dispatching rule, and the Git WorkTree sandbox rule moved
+    out of `ase-control.md` into `ase-control-{workflow,subagent,worktree}.md`, imported only by
+    the skills needing them, so every skill loads up to 2.5k tokens less (6.8 KB of 11.4 KB).
+
+-   IMPROVEMENT [code]: Optional Skill Convention Parts Loaded on Demand
+    The guidance hint levels, the step task tracking, the diagram rule, and the findings rule moved
+    out of `ase-skill.md` into `ase-skill-{hint,tracking,diagram,findings}.md`, imported only by the
+    skills needing them, and the dialog key/pad templates into `ase-dialog.md`, so a skill loads up
+    to 4k tokens less (10.5 KB of 30.4 KB).
+
 -   IMPROVEMENT [docs]: Condensed Agent Guidance
     The `AGENTS.md` shrank from 35 KB to 7 KB by condensing its repository layout into a map and
     its setup and CLI sections into pointers to the manual pages, saving 10k tokens per session.

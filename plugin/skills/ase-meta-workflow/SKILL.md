@@ -17,7 +17,12 @@ allowed-tools:
 ---
 
 @${CLAUDE_SKILL_DIR}/../../meta/ase-control.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-control-workflow.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-control-subagent.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-control-worktree.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-hint.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-tracking.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
 
 <purpose name="ase-meta-workflow">
@@ -50,7 +55,8 @@ References
 
     *IMPORTANT*: <sample/> is authoritative for the usual *layout* only.
     The *syntax* of every control construct is defined *exclusively* by
-    the `Control Flow Constructs` section above, and its frontmatter and
+    the `Control Flow Constructs` and `Workflow Control Flow Constructs`
+    sections above, and its frontmatter and
     preamble show the `claude` flavor only -- the actual frontmatter
     fields and the actual preamble are dispatched on <ase-agent-tool/> as
     defined by the `Generated Skill Contract` below.
@@ -141,7 +147,7 @@ installation path. It therefore *MUST* strictly follow this contract:
     <preamble-block>
     *IMPORTANT*: *Before* anything else, run the shell command...
 
-    `ase util meta control skill getopt`
+    `ase util meta control control-workflow control-subagent control-worktree skill skill-tracking getopt`
 
     ...and treat its *entire* output as if it were written here. It
     defines the control flow constructs, the skill conventions, and the
@@ -150,8 +156,9 @@ installation path. It therefore *MUST* strictly follow this contract:
     </if>
 
     <else>
-    Emit the *single* line ``!`ase util meta control skill getopt` `` as the
-    first body line.
+    Emit the following *single* line as the first body line:
+
+    ``!`ase util meta control control-workflow control-subagent control-worktree skill skill-tracking getopt` ``
     </else>
 
 -   **Identification**: a `<purpose name="<new-skill-name/>">` block

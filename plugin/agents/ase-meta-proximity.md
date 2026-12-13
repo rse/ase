@@ -7,6 +7,7 @@ tools:
 ---
 
 @../meta/ase-control.md
+@../meta/ase-control-subagent.md
 
 <define name="gather-facts">
 <if condition="<ground/> is equal `true`">

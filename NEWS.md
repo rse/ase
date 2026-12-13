@@ -2,6 +2,115 @@
 NEWS
 ====
 
+ASE 2.1 to ASE 2.2
+------------------
+
+*ASE 2.2 brings the conversation with the agent tool right into the task boards!*
+
+The new **chat** command `ase chat` talks with the agent tool in a new resp. a named session,
+which every later chat under the name resumes, and `ase task chat` talks about a task in a session
+of its own. Such chats can even be **detachable**: they keep running in the ASE service while no
+terminal is attached, and show their entire output again on the next attach.
+
+Both **task boards** now chat about the selected task in a terminal pane right inside its task
+dialog, and a new view offers **board chats**, not bound to any task. The terminal task board also
+edits the task plan in an embedded editor, like the web board, and both boards now behave alike.
+
+The **hint band** of a typed skill command additionally shows the option aliases and option
+defaults of the skill, the **statusline** shows the auto-compact window of Claude Code, and the
+**cache controller** notifies natively about a big cache cooling down. Finally, the task band of
+`ase-task-edit --interactive` is kept with the conversation, and plan saves recover from
+concurrent changes on their own.
+
+#### Agent Tool Chats: Chat in named, resumable, and detachable sessions
+
+The new command `ase chat` runs the interactive agent tool in a new, unnamed session, resp. in a
+named session, which is resumed if it exists, else created, so the conversation continues where it
+ended. The new command `ase task chat` chats about a task in the named session `task:<id>`, with
+the task as the active task.
+
+With `--detachable`, the chat runs in a pseudo-terminal session of the ASE service: `Alt`+`X`
+detaches it, a later chat attaches to it again, and it ends via `--kill` or after its idle time.
+
+```text
+ase chat --detachable --session review
+```
+
+#### Task Board Chats: Chat about tasks right inside the task boards
+
+The key `x` of both task boards opens the detachable task chat about the selected task in a
+resizable terminal pane below resp. beside the task plan, where `Alt`+`Y` moves the focus between
+the task plan and the chat. Several boards share a chat, and its colors are toned onto the palette
+of the board.
+
+The new last view of both task boards shows the **board chats** with Claude, not bound to a task,
+each running in a detachable session `board:<name>` of its own.
+
+```text
+ase task board --web
+```
+
+### FEATURES
+
+-   **Agent Tool Chat**: `ase chat` chats with the agent tool in a new resp. a named session
+    (`--session`), and `ase task chat` about a task in the session `task:<id>`.
+
+-   **Detachable Chats**: `--detachable` runs a chat in a pseudo-terminal session of the service,
+    detached via `Alt`+`X`, and ended via `--kill` resp. after its idle time (`agent.chat.idle`).
+
+-   **Task Chat in Task Boards**: the key `x` of both task boards shows the task chat in a
+    resizable terminal pane of the task dialog, focused via `Alt`+`Y`.
+
+-   **Board Chats View**: the new last view of both task boards shows the board chats with
+    `claude`, not bound to a task, each a detachable session `board:<name>`.
+
+-   **Embedded Plan Editor**: the keys `e` and `N` of the terminal task board edit the task plan
+    in an embedded editor with the key bindings of `board.tui.editor.keymap`.
+
+-   **Aligned Task Boards**: both task boards access everything through the ASE service and
+    behave alike in popups, notices, chat keys, and the restoring of unsaved drafts.
+
+-   **Option Aliases in Bands**: the hint band shows the option aliases and option defaults of
+    a skill, and the synopsis form offers the option aliases as flags.
+
+-   **Auto-Compact Window**: the statusline placeholder `%C` shows `<current>/<auto-compact>/<full>`
+    tokens, and the bar of `%c` shades these three windows.
+
+-   **Cache Notifications**: the cache controller takes the TTL and the cold restart causes from
+    Claude Code, and notifies natively about a big cooling cache (`agent.cache.notify`).
+
+-   **Change Set Attachment**: `ase-repo-task --changeset` attaches the change set itself as a
+    snapshot to the derived task, so it travels along with the task.
+
+-   **Line Range References**: clickable references also support line ranges like `<file>:<l>-<l>`,
+    and `agent.open.file` set to `native` leaves files to the file viewer of Claude Code.
+
+-   **Persistent Task Band**: the task band of `ase-task-edit --interactive` is kept with the
+    conversation, so a resume, fork, rewind, or compaction brings it back.
+
+-   **Resilient Plan Saves**: `ase-task-{grill,condense,reboot}` recover from concurrent changes
+    of the same plan parts by reloading, re-applying, and saving again.
+
+-   **Unattended Skill Runs**: the README tells how to run ASE skills unattended in a `/loop` or
+    a scheduled task through `Skill(...)` allow rules.
+
+### INCOMPATIBILITIES
+
+-   **Task Board Options**: the options `--text` and `--agent-relay` of `ase task board` were
+    removed, as the terminal board now accesses everything through the ASE service.
+
+-   **Task Plan Editing**: the keys `e` and `N` of the terminal task board no longer run
+    `$EDITOR`, but the embedded editor (see `board.tui.editor.keymap`).
+
+-   **Chat Prerequisites**: detachable chats and the chats of the task boards require the
+    optional dependency `node-pty` and a `project.service.auth` other than `none`.
+
+-   **Band Keys**: `PgUp`/`PgDn` replace `b`/`f` in the intent band, synopsis form, and manpage
+    browser, and `ESCAPE` closes them.
+
+-   **Statusline Tokens**: `%C` now shows the three token counts `<current>/<auto-compact>/<full>`
+    for Claude Code (instead of two).
+
 ASE 2.0 to ASE 2.1
 ------------------
 
