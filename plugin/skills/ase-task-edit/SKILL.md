@@ -17,10 +17,11 @@ effort: high
 ---
 
 @${CLAUDE_SKILL_DIR}/../../meta/ase-control.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-control-subagent.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-hint.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-diagram.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxing.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxed.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-dialog.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
 
@@ -45,9 +46,6 @@ draft.
 @${CLAUDE_SKILL_DIR}/../../meta/ase-format-task.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-format-meta.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-common-task.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-common-grill.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-common-approach.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-common-ground.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-tenets.md
 
 <expand name="task-plan-only"/>
@@ -55,8 +53,20 @@ draft.
 Procedure
 ---------
 
+<define name="meta-load">
+The definitions needed only by certain options are loaded *on demand*:
+unless already done earlier in the current skill run, use the `Read`
+tool to read the files <arg1/>, each with its file path formed by
+joining <ase-plugin-root/> and the file name with exactly *one* `/`
+separator, and honor their rules and definitions in the following.
+Do not output anything.
+</define>
+
 <define name="ground-plan">
 <if condition="<getopt-option-ground/> is equal `true` and <task-grounded/> is equal `false`">
+<expand name="meta-load"
+    arg1="`meta/ase-control-subagent.md` and `meta/ase-common-ground.md`"></expand>
+
 Ground the plan *once* per skill run -- the grounding facts
 <ground-facts/> serve this and *all* subsequent generations and
 refinements of the plan --, where <dimensions/> lists, in the order of
@@ -291,6 +301,9 @@ Hints:
 Determine the overall approach of the new plan in a standalone
 *approach round* of grilling, based on the <instruction/> and the
 grounding in the project:
+
+<expand name="meta-load"
+    arg1="`meta/ase-common-grill.md` and `meta/ase-common-approach.md`"></expand>
 
 <expand name="grill-understanding"
     arg1="the <instruction/>"

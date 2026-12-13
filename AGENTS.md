@@ -31,7 +31,7 @@ their details.
         (`ase-{constitution,persona,dialog,control,getopt,skill}.md`),
         their optional parts, imported only by the skills needing them
         (`ase-control-{workflow,subagent,worktree}.md` and
-        `ase-skill-{hint,tracking,diagram,findings}.md`), the generic
+        `ase-skill-{hint,tracking,diagram,findings,boxing,boxed}.md`), the generic
         tenets (`ase-tenets.md`) and the operation-specific tenets
         (`ase-tenets-<kind>.md`), the common steps of skill groups
         (`ase-common-*.md`), and the artifact formats (`ase-format-*.md`,

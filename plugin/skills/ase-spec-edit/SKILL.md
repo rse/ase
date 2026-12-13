@@ -12,10 +12,10 @@ effort: xhigh
 ---
 
 @${CLAUDE_SKILL_DIR}/../../meta/ase-control.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-control-subagent.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-control-worktree.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-hint.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxing.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxed.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-dialog.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
 
@@ -39,10 +39,6 @@ pruning its statements in one shot -- through the states *querying*,
 @${CLAUDE_SKILL_DIR}/../../meta/ase-format-spec.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-tenets.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-tenets-specifying.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-common-ground.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-common-grill.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-common-changeset.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-common-approach.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-common-decision.md
 
 Procedure
@@ -55,6 +51,17 @@ and `Write` to modify the affected artifacts. Every modification *MUST*
 stay restricted to the `SPEC` artifacts the edit actually demands -- the
 kinds `CODE`, `DOCS`, `TASK`, `INFR`, and `OTHR` are *never* touched,
 except for an entry in an already existing `CHANGELOG.md` file.
+
+<define name="meta-load">
+
+The definitions needed only by certain options are loaded *on demand*:
+unless already done earlier in the current skill run, use the `Read`
+tool to read the files <arg1/>, each with its file path formed by
+joining <ase-plugin-root/> and the file name with exactly *one* `/`
+separator, and honor their rules and definitions in the following.
+Do not output anything.
+
+</define>
 
 <define name="todo-box">
 
@@ -92,11 +99,18 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
         ⧉ **ASE**: ✪ skill: **ase-spec-edit**, ▶ ERROR: invalid `--grill-rounds` value: **<getopt-option-grill-rounds/>**
         </template>
 
-    3.  Resolve a potentially misparsed former boolean `--worktree`
+    3.  <if condition="<getopt-option-worktree/> is not empty">
+
+        <expand name="meta-load"
+            arg1="`meta/ase-control-worktree.md` and `meta/ase-common-changeset.md`"></expand>
+
+        Resolve a potentially misparsed former boolean `--worktree`
         option:
 
         <expand name="changeset-ambiguity"
             arg1="✪ skill: **ase-spec-edit**"></expand>
+
+        </if>
 
     4.  Start collecting the decisions taken on your own during the
         *entire* skill run, i.e. across all `--loop` iterations:
@@ -218,6 +232,9 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
 
     6.  <if condition="<getopt-option-ground/> is equal `true`">
 
+        <expand name="meta-load"
+            arg1="`meta/ase-control-subagent.md` and `meta/ase-common-ground.md`"></expand>
+
         Ground the edit, where <dimensions/> is `WHAT HOW WHEN` if
         <getopt-option-verify/> is not equal `none`, or `WHAT HOW`
         otherwise, as under `--verify none` no verification takes
@@ -236,7 +253,13 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
     <getopt-option-approach/> is equal `true`; otherwise silently *skip*
     the entire state. Do not output anything about the skipping.
 
-    1.  Understand what "grilling" is about:
+    1.  Load the grilling definitions, plus the approach definitions
+        only if <getopt-option-approach/> is equal `true`:
+
+        <expand name="meta-load"
+            arg1="`meta/ase-common-grill.md` (and `meta/ase-common-approach.md`)"></expand>
+
+        Understand what "grilling" is about:
 
         <expand name="grill-understanding"
             arg1="the edit query in <todo-what/> and <todo-how/>"

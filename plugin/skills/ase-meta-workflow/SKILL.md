@@ -23,6 +23,8 @@ allowed-tools:
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-hint.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-tracking.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxing.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxed.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
 
 <purpose name="ase-meta-workflow">
@@ -131,8 +133,9 @@ installation path. It therefore *MUST* strictly follow this contract:
     them from the bundled tool package, whereas the
     `@${CLAUDE_SKILL_DIR}/../../meta/` includes used *inside* the ASE
     plugin have *no* resolvable path from outside of it. Append further
-    meta names only when the workflow needs them (`dialog` for a
-    `custom-dialog`, `tenets`, `format-task`, ...).
+    meta names only when the workflow needs them (`dialog` and
+    `skill-boxed` for a `custom-dialog`, `skill-boxed` for an
+    `ase-tpl-boxed`, `tenets`, `format-task`, ...).
 
     *How* the command is pulled in is *tool-specific*, because only
     *Anthropic Claude Code* expands the ``!`<command/>` `` construct

@@ -81,23 +81,10 @@ placeholders into the context as a side-effect.
     "<getopt-args/>", taskPrefix: "<getopt-task-prefix/>")` tool of the
     `ase` MCP server instead, so the tool (and *never* you) splits off a
     leading task id of the arguments. Then set <text/> to the `text`
-    output field of this tool call. The `spec` syntax for each option token is
-    `--<long>[|-<short>][=<default>|=(<c1>|<c2>|...)[...]]`, where
-    `=<default>` declares a value-taking option with a default,
-    `=(<c1>|<c2>|...)` declares a value-taking option restricted to the
-    listed fixed choices (the first choice acts as the default), and the
-    trailing `...` (as in `=(<c1>|<c2>|...)...`) declares a value-taking
-    option whose *supplied* value is a *comma-separated list* of choice
-    tokens (when *unsupplied*, the option defaults to the *single
-    token* `<c1>`, identical to the non-list choice form -- the list
-    semantics apply only to an explicitly supplied value; only the
-    *first* token of a supplied list is validated by the parser against
-    the choice set -- subsequent tokens are *not* validated, and skills
-    validate each remaining token themselves as they consume it).
-    The tool additionally accepts `--help|-h` (even if missing in
-    `spec`) and the negation `--no-<long>` of every option, and applies
-    the option aliases and option defaults configured for
-    <getopt-skill/> (see `ase alias`).
+    output field of this tool call. The tool itself validates the
+    options against <getopt-spec/>, accepts `--no-<long>` negations,
+    and applies the option aliases and option defaults of
+    <getopt-skill/>.
 
     You *MUST* pass <getopt-args/> *exactly* as given by the user, i.e.,
     *never* add, drop, reorder, rename, or "fix" any option or argument,

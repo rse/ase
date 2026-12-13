@@ -21,6 +21,8 @@ allowed-tools:
 @${CLAUDE_SKILL_DIR}/../../meta/ase-control-subagent.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-tracking.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxing.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxed.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
 
 <purpose name="ase-code-triage">

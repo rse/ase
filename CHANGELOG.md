@@ -154,6 +154,15 @@ ChangeLog
     `ase-tenets-<kind>.md`, which the skills read only for the operation kind at hand, so
     `ase-code-edit`, `ase-task-edit`, and `ase-task-implement` load about 3k tokens less.
 
+-   IMPROVEMENT [code]: Option-Dependent Meta Files of the Edit Skills Loaded on Demand
+    The skills `ase-code-edit`, `ase-spec-edit`, and `ase-task-edit` read the meta files for
+    grilling, approaches, grounding, and Git WorkTrees only under `--grill`/`--approach`,
+    `--ground`, resp. `--worktree`, so a plain run loads 32-45 KB (8-11k tokens) less.
+
+-   IMPROVEMENT [code]: Condensed Option Parsing Procedure
+    The `getopt` procedure of `ase-getopt.md` no longer explains the option spec syntax for the
+    `ase_getopt` call, which the tool itself handles, so every skill loads about 0.9 KB less.
+
 -   IMPROVEMENT [code]: Optional Control Flow Parts Loaded on Demand
     The workflow constructs, the sub-agent dispatching rule, and the Git WorkTree sandbox rule moved
     out of `ase-control.md` into `ase-control-{workflow,subagent,worktree}.md`, imported only by
@@ -164,6 +173,11 @@ ChangeLog
     out of `ase-skill.md` into `ase-skill-{hint,tracking,diagram,findings}.md`, imported only by the
     skills needing them, and the dialog key/pad templates into `ase-dialog.md`, so a skill loads up
     to 4k tokens less (10.5 KB of 30.4 KB).
+
+-   IMPROVEMENT [code]: Boxing Rules and Boxed Template Loaded on Demand
+    The artifact boxing rules and the `ase-tpl-boxed` template moved out of `ase-skill.md` into
+    `ase-skill-{boxing,boxed}.md`, imported only by the artifact-touching resp. boxing skills, so
+    `ase-skill.md` shrinks from 19.9 KB to 15.4 KB and up to 21 skills load 4.6 KB less.
 
 -   IMPROVEMENT [code, docs]: Persona Rules of the Active Style Only
     `ase hook session-persona` injects only the rules of the configured persona style (0.9-2.6 KB

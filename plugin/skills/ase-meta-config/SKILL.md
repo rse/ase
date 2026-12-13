@@ -16,6 +16,7 @@ effort: high
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-hint.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-diagram.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxing.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
 
 <purpose name="ase-meta-config">

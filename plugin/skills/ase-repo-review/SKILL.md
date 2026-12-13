@@ -35,6 +35,7 @@ allowed-tools:
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-hint.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-tracking.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-findings.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxing.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-common-changes.md
 

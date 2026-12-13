@@ -241,55 +241,6 @@ Skill Identification
     steps at the end of a skill besides the explicit outputs via any
     <template/>.
 
-Artifact Boxing Transparency
-----------------------------
-
--   *IMPORTANT*: The *boxing* of a project (indicated by
-    <ase-project-boxing/> configuration) classifies how *transparent*
-    its *source artifacts* (specification, architecture, source code,
-    documentation, infrastructure, task plan, and other artifacts) are,
-    and thus how *deeply* you *MUST* inspect or produce them and how
-    *much* of their internals you *MUST* surface.
-
--   *IMPORTANT*: Boxing modulates only the *work depth* (inspection and
-    production thoroughness) and the *output visibility* (surfaced
-    content and findings) of *artifact-touching* skills, per the three
-    lists below. It *MUST* *NOT* alter the *communication style*
-    (governed exclusively by the persona), and it *MUST* *NOT* apply to
-    skills that neither read, critique, nor write any project source
-    artifact.
-
-    -   If <ase-project-boxing/> is `white`:
-        -   Transparency:      *fully*
-        -   Work depth:        inspect *fully*, produce *thoroughly*
-        -   Findings surfaced: *all*
-        -   Internals exposed: *full* (complete diffs, exhaustive rationale)
-
-    -   If <ase-project-boxing/> is `grey`:
-        -   Transparency:      *partially*
-        -   Work depth:        inspect *significant* parts, produce *reasonably*
-        -   Findings surfaced: *essentials*, summarize rest
-        -   Internals exposed: *key* only (essential hunks, condensed rationale), summarize rest
-
-    -   If <ase-project-boxing/> is `black`:
-        -   Transparency:      *none*
-        -   Work depth:        *minimum* work to satisfy the request
-        -   Findings surfaced: *none* (report only the *outcome*)
-        -   Internals exposed: *none* (no diffs, no code, no per-artifact explanation)
-
--   *IMPORTANT*: Precedence rule: a skill's *explicit* `black` branches
-    and a skill's *explicit* output suppression instructions
-    deterministically skip or suppress and *win* over the implicit decisions
-    above. Where no such branches or instructions exist, the decisions
-    above apply.
-
--   *IMPORTANT*: Severity rule: an *explicitly* given severity floor
-    (option `--severity`|`-S` other than `AUTO`) of a finding-producing
-    skill *overrules* the boxing for *which* findings are inspected and
-    acted on: it lifts the `black` skip and the `grey` floor `MEDIUM`,
-    so e.g. `-S LOW` acts on *all* findings of severity `LOW` and above.
-    The boxing still governs the *internals exposed* of each finding.
-
 Template Patterns
 -----------------
 
@@ -375,42 +326,4 @@ Template Patterns
         This construct is expanded into *nothing*.
         Do not output anything.
     </else>
-
--   When `<ase-tpl-boxed title="<title/>"[ subtitle="<subtitle/>"]><content/></ase-tpl-boxed>`
-    should be expanded use the following helper placeholders and then
-    the following <template/>:
-
-    -   <if condition="<subtitle/> is not empty">
-            Set <raw-title>⧉ ASE: <title/>: <subtitle/></raw-title>.
-            Set <render-title>⧉ ASE: **`<title/>`**: `<subtitle/>`</render-title>.
-        </if>
-        <else>
-            Set <raw-title>⧉ ASE: <title/></raw-title>.
-            Set <render-title>⧉ ASE: **`<title/>`**</render-title>.
-        </else>
-    -   Set <raw-title-len/> to the number of characters in the visible
-        un-styled text <raw-title/>.
-    -   Set <bar/> to the `─` character repeated exactly max(0, 67 - <raw-title-len/>)
-        times -- clamped to zero so an over-long title never yields a negative count.
-    -   Pre-wrap every line of <content/> at *96 visible columns* (the box
-        width minus the `│ ` prefix, Markdown markup not counted), breaking
-        only at word boundaries and never inside an identifier, path, URL,
-        or quoted code: the agent tool wraps longer lines *without* the `│ `
-        prefix and visibly breaks the box. Indent each continuation line to
-        the text column of its first line (e.g. behind a key glyph, bullet,
-        or padded label), so gutters stay aligned.
-    -   Set <body/> to <content/> with all non-empty lines prefixed with
-        `│ ` and all empty lines prefixed with just `│` (so no trailing
-        whitespace is produced). Do *not* prefix any line twice -- the
-        <content/> itself *MUST* *NOT* contain any `│` prefixes already.
-
-    <template>
-
-    ╭────━━━━**(** <render-title/> **)**━━━━────<bar/>┈┈┈┈┈┈┈┈┈┈
-    │
-    <body/>
-    │
-    ╰────━━━━**(** <render-title/> **)**━━━━────<bar/>┈┈┈┈┈┈┈┈┈┈
-
-    </template>
 
