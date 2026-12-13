@@ -445,11 +445,15 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
 
 6.  **State: implementing:**
 
-    1.  You *MUST* first forget all previous internalized tenets and
-        then freshly internalize and strictly honor the **GENERIC
-        TENETS** and the **<task-kind/> TENETS** of the **ASE Tenets**
-        in the following creation and updating of code. Do not output
-        anything.
+    1.  Unless already done earlier in the current skill run, use the
+        `Read` tool to read the file `meta/ase-tenets-<kind/>.md`, with
+        <kind/> being <task-kind/> in lower case and with its file path
+        formed by joining <ase-plugin-root/> and the file name with
+        exactly *one* `/` separator. You *MUST* then first forget all
+        previous internalized tenets and then freshly internalize and
+        strictly honor the **GENERIC TENETS** and the **<task-kind/>
+        TENETS** of the **ASE Tenets** in the following creation and
+        updating of code. Do not output anything.
 
     2.  Apply the edit by modifying the affected *artifacts* with a
         corresponding, complete *change set*, honoring *only*

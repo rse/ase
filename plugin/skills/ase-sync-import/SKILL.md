@@ -38,6 +38,9 @@ reflect the imported information:
 @${CLAUDE_SKILL_DIR}/../../meta/ase-format-spec.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-format-task.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-tenets.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-tenets-crafting.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-tenets-reconciliation.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-tenets-specifying.md
 
 Procedure
 ---------

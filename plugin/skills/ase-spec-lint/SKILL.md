@@ -199,7 +199,8 @@ problems* related to a set of specification quality aspects.
     </else>
 
     Then set <meta/> to the space-separated paths of the bundled files
-    `meta/ase-format-specbook.md` and `meta/ase-tenets.md`. Form each
+    `meta/ase-format-specbook.md`, `meta/ase-tenets.md`, and
+    `meta/ase-tenets-specifying.md`. Form each
     bundled file path by joining <ase-plugin-root/> and the file name
     with exactly *one* `/` separator, as <ase-plugin-root/> may or may
     not carry a trailing `/`.

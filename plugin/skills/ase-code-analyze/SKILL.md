@@ -398,9 +398,10 @@ or problems in the *evidentiary quality* of its *tests*.
     </if>
 
     1.  You *MUST* first forget all previous internalized tenets. Then
-        use the `Read` tool to read the file `meta/ase-tenets.md` and
-        freshly internalize and strictly honor its **GENERIC TENETS**
-        and **RESOLVING TENETS** in the following fixing of the
+        use the `Read` tool to read the files `meta/ase-tenets.md` and
+        `meta/ase-tenets-resolving.md` and freshly internalize and
+        strictly honor their **GENERIC TENETS** and **RESOLVING
+        TENETS** in the following fixing of the
         problems. Additionally, determine the *repository root*
         <repo-root/>: set it to <work-dir/> if this is not empty, else
         run the command `git rev-parse --show-toplevel` (taken exactly as

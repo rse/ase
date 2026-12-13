@@ -149,6 +149,11 @@ ChangeLog
     `/loop` or a scheduled task, which Claude Code (since 2.1.325) asks before, through
     `Skill(...)` allow rules, and that a full alias of `ase alias` reaches such runs as text only.
 
+-   IMPROVEMENT [code]: Operation-Specific Tenets Loaded on Demand
+    The operation-specific tenets moved out of `ase-tenets.md` into the meta files
+    `ase-tenets-<kind>.md`, which the skills read only for the operation kind at hand, so
+    `ase-code-edit`, `ase-task-edit`, and `ase-task-implement` load about 3k tokens less.
+
 -   IMPROVEMENT [docs]: Condensed Agent Guidance
     The `AGENTS.md` shrank from 35 KB to 7 KB by condensing its repository layout into a map and
     its setup and CLI sections into pointers to the manual pages, saving 10k tokens per session.

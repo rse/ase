@@ -123,6 +123,10 @@ Determine the *kind of change* of the refined plan:
     *infer* it from the plan content, defaulting to `CRAFTING`), and set
     <task-kind-changed>false</task-kind-changed>.
 
+Unless already done earlier in the current skill run, use the `Read`
+tool to read the file `meta/ase-tenets-<kind/>.md`, with <kind/> being
+<task-kind/> in lower case and with its file path formed by joining
+<ase-plugin-root/> and the file name with exactly *one* `/` separator.
 You *MUST* then first forget all previous internalized tenets and then
 freshly internalize and strictly honor the **GENERIC TENETS** and the
 **<task-kind/> TENETS** of the **ASE Tenets** in the following
@@ -225,7 +229,11 @@ Determine the *kind of change* of the new plan:
 
 Set <approach-kind/> to `specification`, `resolution`, `refactoring`,
 or `crafting` for the <task-kind/> `SPECIFYING`, `RESOLVING`,
-`REFACTORING`, or `CRAFTING` correspondingly. You *MUST* then first
+`REFACTORING`, or `CRAFTING` correspondingly. Unless already done
+earlier in the current skill run, use the `Read` tool to read the file
+`meta/ase-tenets-<kind/>.md`, with <kind/> being <task-kind/> in lower
+case and with its file path formed by joining <ase-plugin-root/> and
+the file name with exactly *one* `/` separator. You *MUST* then first
 forget all previous internalized tenets and then freshly internalize
 and strictly honor the **GENERIC TENETS** and the **<task-kind/>
 TENETS** of the **ASE Tenets** in the following composition of the

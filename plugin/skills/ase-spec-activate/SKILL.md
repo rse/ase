@@ -39,6 +39,7 @@ so the specification can be worked with *ad-hoc* in plain conversation.
 @${CLAUDE_SKILL_DIR}/../../meta/ase-format-meta.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-format-spec.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-tenets.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-tenets-specifying.md
 
 Procedure
 ---------

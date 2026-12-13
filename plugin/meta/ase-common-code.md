@@ -4,9 +4,13 @@ Code Skill Common Steps
 
 <define name="code-tenets">
 
-You *MUST* internalize and strictly honor the **GENERIC TENETS** and
-the **<arg1/> TENETS** of the **ASE Tenets** in the following creation
-and updating of code. Do not output anything.
+Unless already done earlier in the current skill run, use the `Read`
+tool to read the file `meta/ase-tenets-<kind/>.md`, with <kind/> being
+<arg1/> in lower case and with its file path formed by joining
+<ase-plugin-root/> and the file name with exactly *one* `/` separator.
+You *MUST* then internalize and strictly honor the **GENERIC TENETS**
+and the **<arg1/> TENETS** of the **ASE Tenets** in the following
+creation and updating of code. Do not output anything.
 
 </define>
 
