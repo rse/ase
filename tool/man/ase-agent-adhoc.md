@@ -22,6 +22,7 @@
 \[`--serial`\]
 \[`--unclaimed`\]
 \[`-M`|`--model` *model*\]
+\[`--advisor` *model*\]
 \[`--params` *name*`=`*value*\]
 \[`--state-`*item* *state*\]
 \[`--tag-`*item* *tag*\]
@@ -473,6 +474,16 @@ and `--prompt-skill` with `--prompt-args`, and `--tag-retry` and
   without a matching pair gets the default model of the agent tool (the
   default for all tasks). The hook `model` can override it per task (see
   **HOOKS**).
+
+- \[`--advisor` *model*\]:
+  The advisor model of the agent tool, passed to it as `--advisor`
+  *model* verbatim (e.g., an alias like `opus` or a full model name),
+  either a *model* for all tasks, or comma-separated *size*`=`*model*
+  pairs per `Effort:` size of the task, like for `--model` (e.g.,
+  `XS=sonnet,*=opus`), where a task without a matching pair gets the
+  advisor model configured in the agent tool, if any (the default for
+  all tasks). It is not affected by the hook `model`. It is unsupported
+  by `copilot` and `codex`, where a given advisor model is refused.
 
 - \[`--params` *name*`=`*value*\]:
   (repeatable) The value of the parameter *name* declared by the

@@ -54,7 +54,7 @@ export type AgentFollowupJob = { cmd?: string, prompt?: string, resume: boolean 
 
 /*  the invocation of a skill command "<skill> <args>" (rendered per agent tool, see
     "skillPrompt"), or alternatively of an already rendered raw prompt, in a working
-    directory, optionally with a model of the agent tool (else its default model),
+    directory, optionally with the models of the agent tool (else its defaults),
     optionally granting access to additional directories, optionally followed by
     further invocations (each only after the success of its predecessor), optionally
     finished after the invocation (e.g. by committing its result), and
@@ -65,6 +65,7 @@ export type AgentJob = {
     prompt?:  string
     followup?: AgentFollowupJob[]
     model?:   string
+    advisor?: string
     cwd:      string
     dirs?:    string[]
     finish?:  (log: AgentLog, result: AgentResult) => Promise<void>

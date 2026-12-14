@@ -29,24 +29,26 @@ export const budgetCredits = (budget: string): number =>
     Math.ceil(Number((Number.parseFloat(budget) * 100).toFixed(6)))
 
 /*  the per-tool headless invocation of the rendered prompt <prompt> with access to the
-    additional directories <add> (the "--add-dir" options), the model <model>, and the native
+    additional directories <add> (the "--add-dir" options), the model <model>, the advisor model
+    <advisor> (none if empty, and none of Copilot and Codex at all), and the native
     cost cap of the budget <budget> in USD (none if empty, and none of Codex at all), streaming JSONL
     events, where risky actions are denied or automatically reviewed instead of being prompted for
     (the variadic "--add-dir" of Claude has to precede the other options to not consume the prompt),
     in a fresh session, or resuming the session <resume> (if not empty)  */
-export const toolArgs: Record<Tool, (prompt: string, add: string[], model: string, budget: string, resume: string) => string[]> = {
-    "claude":  (prompt, add, model, budget, resume) => [
-        ...add, ...modelArgs(model), ...(budget !== "" ? [ "--max-budget-usd", budget ] : []),
+export const toolArgs: Record<Tool, (prompt: string, add: string[], model: string, advisor: string, budget: string, resume: string) => string[]> = {
+    "claude":  (prompt, add, model, advisor, budget, resume) => [
+        ...add, ...modelArgs(model), ...(advisor !== "" ? [ "--advisor", advisor ] : []),
+        ...(budget !== "" ? [ "--max-budget-usd", budget ] : []),
         ...(resume !== "" ? [ "--resume", resume ] : []),
         "-p", "--output-format", "stream-json", "--verbose", "--disallowedTools", "AskUserQuestion",
         "--permission-mode", "auto", "--permission-prompts", "none", prompt
     ],
-    "copilot": (prompt, add, model, budget, resume) => [
+    "copilot": (prompt, add, model, _advisor, budget, resume) => [
         ...add, ...modelArgs(model), ...(budget !== "" ? [ "--max-ai-credits", String(budgetCredits(budget)) ] : []),
         ...(resume !== "" ? [ `--resume=${resume}` ] : []),
         "--allow-all-tools", "--no-ask-user", "--no-color", "--output-format", "json", "-p", prompt
     ],
-    "codex":   (prompt, add, model, _budget, resume) => [
+    "codex":   (prompt, add, model, _advisor, _budget, resume) => [
         "exec", ...add, ...modelArgs(model), "--json", "--approve-for-me", "--color", "never",
         ...(resume !== "" ? [ "resume", resume ] : []), prompt
     ]

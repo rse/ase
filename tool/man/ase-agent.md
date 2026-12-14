@@ -235,7 +235,7 @@ with the environment variable `ASE_HEADLESS=true` and without any
 standard input, i.e., via
 
 - `claude` \[`--add-dir` *dir* ...\] \[`--model` *model*\]
-  `--max-budget-usd` *usd* `-p
+  \[`--advisor` *advisor*\] `--max-budget-usd` *usd* `-p
   --output-format stream-json --verbose --disallowedTools AskUserQuestion
   --permission-mode auto --permission-prompts none` *prompt*,
 
@@ -249,7 +249,9 @@ standard input, i.e., via
 
 where risky actions are denied or automatically reviewed instead of
 being prompted for, where *model* is the model of `--model` (none for
-the default model of the agent tool), where *usd* resp. *credits* (of
+the default model of the agent tool), where *advisor* is the advisor
+model of `--advisor` (none for the advisor model configured in the
+agent tool, if any), where *usd* resp. *credits* (of
 $0.01 each, rounded up) is the budget of `--budget`, and where each
 additional directory a skill needs
 access to besides its working directory is granted through an

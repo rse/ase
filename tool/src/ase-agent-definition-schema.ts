@@ -44,6 +44,9 @@ export const definitionOptions: DefinitionOption[] = [
     opt("model",             "value", "model",         "model of the agent tool: a model for all tasks, or comma-separated " +
         "\"<size>=<model>\" pairs per \"Effort:\" size (\"XS\", \"S\", \"M\", \"L\", \"XL\", or \"*\" for all other tasks) " +
         "(default: the default model of the agent tool)"),
+    opt("advisor",           "value", "model",         "advisor model of the agent tool (unsupported by \"copilot\" " +
+        "and \"codex\"): a model for all tasks, or comma-separated \"<size>=<model>\" pairs per \"Effort:\" size, " +
+        "like for \"--model\" (default: the advisor model configured in the agent tool, if any)"),
     opt("params",            "list",  "name=value",    "value of a parameter declared by the definition (repeatable)"),
     opt("state-incoming",    "list",  "state",         "state of the tasks to claim (mandatory for \"phase\", " +
         "repeatable with \"--unclaimed\" or \"--state-activity\" only)"),

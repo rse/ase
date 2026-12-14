@@ -59,6 +59,7 @@ export class DefinedPhaseAgent extends PhaseAgent {
         this.presenceTitle = def.title
         this.presenceDesc  = def.description
         this.modelSpec     = def.model.spec
+        this.advisorSpec   = def.advisor.spec
         this.assigned      = def.assign.required
         this.finishing     = def.finish.commit || def.finish.success !== "" || def.workdir === "target"
             || def.hooks.finish !== undefined
@@ -216,6 +217,7 @@ export class DefinedRequestAgent extends RequestAgent {
         this.presenceTitle   = def.title
         this.presenceDesc    = def.description
         this.modelSpec       = def.model.spec
+        this.advisorSpec     = def.advisor.spec
         this.serial          = def.serial
         this.worktree        = def.workdir !== "project"
         this.lifecycles      = def.lifecycles

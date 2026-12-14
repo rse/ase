@@ -41,6 +41,7 @@ export type ResolvedDefinition = {
     serial:      boolean
     unclaimed:   boolean
     model:       { spec: string, sizes: Record<string, string> }
+    advisor:     { spec: string, sizes: Record<string, string> }
     state: {
         incoming: string[], activity: string, success: string, failure: string,
         phase: string, passed: string, verdict: Record<string, string>
@@ -362,10 +363,10 @@ const resolveAttach = (
     return { expect, skip: attachSpec("attach-skip") }
 }
 
-/*  resolve the model of the agent tool from its option value <value>: a plain model
+/*  resolve the model of the agent tool from the value <value> of its option <key>: a plain model
     (for all tasks, as size "*"), or the models per "Effort:" size, where none means
     the default of the tool  */
-const resolveModel = (value: string): ResolvedDefinition["model"] => {
+const resolveModel = (key: string, value: string): ResolvedDefinition["model"] => {
     const spec = value.trim()
     const sizes: Record<string, string> = {}
     if (spec !== "" && !spec.includes("="))
@@ -374,9 +375,9 @@ const resolveModel = (value: string): ResolvedDefinition["model"] => {
         for (const pair of spec.split(",").map((item) => item.trim())) {
             const m = /^(XS|S|M|L|XL|\*)=(\S+)$/.exec(pair)
             if (m === null)
-                failOption("model", `invalid pair "${pair}" (expected "<size>=<model>" with size "XS", "S", "M", "L", "XL", or "*")`)
+                failOption(key, `invalid pair "${pair}" (expected "<size>=<model>" with size "XS", "S", "M", "L", "XL", or "*")`)
             else if (Object.hasOwn(sizes, m[1]))
-                failOption("model", `size "${m[1]}" given twice`)
+                failOption(key, `size "${m[1]}" given twice`)
             else
                 sizes[m[1]] = m[2]
         }
@@ -532,8 +533,9 @@ export const resolveDefinition = async (opts: Record<string, unknown>, name: str
             fail("definition", "hook \"passes\" is not for \"--unclaimed\" (as an unclaimed task never waits for its predecessors)")
     }
 
-    /*  the model of the agent tool (see "resolveModel")  */
-    const model = resolveModel(str("model"))
+    /*  the model and the advisor model of the agent tool (see "resolveModel")  */
+    const model   = resolveModel("model",   str("model"))
+    const advisor = resolveModel("advisor", str("advisor"))
 
     /*  whether a verdict is determined (by "--verdict-label" or the hook "verdict")  */
     const verdicting = has("verdict-label") || loaded.hooks.verdict !== undefined
@@ -577,7 +579,7 @@ export const resolveDefinition = async (opts: Record<string, unknown>, name: str
             .some((t) => t.names.has("prompt")) ? "optional" : "ignored"
 
     return {
-        name, title, description, type, workdir, lifecycles, unclaimed, model,
+        name, title, description, type, workdir, lifecycles, unclaimed, model, advisor,
         serial:  flag("serial"),
         state:   { incoming, activity, success, failure, phase, passed, verdict: verdicts },
         tag:     {

@@ -15,6 +15,7 @@
 \[`-d`|`--tempdir` *dir*\]
 \[`-m`|`--mode` `judge`|`qualify`\]
 \[`-M`|`--model` *model*\]
+\[`--advisor` *model*\]
 \[`--`*group*`-`*item* *value* \[...\]\]
 \[`-f`|`--foreground`\]
 
@@ -216,6 +217,13 @@ All other options belong to the sub-commands (see **COMMANDS**).
       `Effort:` size (`XS`, `S`, `M`, `L`, `XL`, or `*` for all other
       tasks), see `ase-agent-adhoc`(1). Generic default: the default
       model of the agent tool. Built-in: none.
+
+    - \[`--advisor` *model*\]: The advisor model of the agent tool
+      (unsupported by `copilot` and `codex`): a model for all tasks, or
+      comma-separated *size*`=`*model* pairs per `Effort:` size, like
+      for `--model`, see `ase-agent-adhoc`(1). Generic default: the
+      advisor model configured in the agent tool, if any. Built-in:
+      none.
 
     - \[`--params` *name*`=`*value*\]: The value of a parameter
       declared by the definition (repeatable). Built-in: none declared.
