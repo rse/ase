@@ -191,7 +191,7 @@ ChangeLog
 -   IMPROVEMENT [code]: Task Listing Without Reading the Attachments
     The file task store lists a task plan by reading its file up to its first attachment only, and
     caches the entry by the inode, modification time, and size of the file, so large attachments
-    no longer hold the store lock for seconds and starve the agents of a fleet (#165).
+    no longer hold the store lock for seconds and starve the agents of a fleet.
 
 -   IMPROVEMENT [code]: Abbreviated Commit Ids in the Attachment Tabs of the Task Boards
     The attachment tabs of both task boards abbreviate the full commit ids of the change set
@@ -265,16 +265,16 @@ ChangeLog
 -   BUGFIX [code]: Longer Wait for the Lock of the File Task Store
     The cross-process lock of the file task store is awaited for up to 30 seconds instead of about
     10 seconds, so agents of a busy fleet no longer lose processing logs or fail their settling on
-    `Lock file is already being held` (#165).
+    `Lock file is already being held`.
 
 -   BUGFIX [code, docs]: Fleet Startup Survives Transient Agent Failures
     An agent of `ase agent fleet start` failing to start is started again up to two more times,
     after a delay of 1 resp. 2 seconds, before the fleet stops all members again, so a transient
-    failure like `ELOCKED` of a busy task store no longer aborts the entire fleet (#165).
+    failure like `ELOCKED` of a busy task store no longer aborts the entire fleet.
 
 -   BUGFIX [code]: Wrapped Frontmatter Values in the Terminal Task Dialog
     The task dialog of `ase task board` wraps long frontmatter values like `Tags:` onto continuation
-    lines indented under the value column, instead of cutting them off with an ellipsis (#172).
+    lines indented under the value column, instead of cutting them off with an ellipsis.
 
 -   REFACTOR [code]: Surface State of Terminal Task Board as Sub-Hook
     The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and
@@ -583,7 +583,7 @@ ChangeLog
 
 -   BUGFIX [code]: Downloadable Binary Attachments in the Web Task Board
     The sandboxed plan frame of the task dialog grants `allow-downloads`, so the download link of
-    a binary attachment saves the file in Chromium and Firefox, too (#141).
+    a binary attachment saves the file in Chromium and Firefox, too.
 
 -   BUGFIX [code, docs]: Immediate Recovery of Crashed Agents Restarted by the Fleet
     A run whose recorded process is provably dead is recovered right away, independent of its
