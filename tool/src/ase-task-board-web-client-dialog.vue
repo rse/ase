@@ -103,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from "vue"
+import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue"
 import TaskTitle from "./ase-task-board-web-client-title.vue"
 import Chat from "./ase-task-board-web-client-chat.vue"
 import {
@@ -111,7 +111,7 @@ import {
     surface, setSplit, SHARE_MIN, SHARE_MAX, openTask, closeTask, selectTab, updateTabScroll, themed
 } from "./ase-task-board-web-client-model"
 import {
-    editorEl, startEdit, saveEdit, stopEdit, leaveEdit, discardEdit, restoreDraft, dropDraft
+    editorEl, startEdit, saveEdit, stopEdit, leaveEdit, discardEdit, restoreDraft, dropDraft, revealEdit
 } from "./ase-task-board-web-client-editor"
 import { chatTask, chatFocused, toggleChat, taskChat } from "./ase-task-board-web-client-chat"
 import { vHintBreaks, onHintDown, onHintClick, hintOrder, hintDividers, pressOf, type Hint } from "./ase-task-board-web-client-control"
@@ -197,6 +197,58 @@ const splitDown = (ev: PointerEvent) => {
     bar.addEventListener("pointerup",     up)
     bar.addEventListener("pointercancel", up)
 }
+
+/*  while a text field (like the task plan editor or the chat) is focused, let the task dialog follow the visual
+    viewport, whose height the on-screen keyboard reduces (and whose top Safari moves while typing) without changing
+    the layout viewport, and keep the cursor of the task plan editor in view (all but while both viewports are the same),
+    where a removed text field (like the one of a closed task plan editor) loses its focus without a "focusout"  */
+const isTextField = (el: EventTarget | null) =>
+    el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)
+const followViewport = () => {
+    const vv   = window.visualViewport!
+    const root = document.documentElement.style
+    if (!isTextField(document.activeElement))
+        stopViewport()
+    else if (vv.height < window.innerHeight || vv.offsetTop > 0) {
+        root.setProperty("--dlg-top",    `${vv.offsetTop + vv.height * 0.015}px`)
+        root.setProperty("--dlg-height", `${vv.height * 0.97}px`)
+        requestAnimationFrame(revealEdit)
+    }
+    else {
+        root.removeProperty("--dlg-top")
+        root.removeProperty("--dlg-height")
+    }
+}
+const onFocusIn = (ev: FocusEvent) => {
+    if (!isTextField(ev.target) || window.visualViewport === null)
+        return
+    window.visualViewport.addEventListener("resize", followViewport)
+    window.visualViewport.addEventListener("scroll", followViewport)
+    followViewport()
+}
+const stopViewport = () => {
+    window.visualViewport?.removeEventListener("resize", followViewport)
+    window.visualViewport?.removeEventListener("scroll", followViewport)
+    document.documentElement.style.removeProperty("--dlg-top")
+    document.documentElement.style.removeProperty("--dlg-height")
+}
+const onFocusOut = (ev: FocusEvent) => {
+    if (!isTextField(ev.relatedTarget))
+        stopViewport()
+}
+watch(task, (t) => {
+    if (t === null)
+        stopViewport()
+})
+onMounted(() => {
+    document.addEventListener("focusin",  onFocusIn)
+    document.addEventListener("focusout", onFocusOut)
+})
+onBeforeUnmount(() => {
+    document.removeEventListener("focusin",  onFocusIn)
+    document.removeEventListener("focusout", onFocusOut)
+    stopViewport()
+})
 
 /*  restore the scroll position of the document of the selected tab once it is loaded  */
 const restorePlanScroll = () => {

@@ -289,6 +289,11 @@ ChangeLog
     their key, the header carries theme and login URL buttons, and a finger scrolls resp. focuses
     the task chat.
 
+-   IMPROVEMENT [code, docs]: Task Dialog Fitting Above the On-Screen Keyboard
+    While a text field has the focus, the task dialog of the web board fits into the part of the
+    page left by the on-screen keyboard, keeping the editor cursor in view, and the task chat is
+    shown beside the task plan already from a window width of 1024 pixels (an iPad in landscape).
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop
