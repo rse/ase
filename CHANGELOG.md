@@ -267,6 +267,11 @@ ChangeLog
     10 seconds, so agents of a busy fleet no longer lose processing logs or fail their settling on
     `Lock file is already being held`.
 
+-   BUGFIX [code]: Wait for the Lock of the Configuration Files
+    The cross-process lock of a configuration file is awaited for up to two seconds instead of
+    failing at once, so concurrent hooks, MCP tools, and agents no longer fail with
+    `Lock file is already being held`.
+
 -   BUGFIX [code, docs]: Fleet Startup Survives Transient Agent Failures
     An agent of `ase agent fleet start` failing to start is started again up to two more times,
     after a delay of 1 resp. 2 seconds, before the fleet stops all members again, so a transient
