@@ -46,8 +46,8 @@ export class Markdown {
                     enter fenced mode, and emit the opener verbatim  */
                 flush()
                 inFence  = true
-                fenceCh  = m[1]![0]!
-                fenceLen = m[1]!.length
+                fenceCh  = m[1][0]
+                fenceLen = m[1].length
                 result += line + nl
             }
             else if (inFence) {
@@ -55,7 +55,7 @@ export class Markdown {
                     closing fence line, leave fenced mode  */
                 result += line + nl
                 const c = line.match(/^\s*(`{3,}|~{3,})\s*$/)
-                if (c && c[1]![0] === fenceCh && c[1]!.length >= fenceLen)
+                if (c !== null && c[1][0] === fenceCh && c[1].length >= fenceLen)
                     inFence = false
             }
             else

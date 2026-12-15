@@ -301,6 +301,7 @@ const pct = (count: number, parts: { count: number }[]) => {
     const total = parts.reduce((n, p) => n + p.count, 0)
     return `${total > 0 ? Math.round(count / total * 100) : 0}%`
 }
+
 /*  the maxima of the time and cost columns  */
 const maxTime = computed(() => Math.max(usage.value.timeAI, usage.value.timeHR, usage.value.timeReal))
 const maxCost = computed(() => Math.max(usage.value.costAI, usage.value.costHR))

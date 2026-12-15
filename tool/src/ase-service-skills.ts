@@ -54,9 +54,7 @@ export class Skills {
     private static readonly cratesQueue = new PQueue({ concurrency: 1, interval: 1000, intervalCap: 1 })
 
     /*  fetch the full registry packument for a single package  */
-    private static async fetchPackument (name: string): Promise<{
-        version: string, created: string, updated: string, repository: string, deps: number | "N.A."
-    }> {
+    private static async fetchPackument (name: string): Promise<ComponentMeta> {
         try {
             const pkg = await pacote.packument(name, { fullMetadata: true }) as unknown as {
                 "dist-tags"?: { latest?: string }
@@ -175,9 +173,7 @@ export class Skills {
         released (preferably stable) version, which overrides the latest version.
         The latest POM is then downloaded directly from the repo to extract the
         SCM/project URL.  */
-    private static async fetchMavenInfo (coord: string): Promise<{
-        version: string, created: string, updated: string, repository: string, deps: number | "N.A."
-    }> {
+    private static async fetchMavenInfo (coord: string): Promise<ComponentMeta> {
         const [ groupId, artifactId ] = coord.split(":", 2)
         if (groupId === undefined || artifactId === undefined || groupId === "" || artifactId === "")
             return { version: "", created: "", updated: "", repository: "", deps: "N.A." }
@@ -339,9 +335,7 @@ export class Skills {
         version, the earliest upload of its files ("updated") resp. of all release
         files ("created"), the repository from the project URLs (preferring the
         source/repository/code keys), and the direct, non-extra `requires_dist`  */
-    private static async fetchPyPIInfo (name: string): Promise<{
-        version: string, created: string, updated: string, repository: string, deps: number | "N.A."
-    }> {
+    private static async fetchPyPIInfo (name: string): Promise<ComponentMeta> {
         try {
             type PyPIFile = { upload_time_iso_8601?: string }
             const pkg = await Skills.httpLimit(() => ofetch<{
@@ -777,13 +771,9 @@ export class Skills {
         const lifespan   = (!Number.isNaN(cMs) && !Number.isNaN(uMs)) ? Math.max(1, uMs - cMs) : 1
         const recentness = !Number.isNaN(uMs) ? 0.5 ** (Math.max(0, (now - uMs) / msPerDay) / halfLife) : 0.5
         let rank = d * s * lifespan * recentness
-        /*  hard, caller-tunable staleness penalty on top of the soft
-            `recentness` decay: unlike the smooth exp-decay above, this is a
-            two-tier *cliff* keyed off the `staleMonths` threshold. Past the
-            first tier (`staleMonths`) the rank is cut to `0.3x`, past the
-            second tier (`2 x staleMonths`, i.e. long abandoned) to `0.1x`.
-            A component below the first tier -- or one whose `updated` date
-            is unknown -- is left unpenalized.  */
+
+        /*  hard staleness cliff on top of the soft decay: 0.3x past `staleMonths`,
+            0.1x past twice it, and none for an unknown `updated` date  */
         if (!Number.isNaN(uMs)) {
             const ageMonths = (now - uMs) / msPerDay / 30
             if (ageMonths > 2 * staleMonths)
@@ -791,13 +781,9 @@ export class Skills {
             else if (ageMonths > staleMonths)
                 rank *= 0.3
         }
-        /*  small-scope dependency-weight penalty: for a narrow, self-
-            contained need, dragging in a heavy dependency tree is usually
-            the wrong call, so each real component is demoted in proportion
-            to its own number of *direct* dependencies (`1 / (1 + deps)`).
-            A zero-dep component is left unpenalized; an unknown `deps` count
-            (`"N.A."`) is treated neutrally. This only applies when the
-            caller flags the need as small-scope.  */
+
+        /*  for a small-scope need, demote a component by its number of
+            direct dependencies (an unknown count is treated neutrally)  */
         if (smallScope && typeof deps === "number")
             rank *= 1 / (1 + deps)
         return rank
@@ -891,7 +877,7 @@ export class SkillsMCP {
                 components: z.array(z.string())
                     .describe("List of package names (NPM), Maven coordinates `groupId:artifactId` (Java/Kotlin/Scala), " +
                         "distribution names (PyPI), crate names (Rust), module paths (Go), or package ids (NuGet)"),
-                staleMonths: z.number().optional()
+                staleMonths: z.number().positive().optional()
                     .describe("Staleness threshold in months (default 18); a release older than this is rank-penalized"),
                 smallScope: z.boolean().optional()
                     .describe("If true, penalize each component by its direct-dependency count (small-scope need)")

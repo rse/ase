@@ -467,7 +467,7 @@ export class DefinedCore {
                     { cmd: `${entry.skill}${text !== "" ? ` ${text}` : ""}`, resume } :
                     { prompt: text, resume })
             }
-            const env      = this.env(task, work.cwd)
+            const env = this.env(task, work.cwd)
             for (const cmd of this.def.prepare) {
                 try {
                     await shellJob(cmd, work.cwd, env, log)

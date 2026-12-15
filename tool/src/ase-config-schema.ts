@@ -262,7 +262,7 @@ export const configDescriptions: Record<string, string> = {
                                       "or \"native\" for the own file viewer of Claude Code.",
     "agent.open.line":                "The command opening a pressed file link with a line of the agent output, with \"%s\" for the " +
                                       "file and \"%d\" for the line.",
-    "telemetry.enabled":             "Whether the AI usage accounting is enabled as a whole.",
+    "telemetry.enabled":              "Whether the AI usage accounting is enabled as a whole.",
     "telemetry.implicit":             "Whether the usage of an interactive session is also accounted onto its active task while the " +
                                       "task is unassigned.",
     "telemetry.service.port":         "The port (1024-65535) of the per-user OTLP ingress on 127.0.0.1.",
@@ -282,7 +282,7 @@ export const configDescriptions: Record<string, string> = {
     "board.tui.color.signal":         "The color of the signal role of the terminal board: \"default\", a color name, \"#rrggbb\", " +
                                       "\"ansi256(<n>)\", or \"rgb(<r>,<g>,<b>)\".",
     "board.tui.editor.keymap":        "The key bindings of the task plan editor of the terminal board.",
-    "board.web.color.dim":           "The base color of the dim role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
+    "board.web.color.dim":            "The base color of the dim role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
     "board.web.color.normal":         "The base color of the normal role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
     "board.web.color.accent":         "The base color of the accent role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
     "board.web.color.signal":         "The base color of the signal role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
@@ -572,9 +572,8 @@ export const configSchema = v.nullish(v.strictObject({
 /*  schema for the session-scoped internal "state.yaml", carrying the machine-local
     runtime state shared between the hooks, the MCP server, and the skills, which is
     intentionally not part of the user-facing configuration: "basedir" is the project
-    directory, "task" is the id of the active
-    task, "skill" is the id of the active edit-capable skill, and "headless"
-    whether the session is a headless one of an agent  */
+    directory, "task" is the id of the active task, "skill" is the id of the active
+    edit-capable skill, and "headless" whether the session is a headless one of an agent  */
 export const sessionStateSchema = v.nullish(v.strictObject({
     basedir:  v.optional(v.pipe(v.string(), v.minLength(1))),
     task:     v.optional(v.pipe(v.string(), v.minLength(1))),

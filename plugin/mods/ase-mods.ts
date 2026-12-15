@@ -165,7 +165,9 @@ export const register: Register = (on, options) => {
             await $.tool.register(IMAGE)
             terminal = true
             if (kept !== undefined)
-                void task.restore(kept, banding($))
+                task.restore(kept, banding($)).catch(() => {
+                    /*  ignore a task band which cannot be restored  */
+                })
             if (await probed) {
                 await $.tool.register(DIAGRAM)
                 thumb.start({
@@ -284,7 +286,9 @@ export const register: Register = (on, options) => {
         ahead of the start of the session waits for it), without holding the event  */
     on("state.set", { plugin: "ase", key: "taskBand" }, ($, e, next) => {
         if (terminal)
-            void task.restore(e.value, banding($))
+            task.restore(e.value, banding($)).catch(() => {
+                /*  ignore a task band which cannot be restored  */
+            })
         else
             kept = e.value
         return next(e)
@@ -400,7 +404,7 @@ export const register: Register = (on, options) => {
         manual.track(box.text)
         if (shown() !== undefined)
             manual.reset()
-        const hinted = await hint.track(box.text, { read, tuning: tuning($) })
+        const hinted   = await hint.track(box.text, { read, tuning: tuning($) })
         const adjusted = adjust.track(box.text)
         if (shown() !== undefined || grill.track(box.text) || band !== undefined || paged || manual.active() || hinted
             || adjusted)
@@ -609,7 +613,7 @@ export const register: Register = (on, options) => {
             hint.reset()
             thumb.reset()
         }
-        if (text !== undefined)
+        else
             $.prompt.fill({ text }).catch(() => {
                 /*  ignore a prompt which is no longer accessible  */
             })

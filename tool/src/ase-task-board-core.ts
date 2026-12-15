@@ -1041,7 +1041,7 @@ export const badgesOf = (card: Card, state: AgentsState | null, busy: AgentPrese
         return busy.map((agent) => ({ icon: "⚉", name: clean(agent.name) }))
     if (card.assignee === "")
         return []
-    const agent = state?.agents.some((a) => a.name === card.assignee) ?? false
-    return [ { icon: agent ? "⚉" : "☺", name: clean(card.assignee) } ]
+    const isAgent = state?.agents.some((a) => a.name === card.assignee) ?? false
+    return [ { icon: isAgent ? "⚉" : "☺", name: clean(card.assignee) } ]
 }
 

@@ -143,7 +143,7 @@ export class Task {
                 const { scheme, id } = await client.newId(title, proposal, taken)
                 return { scheme, id, match: TaskFormat.parseIdScheme(scheme).match }
             }
-            catch (err) {
+            catch (err: unknown) {
                 if (err instanceof Core.Problem && err.status === 422)
                     throw new Error(`task: ${err.message}`, { cause: err })
                 throw err
@@ -332,8 +332,8 @@ export class Task {
             desc: a.Desc ?? "",
             ...(a.Created  !== undefined ? { created:  a.Created  } : {}),
             ...(a.Modified !== undefined ? { modified: a.Modified } : {}),
-            ...(a.File !== undefined ? { file: a.File } : {}),
-            ...(a.Data !== undefined ? { data: a.Data } : {})
+            ...(a.File     !== undefined ? { file:     a.File     } : {}),
+            ...(a.Data     !== undefined ? { data:     a.Data     } : {})
         }))
     }
 
@@ -608,7 +608,7 @@ export class Task {
             try {
                 states = TaskFormat.resolveStates(client.lifecycle, include, exclude)
             }
-            catch (err) {
+            catch (err: unknown) {
                 throw new Error(`task: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
             }
             return { items: Task.withEffort(await client.list("header")), known: client.lifecycle.states, states }
@@ -650,7 +650,7 @@ export class Task {
         try {
             idscheme = await Task.idScheme(log)
         }
-        catch (err) {
+        catch (err: unknown) {
             log.write("warning", `task: cannot check task id "${id}" against the task id scheme: ` +
                 `${err instanceof Error ? err.message : String(err)}`)
             return ""

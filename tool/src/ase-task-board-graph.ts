@@ -245,11 +245,11 @@ export type TextGrid = { W: number, H: number, chars: string[][], tones: string[
 export const textGrid = (layout: GraphLayout): TextGrid => {
     const W = layout.width + 2
     const H = layout.height + 1
-    const grid = (fill: number) => Array.from({ length: H }, () => new Array<number>(W).fill(fill))
+    const grid = <T>(fill: T) => Array.from({ length: H }, () => new Array<T>(W).fill(fill))
     return {
         W, H,
-        chars: Array.from({ length: H }, () => new Array<string>(W).fill(" ")),
-        tones: Array.from({ length: H }, () => new Array<string>(W).fill("")),
+        chars: grid(" "),
+        tones: grid(""),
         mask:  grid(0),
         dash:  grid(0)
     }

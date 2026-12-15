@@ -220,7 +220,7 @@ const fetchKev = async (warn: (message: string) => void): Promise<KevCatalog> =>
             cache = { time: parsed.time, data: parsed.data }
     }
     catch {
-        cache = null
+        /*  no or unreadable cache  */
     }
     if (cache !== null && Math.abs(Date.now() - cache.time) < KEV_TTL_MS)
         return cache.data

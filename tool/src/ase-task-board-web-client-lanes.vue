@@ -118,7 +118,7 @@ const laneAt = (ev: PointerEvent) =>
     document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("#board .lane[data-status]")?.dataset.status ?? null
 const release = () => {
     press?.ghost?.remove()
-    if (press?.hold !== null && press?.hold !== undefined)
+    if (press !== null && press.hold !== null)
         clearTimeout(press.hold)
     press = null
 }

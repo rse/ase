@@ -75,8 +75,7 @@ export default {
             success:   { criterion: [ "exit", "clean" ] },
             hooks:     {
                 /*  estimate only a task awaiting its effort estimation  */
-                ready: (task, ctx) =>
-                    estimable(task, ctx),
+                ready: estimable,
 
                 /*  the estimation succeeded only with a valid effort estimation  */
                 success: (task, _result, ctx) =>

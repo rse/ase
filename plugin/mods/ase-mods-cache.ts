@@ -60,6 +60,10 @@ const RESCUE    = 15 * 1000
 /*  the title of the band above the prompt  */
 const TITLE = "[ ⧉ ASE: Cache Escalation ]"
 
+/*  the colors of an informing resp. alarming cache state  */
+const INFORM = "ansi256(4)"
+const ALARM  = "ansi256(1)"
+
 /*  the prompts of a plain ping and of a recapping ping, both asking for haste
     (instead of an "effort", which would cost the cache)  */
 const PING  = "ASE cache controller keep-alive ping. You have no tools. " +
@@ -399,6 +403,7 @@ export const modCacheControl = () => {
         S.activity  = 0
         S.model     = ""
         S.uncached  = false
+        S.colds     = []
         S.rebased   = false
         S.softUsed  = false
         S.softPings = 0
@@ -555,14 +560,14 @@ export const modCacheControl = () => {
                     lines.push(Box({ flexDirection: "row", children: [
                         Text({ children: "▶ recap: " }),
                         Text({ bold: true, children: `${name}:` }),
-                        Text({ color: "ansi256(4)", children: ` ${value}` })
+                        Text({ color: INFORM, children: ` ${value}` })
                     ] }))
         }
         let hints = `/${COMMAND.name} ${COMMAND.argumentHint}: start custom HARD auto-warm`
         if (hard) {
             lines.push(Box({ flexDirection: "row", children: [
                 Text({ children: "⛁ cache:" }),
-                Text({ color: "ansi256(4)", bold: true,
+                Text({ color: INFORM, bold: true,
                     children: ` ${ball()} warm ⏱ ${minutes(coldIn())} left` }),
                 Text({ children: ` ▶ auto-warmed until ${clock(S.until)}` })
             ] }))
@@ -579,10 +584,10 @@ export const modCacheControl = () => {
         else if (st === "cooling") {
             lines.push(Box({ flexDirection: "row", children: [
                 Text({ children: "⛁ cache:" }),
-                Text({ color: "ansi256(1)", bold: true,
+                Text({ color: ALARM, bold: true,
                     children: ` ${ball()} cooling ⏱ ${minutes(left())} left` }),
                 Text({ children: " ▶ next prompt: " }),
-                Text({ color: "ansi256(1)", bold: true, children: `rewrites ${tokens(S.ctx)} tokens` })
+                Text({ color: ALARM, bold: true, children: `rewrites ${tokens(S.ctx)} tokens` })
             ] }))
 
             /*  offer the HARD auto-warm only while a ping still reaches the cache,
@@ -611,7 +616,7 @@ export const modCacheControl = () => {
         }
         else {
             /*  alarm in red only for a big cache, else just inform in blue  */
-            const color = S.ctx >= settings.threshold ? "ansi256(1)" : "ansi256(4)"
+            const color = S.ctx >= settings.threshold ? ALARM : INFORM
             lines.push(Box({ flexDirection: "row", children: [
                 Text({ children: "⛁ cache:" }),
                 Text({ color, bold: true,

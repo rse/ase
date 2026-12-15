@@ -528,7 +528,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         setAssign(null)
         const to = name.trim()
         track({ text: "assigning task", id, suffix: `to ${to === "" ? "none" : to}` }, client.assign(id, to)).then((result) => {
-            setNotice(`task "${id}" assigned from "${result.from || "(nobody)"}" to "${result.to === "" ? "(nobody)" : result.to}"` +
+            setNotice(`task "${id}" assigned from "${result.from === "" ? "(nobody)" : result.from}" to "${result.to === "" ? "(nobody)" : result.to}"` +
                 (result.warning !== "" ? ` -- warning: ${result.warning}` : ""))
         }).catch((err: unknown) => {
             setNotice(`assigning task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -837,8 +837,8 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     }
 
     /*  the graph navigation order: by level, then by creation time  */
-    const nodes = [ ...board.cards.values() ].sort((a, b) =>
-        board.levels.get(a.id)! - board.levels.get(b.id)! || byCreation(a, b))
+    const nodes = React.useMemo(() => [ ...board.cards.values() ].sort((a, b) =>
+        board.levels.get(a.id)! - board.levels.get(b.id)! || byCreation(a, b)), [ board ])
 
     /*  the board is dimmed while a dialog or popup is shown (incl. the busy popup)  */
     const dim = dialog !== null || confirm !== null || transfer !== null || assign !== null || prompt !== null || newChat !== null

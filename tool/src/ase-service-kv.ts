@@ -239,8 +239,7 @@ export class KVMCP {
                     if (tx) {
                         if (snapshot !== null)
                             KV.restore(snapshot)
-                        for (let i = 0; i < results.length; i++)
-                            results[i] = "ROLLED-BACK"
+                        results.fill("ROLLED-BACK")
                         results.push(`ERROR: ${message}`)
                         return { isError: true, content: [ { type: "text", text: JSON.stringify(results) } ] }
                     }

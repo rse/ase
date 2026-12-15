@@ -154,7 +154,7 @@ export abstract class PhaseAgent extends Agent {
     protected passes (pred: AgentItem, status: string, _item: AgentItem): boolean {
         const lifecycle = this.lifecycle!
         const { success, passed } = this.states
-        const index = (status: string) => lifecycle.states.indexOf(status)
+        const index = (state: string) => lifecycle.states.indexOf(state)
         const tags  = tagsOf(pred.keys)
         if (status === success)
             return !tags.includes(`${this.tag}:active`) && !tags.includes(`${this.tag}:failed`)
@@ -408,7 +408,8 @@ export abstract class PhaseAgent extends Agent {
         tagged plain or labeled, unassigned, and kept, a task still held in the phase (see "held")
         returns untagged (and with its previous assignee) into its "incoming" state of the claim
         on interrupt and is otherwise tagged plain or labeled, unassigned, and moved into the
-        state of the outcome (where "statePrevious" restores its "incoming" state of the claim), where a task already in the "success" state, but whose
+        state of the outcome (where "statePrevious" restores its "incoming" state of the claim),
+        where a task already in the "success" state, but whose
         finishing failed (e.g. one already "INTEGRATED" resp. "IMPLEMENTED" by the
         skill, but whose publishing of the merge resp. of the changeset branch was
         rejected), and a task whose outcome is not reachable from its state, is

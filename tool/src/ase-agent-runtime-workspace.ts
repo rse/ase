@@ -20,6 +20,7 @@ import {
     gitWorktreeDetached, worktreeId, safeName, contextDir, worktreeName, gitClean, gitChangesetDiff
 }                                   from "./ase-agent-runtime-exec.js"
 import type { TempDir }             from "./ase-agent-runtime-exec.js"
+import { attachMatches }            from "./ase-agent-definition-schema.js"
 
 /*  the holders ("<agent>:<task>") of the Git working copies and branches used exclusively during
     the processing of a task by any agent of this process (see "AgentWorkspace.holdRoot" and
@@ -346,9 +347,9 @@ export class AgentWorkspace {
         const dir = Worktree.dir(`${worktreeId(task.id)}-${suffix}`, true, true, root)
         await gitWorktreeDetached(root, dir, source.name)
         return {
-            cwd:  root,
-            dirs: [ dir ],
-            sourceDir: dir,
+            cwd:               root,
+            dirs:              [ dir ],
+            sourceDir:         dir,
             changesetWorktree: "",
             cleanup: async (log: AgentLog) => {
                 await gitWorktreeRemove(root, dir)
@@ -549,8 +550,8 @@ export class AgentWorkspace {
         else if (changeset.type === "attachment") {
             /*  materialize the change set attachment in a temporary worktree,
                 detached at the commit it is based on, staged for the review  */
-            const kind = new RegExp(`^text/x-diff\\s*;.*\\bkind\\s*=\\s*"?${changeset.name}"?\\s*(?:;|$)`, "i")
-            const attachment = (await Task.attachments(this.log, task.id)).filter((att) => kind.test(att.type)).pop()
+            const spec       = { mime: "text/x-diff", kind: changeset.name }
+            const attachment = (await Task.attachments(this.log, task.id)).findLast((att) => attachMatches(spec, att.type))
             if (attachment?.data === undefined)
                 throw new Error(`agent: no change set attachment "${changeset.name}" exists`)
             const base = /\bbase\s+([0-9a-f]+)\b/.exec(attachment.desc)?.[1] ?? "HEAD"
@@ -679,9 +680,9 @@ export class AgentWorkspace {
             return diff !== "" ? { desc: `base ${fork}, merged ${after}`, diff } : null
         }
         return {
-            cwd:  root,
-            dirs: dirs.filter((dir) => dir !== ""),
-            sourceDir: "",
+            cwd:               root,
+            dirs:              dirs.filter((dir) => dir !== ""),
+            sourceDir:         "",
             changesetWorktree: context,
             ...(before !== "" ? { snapshot: capture } : {}),
             finish: async (log: AgentLog) => {

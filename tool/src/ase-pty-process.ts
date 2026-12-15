@@ -58,17 +58,6 @@ const BUSY_MS  = 15 * 1000
 /*  the longest a started session waits for a client to tell its terminal size before its program starts  */
 const START_MS = 5 * 1000
 
-/*  whether the optional dependency "node-pty" is installed (without loading it)  */
-export const ptyInstalled = (): boolean => {
-    try {
-        createRequire(import.meta.url).resolve("node-pty/package.json")
-        return true
-    }
-    catch {
-        return false
-    }
-}
-
 /*  the environment of a program in a terminal emulator of ASE (the task chat of the web board and
     the panes of the terminal board): without the identity of the terminal which launched ASE,
     and with all colors (as all these emulators are emulating xterm)  */

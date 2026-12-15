@@ -53,8 +53,8 @@ export const parseColor = (value: string): Color | null => {
     }
     m = /^rgba?\(\s*([\d.]+%?)\s*[,\s]\s*([\d.]+%?)\s*[,\s]\s*([\d.]+%?)\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$/.exec(text)
     if (m !== null) {
-        const num = (s: string, max: number) => s.endsWith("%") ? Number.parseFloat(s) / 100 * max : Number.parseFloat(s)
-        const ch  = (s: string) => Math.max(0, Math.min(255, Math.round(num(s, 255))))
+        const num   = (s: string, max: number) => s.endsWith("%") ? Number.parseFloat(s) / 100 * max : Number.parseFloat(s)
+        const ch    = (s: string) => Math.max(0, Math.min(255, Math.round(num(s, 255))))
         const alpha = m[4] !== undefined ? Math.max(0, Math.min(1, num(m[4], 1))) : 1
         return { rgb: [ ch(m[1]!), ch(m[2]!), ch(m[3]!) ], alpha }
     }
@@ -107,7 +107,7 @@ export const confineColors = (svg: string, palette: string[]): string => {
         }
         return mapped
     }
-    const PROPS = "--[\\w-]+|fill|stroke|color|stop-color|flood-color|lighting-color|background-color|background"
+    const PROPS        = "--[\\w-]+|fill|stroke|color|stop-color|flood-color|lighting-color|background-color|background"
     const declarations = (css: string) => css.replace(
         new RegExp(`((?:^|[;{\\s])(?:${PROPS})\\s*:\\s*)([^;{}!]*?)(?=\\s*(?:!important\\s*)?(?:[;}]|$))`, "g"),
         (_, prefix: string, value: string) => `${prefix}${nearest(value)}`)

@@ -72,6 +72,7 @@ export const discoverKinds = (log: Log, reserved: string[]): DefinitionKind[] =>
             entries = fs.readdirSync(dir)
         }
         catch (_err) {
+            /*  no (readable) definition directory  */
             continue
         }
         const seen = new Set<string>()
@@ -348,7 +349,7 @@ const loadDefinitionFile = async (file: string): Promise<LoadedDefinition> => {
         if (/\.ya?ml$/i.test(file))
             data = YAML.parse(fs.readFileSync(file, "utf8"))
         else if (/\.(?:[cm]?js|m?ts)$/i.test(file)) {
-            if (/ts$/i.test(file) && !(process.features as { typescript?: unknown }).typescript)
+            if (/ts$/i.test(file) && !process.features.typescript)
                 throw new Error("TypeScript requires the type stripping of Node.js (Node.js 22.18.0 or newer)")
             const mod = await import(pathToFileURL(file).href) as { default?: unknown }
             data = typeof mod.default === "function" ? await (mod.default as () => unknown)() : mod.default

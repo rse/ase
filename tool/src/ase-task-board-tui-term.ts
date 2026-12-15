@@ -220,8 +220,8 @@ export const paneLines = (columns: number, rows: number, width: number, chat: bo
     const rules   = [ { row: body.y - 1 }, { row: body.y + body.h } ] as { row: number, from?: number }[]
     if (pane !== null && divider === null)
         rules.push({ row: plan.y + plan.h }, { row: pane.bar.y + 1 })
-    else if (pane !== null)
-        rules.push({ row: pane.bar.y + 1, from: divider! })
+    else if (pane !== null && divider !== null)
+        rules.push({ row: pane.bar.y + 1, from: divider })
     return linesOf(body, 0, rows, divider, rules)
 }
 export const windowLines = (columns: number, rows: number): Lines => {

@@ -137,9 +137,11 @@ const parseAliasData = (text: string, file: string): AliasData => {
     return { alias: { ...out.alias }, option, default: { ...out.default } }
 }
 
-/*  the bundled ASE skills (see the "build-plugin" build step), or null if not bundled  */
+/*  the directory of the bundled ASE skills (see the "build-plugin" build step)  */
 const skillsDir = (): string =>
     path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), "plugin", "skills")
+
+/*  the names of the bundled ASE skills, or null if not bundled  */
 export const bundledSkills = (): string[] | null => {
     try {
         return fs.readdirSync(skillsDir()).filter((entry) => skillNameRe.test(entry))
@@ -223,7 +225,7 @@ export class Aliases {
 
     /*  load the alias files of both scopes  */
     static load (): Aliases {
-        const files = { user: null, project: null } as Record<AliasScope, { file: string, data: AliasData } | null>
+        const files: Record<AliasScope, { file: string, data: AliasData } | null> = { user: null, project: null }
         for (const scope of aliasScopes) {
             const file = aliasFile(scope)
             if (file !== null)

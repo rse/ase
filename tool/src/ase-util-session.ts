@@ -554,11 +554,7 @@ export const session = async (opts: SessionOptions = {}): Promise<SessionRecord>
     }
 
     /*  read all transcript files and merge their results  */
-    const counts = Object.fromEntries(sessionKinds.map((kind) => [ kind, 0 ])) as Record<SessionKind, number>
-    const r: SessionRecord = {
-        tool, id: sid, cwd: "", version: "", start: "", end: "", models: [], usage: null,
-        files, counts, total: 0, offset: 0, events: [], warnings
-    }
+    const r: SessionRecord = { ...makeState(tool).record, id: sid, files, warnings }
     const models      = new Set<string>()
     const claudeUsage = new Map<string, SessionUsage>()
     const keyed       = [] as { key: string, event: SessionEvent }[]

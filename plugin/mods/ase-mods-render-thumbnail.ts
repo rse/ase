@@ -36,7 +36,7 @@ const PIXELS   = [ 640, 480, 320, 240, 160 ]
 const QUICK    = 320
 const BUDGET   = 512 * 1024
 const TOTAL    = 1792 * 1024
-const FORMATS = /\.(?:png|jpe?g|gif)$/i
+const FORMATS  = /\.(?:png|jpe?g|gif)$/i
 const ATTEMPTS = 3
 const KEEP     = 32
 const BAND     = 0.25
@@ -151,7 +151,7 @@ export const modRenderThumbnail = () => {
         pictures with the index of the one sent again next  */
     let folder: { session: string, path: string } | undefined
     let root:   string | undefined
-    let key:    string | undefined = ""
+    let polled: string | undefined = ""
     let tiles:  Tile[] = []
     let active: number | undefined
     const thumbs   = new Map<string, Thumb | null>()
@@ -219,7 +219,7 @@ export const modRenderThumbnail = () => {
                     break
                 thumbs.delete(old)
             }
-            key = undefined
+            polled = undefined
             poke()
         }
         const fail = () => {
@@ -281,7 +281,7 @@ export const modRenderThumbnail = () => {
             }
             const numbers = [ ...new Set(tags.map((m) => Number(m[1]))) ]
             const id      = numbers.join(",")
-            if (id === key)
+            if (id === polled)
                 return
             const dir     = numbers.length > 0 ? await locate(engine) : undefined
             const entries = dir !== undefined ? await engine.entries(dir).catch(() => []) : []
@@ -294,7 +294,7 @@ export const modRenderThumbnail = () => {
                     prepare(dir, n, entry.name, engine)
                 return { n, thumb: thumbs.get(file) }
             })
-            key = list.every((tile) => tile.thumb !== undefined) ? id : undefined
+            polled = list.every((tile) => tile.thumb !== undefined) ? id : undefined
             const changed = list.length !== tiles.length
                 || list.some((tile, i) => tile.n !== tiles[i]!.n || tile.thumb !== tiles[i]!.thumb)
             tiles = list
@@ -372,7 +372,7 @@ export const modRenderThumbnail = () => {
 
     /*  drop the tiles once the prompt is submitted  */
     const reset = (): void => {
-        key     = ""
+        polled  = ""
         tiles   = []
         active  = undefined
         mounted = []

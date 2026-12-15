@@ -19,6 +19,9 @@ import { SetupSettings } from "./ase-setup-settings.js"
 import { toolSpecs, parseTool, parseScope, requireClaudeScope, SetupRunner, absentPlugin, absentMarketplace } from "./ase-setup-common.js"
 import type { Tool, Scope } from "./ase-setup-common.js"
 
+/*  the default options of "ase setup statusline activate"  */
+const statuslineDflt = { width: 0, margin: 2, padding: 0, icons: true, labels: true }
+
 /*  CLI command "ase setup"  */
 export default class SetupCommand {
     private runner:   SetupRunner
@@ -57,8 +60,7 @@ export default class SetupCommand {
 
         /*  optionally activate the ASE statusline, with the defaults of "ase setup statusline activate"  */
         if (statusline)
-            return this.settings.doStatuslineActivate(tool, scope,
-                { width: 0, margin: 2, padding: 0, icons: true, labels: true }, [])
+            return this.settings.doStatuslineActivate(tool, scope, statuslineDflt, [])
         return 0
     }
 
@@ -449,11 +451,11 @@ export default class SetupCommand {
             .option("-t, --tool <tool>",   "target tool (\"claude\" or \"copilot\"; \"codex\" is unsupported)", toolDflt)
             .option("-s, --scope <scope>", "target scope (\"user\", \"project\", or \"local\")", "user")
             .option("-w, --width <n>",     "force terminal width to <n> characters (0 = auto-detect via /dev/tty)",
-                parseNonNeg("width"), 0)
+                parseNonNeg("width"), statuslineDflt.width)
             .option("-m, --margin <n>",    "reduce maximum used terminal width by <n> characters on each side",
-                parseNonNeg("margin"), 2)
+                parseNonNeg("margin"), statuslineDflt.margin)
             .option("-p, --padding <n>",   "pad each rendered line with <n> spaces on each side",
-                parseNonNeg("padding"), 0)
+                parseNonNeg("padding"), statuslineDflt.padding)
             .option("--no-icons",          "disable icons in placeholder rendering")
             .option("--no-labels",         "disable labels in front of bold values")
             .action(async (format: string[] | undefined,

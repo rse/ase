@@ -15,7 +15,8 @@ export default {
         "model on explicit request: claim every \"DRAFTED\" task explicitly assigned to the " +
         "rebooter (by its name) into \"PLANNING\", " +
         "re-create its plan from scratch, grounded in the project artifacts and the Internet/Web, " +
-        "via the headless agent tool and the \"ase-task-reboot\" skill, and put it back into \"DRAFTED\" and unassign it (or put it back into \"DRAFTED\" " +
+        "via the headless agent tool and the \"ase-task-reboot\" skill, and put it back into " +
+        "\"DRAFTED\" and unassign it (or put it back into \"DRAFTED\" " +
         "with its previous assignee on interrupt), logging to stdout and to the \"agent\" " +
         "attachment of the task",
     modeDesc: "",

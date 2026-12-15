@@ -13,12 +13,12 @@ import { Command, InvalidArgumentError, Option } from "commander"
 import { z }                                     from "zod"
 
 import type { McpServer }                        from "@modelcontextprotocol/sdk/server/mcp.js"
-import type { D2, Diagram as D2Diagram }        from "@d2lang/d2"
+import type { D2, Diagram as D2Diagram }         from "@d2lang/d2"
 
 import type Log                                  from "./ase-lib-log.js"
 import { readStdin, writeStdout }                from "./ase-lib-stdio.js"
 import { confineColors }                         from "./ase-lib-color.js"
-import { Config }                               from "./ase-config-core.js"
+import { Config }                                from "./ase-config-core.js"
 import { configSchema, diagramToneDefault }      from "./ase-config-schema.js"
 
 /*  the theme style of the SVG renderings  */

@@ -8,7 +8,7 @@ import { giteaApi, ContentType, type HttpResponse } from "gitea-js"
 import { LRUCache }                    from "lru-cache"
 import PQueue                          from "p-queue"
 
-import * as API                        from "./ase-task-store-plugin-api.js"
+import type * as API                   from "./ase-task-store-plugin-api.js"
 import * as TaskFormat                 from "./ase-task-format.js"
 import * as TaskIssues                 from "./ase-task-store-issues.js"
 

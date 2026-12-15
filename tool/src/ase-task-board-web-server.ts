@@ -275,7 +275,7 @@ const attachmentDocument = async (log: Log, auth: BoardAuth, id: string, n: numb
     ] as [ string, string ][]).filter(([ , v ]) => v !== "")
     const route = `/task-board/api/task/${encodeURIComponent(id)}/attachment/${n}`
     const url   = `${route}?cap=${auth.capability(route)}`
-    const type = att.type.split(";")[0].trim().toLowerCase()
+    const type  = att.type.split(";")[0].trim().toLowerCase()
 
     /*  embed images (including SVG, as an image context never runs
         its scripts and never loads its external resources, marked

@@ -28,8 +28,8 @@ import type { Elements, Frozen, MatchedEvent, McpToolResult, ModelCompleteReques
     the terminal can show inline images, the id of the session, the listing
     of a directory, the existence of a path, the running of a command, the
     base of the temporary directories of Claude Code ("CLAUDE_CODE_TMPDIR"),
-    and the option aliases and option defaults of a skill (by the MCP tool
-    "ase_alias_tuning")  */
+    the option aliases and option defaults of a skill (by the MCP tool
+    "ase_alias_tuning"), and the keeping of the task band with the conversation  */
 export type Engine = {
     invalidate: () => void,
     read:       (file: string) => Promise<string>,
@@ -259,10 +259,7 @@ type Run = { text: string, bold: boolean, color: string | undefined, italic: boo
 export const split = (chars: Char[]): Run[] => {
     const runs: Run[] = []
     for (let i = 0, j = 0; i < chars.length; i = j) {
-        const { bold, color } = chars[i]!
-        const italic  = chars[i]!.italic  ?? false
-        const inverse = chars[i]!.inverse ?? false
-        const { background } = chars[i]!
+        const { bold, color, italic = false, inverse = false, background } = chars[i]!
         while (j < chars.length && chars[j]!.bold === bold && chars[j]!.color === color &&
             (chars[j]!.italic ?? false) === italic && (chars[j]!.inverse ?? false) === inverse &&
             chars[j]!.background === background)

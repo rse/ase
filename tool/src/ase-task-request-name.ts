@@ -16,9 +16,12 @@ export const REQUEST_NAME_RESERVED = [
 ]
 
 /*  why a request name is invalid, else null  */
-export const requestNameInvalid = (name: string): string | null =>
-    !REQUEST_NAME_RE.test(name) ? `invalid request name "${name}" ` +
-        "(expected a lower-case word of letters, digits, and dashes, not ending in \"-running\" or \"-failed\")" :
-        REQUEST_NAME_RESERVED.includes(name) ? `invalid request name "${name}" (its tag "ase-agent-${name}" is the one of a built-in agent)` :
-            null
+export const requestNameInvalid = (name: string): string | null => {
+    if (!REQUEST_NAME_RE.test(name))
+        return `invalid request name "${name}" ` +
+            "(expected a lower-case word of letters, digits, and dashes, not ending in \"-running\" or \"-failed\")"
+    if (REQUEST_NAME_RESERVED.includes(name))
+        return `invalid request name "${name}" (its tag "ase-agent-${name}" is the one of a built-in agent)`
+    return null
+}
 

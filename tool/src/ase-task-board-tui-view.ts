@@ -597,8 +597,7 @@ export const renderFlow = (ctx: BoardCtx) => {
                 " · written by: ",  h(Text, { key: "out",   ...cx("bold") }, names(rel.output)),
                 ...(rel.gate.length > 0 ? [ " · gate of: ", h(Text, { key: "gate", ...cx("bold") }, names(rel.gate)) ] : [])
             ] : card === undefined ? " " : [
-                "agent: ", h(Text, { key: "agent", ...cx("bold") }, clean(agentLabel(card.agents[0])) +
-                    (card.agents.length > 1 ? ` ×${card.agents.length}` : "")),
+                "agent: ", h(Text, { key: "agent", ...cx("bold") }, names([ card ])),
                 ...(states === undefined ? [ " · requests: ", h(Text, { key: "req", ...cx("bold") }, clean(card.agents[0].request ?? "none")) ] : [
                     " · input: ",  h(Text, { key: "in",  ...cx("bold") }, states.input.join(", ") || "none"),
                     ...(states.activity !== undefined ? [ " · activity: ", h(Text, { key: "act", ...cx("bold") }, states.activity) ] : []),
@@ -912,6 +911,9 @@ const statsColChart = (dim: boolean, key: string, title: string, width: number,
         foot)
 }
 
+/*  the hint of the usage frames of the statistics view without any tracked usage data  */
+const UNTRACKED = "no tracked usage data available (see telemetry.enabled)"
+
 /*  the framed bars "Usage" of the statistics view of an inner width: the total usage by times, tokens
     (stacked by their kinds), and costs (columns), with the bars of a column scaled to its maximum, where
     each column ends with a gap (which the last column lets run out at the frame), where the token column
@@ -977,7 +979,6 @@ const statsUsage = (stats: NonNullable<BoardCtx["stats"]>, dim: boolean, width: 
     tasks of the highest usage (with the framed "Finished Tasks" of the usage per finished task and
     the framed "Efficiency" of the AI usage beside it), below the buttons of the time ranges, where
     the usage frames show a hint (resp. "n/a" values) without any tracked usage data  */
-const UNTRACKED = "no tracked usage data available (see telemetry.enabled)"
 export const renderStats = (ctx: BoardCtx) => {
     const { stats, range, rangeRef, columns, boardH, dim, mouse, filter, agents } = ctx
     const innerW = Math.max(20, columns - 6)
@@ -995,7 +996,7 @@ export const renderStats = (ctx: BoardCtx) => {
 
     /*  the number of columns the frames "Finished Tasks" and "Efficiency" are each grown by
         (at the expense of the frame "Top-5 Tasks")  */
-    const avgGrow = 4
+    const avgGrow     = 4
     const frame       = statsFrame(dim, false)
     const accentFrame = statsFrame(dim, true)
     if (stats === null)
@@ -1120,15 +1121,15 @@ export const renderStats = (ctx: BoardCtx) => {
         h(Text, { key, ...cx("accent", "truncate", dim && "dimmed") },
             fit(label, Math.max(0, width - 4 - value.length)), h(Text, { key: "v", ...cx("bold") }, value))
     const avgList = [
-        valLine("cost-ai", avgW, "AI cost (⌀)",  stats.tracked ? statsCost(eff.costAI) : "n/a"),
-        valLine("cost-hr", avgW, "HR cost (⌀)",  stats.tracked ? statsCost(eff.costHR) : "n/a"),
-        valLine("tokens",  avgW, "AI token (⌀)", stats.tracked ? `${statsTokens(eff.input)} ▷ ${statsTokens(eff.output)}` : "n/a"),
+        valLine("cost-ai",     avgW, "AI cost (⌀)",   stats.tracked ? statsCost(eff.costAI) : "n/a"),
+        valLine("cost-hr",     avgW, "HR cost (⌀)",   stats.tracked ? statsCost(eff.costHR) : "n/a"),
+        valLine("tokens",      avgW, "AI token (⌀)",  stats.tracked ? `${statsTokens(eff.input)} ▷ ${statsTokens(eff.output)}` : "n/a"),
         valLine("lead-median", avgW, "lead (median)", statsDuration(eff.leadMedian)),
         valLine("lead-p85",    avgW, "lead (p85)",    statsDuration(eff.leadP85))
     ]
     const effList = [
-        valLine("time-ratio", effW, "AI/HR time ratio", ratio(eff.timeRatio)),
-        valLine("cost-ratio", effW, "AI/HR cost ratio", ratio(eff.costRatio)),
+        valLine("time-ratio",  effW, "AI/HR time ratio",   ratio(eff.timeRatio)),
+        valLine("cost-ratio",  effW, "AI/HR cost ratio",   ratio(eff.costRatio)),
         valLine("cache-ratio", effW, "AI cache hit ratio", percent(eff.cacheRatio))
     ]
     const tops    = pair("top", TOP_H, frame("top", TOP_H, "Top-5 Tasks", 1, ...topList),

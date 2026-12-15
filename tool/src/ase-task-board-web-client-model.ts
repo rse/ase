@@ -481,7 +481,7 @@ const surfaceParse = (text: string | null): Surface => {
         if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed))
             s = parsed
     }
-    catch (_err: unknown) {
+    catch {
         /*  invalid stored state  */
     }
     const heights = typeof s.heights === "object" && s.heights !== null && !Array.isArray(s.heights) ? s.heights : {}
@@ -505,7 +505,7 @@ const surfaceLoad  = (project: string): Surface => {
         const view = sessionStorage.getItem(surfaceKey(project))
         return { ...s, view: viewOrder(true, true).find((v) => v === view) ?? s.view }
     }
-    catch (_err: unknown) {
+    catch {
         return surfaceParse(null)
     }
 }
@@ -514,7 +514,7 @@ const surfaceSave  = (s: Surface) => {
         localStorage.setItem(surfaceKey(board.value?.project ?? ""), JSON.stringify(s))
         sessionStorage.setItem(surfaceKey(board.value?.project ?? ""), s.view)
     }
-    catch (_err: unknown) {
+    catch {
         /*  not remembered  */
     }
 }
@@ -669,7 +669,7 @@ export const updateScroll = () => {
 }
 export const scrollBy = (left: number) =>
     boardEl.value?.scrollBy({ left, behavior: "smooth" })
-watch([ board, view ], () => nextTick(updateScroll), { deep: true })
+watch([ board, view ], () => nextTick(updateScroll))
 
 /*  load the dependency graph (laid out by the service)  */
 export const renderGraph = async (background = false) => {
@@ -1090,7 +1090,7 @@ const connect = () => {
         }
     })
     events.addEventListener("change", () => reload(true))
-    events.addEventListener("store", (ev) => { store.value = JSON.parse((ev as MessageEvent).data) })
+    events.addEventListener("store", (ev) => { store.value = JSON.parse((ev as MessageEvent<string>).data) as typeof store.value })
     events.addEventListener("agents", (ev) => {
         applyAgents(JSON.parse((ev as MessageEvent<string>).data) as Agents | null)
         agentsKnown.value = true

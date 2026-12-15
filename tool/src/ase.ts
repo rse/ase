@@ -101,7 +101,7 @@ const main = async (): Promise<void> => {
         .version(`ASE ${pkg.version}`, "-V, --version", "show version information")
         .addOption(new Option("-l, --log-level <level>", "log level")
             .choices([ "error", "warning", "info", "debug" ]).default("info"))
-        .option("-L, --log-file  <file>",  "log file path, or \"-\" for stdout", "-")
+        .option("-L, --log-file <file>", "log file path, or \"-\" for stdout", "-")
         .showHelpAfterError()
         .enablePositionalOptions()
         .exitOverride()

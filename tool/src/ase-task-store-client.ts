@@ -222,7 +222,9 @@ export class LocalTaskStoreClient implements TaskStoreClient {
             if (!started)
                 return
             this.entry?.listeners.delete(listener)
-            this.close().catch(() => {})
+            this.close().catch(() => {
+                /*  best-effort release of the shared storage delegate on unsubscribe  */
+            })
         }
     }
 }
@@ -302,9 +304,10 @@ export class RemoteTaskStoreClient implements TaskStoreClient {
     private adopt (project: RemoteProject | null): void {
         if (project === null)
             throw new Core.Problem(404, `store "${this.base}": project "${this.prjId}" not registered`)
-        const lifecycle = TaskFormat.taskLifecycles[project.lifecycle.name]
+        const name      = project.lifecycle.name
+        const lifecycle = Object.hasOwn(TaskFormat.taskLifecycles, name) ? TaskFormat.taskLifecycles[name] : undefined
         if (lifecycle === undefined)
-            throw new Error(`task: store "${this.base}" uses unknown lifecycle model "${project.lifecycle.name}"`)
+            throw new Error(`task: store "${this.base}" uses unknown lifecycle model "${name}"`)
         const idscheme = project.idscheme ?? this.configuredIdScheme
         if (TaskFormat.checkIdScheme(idscheme) !== "")
             throw new Error(`task: store "${this.base}" uses invalid task id scheme "${idscheme}"`)

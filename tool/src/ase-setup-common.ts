@@ -143,7 +143,7 @@ export class SetupRunner {
         (a failure is skipped with "ignoreError", but only if its output matches "ignoreMatch", if given)  */
     async run (cmd: string, args: string[], opts: { cwd?: string, quiet?: boolean, retries?: number, ignoreError?: string, ignoreMatch?: RegExp } = {}): Promise<void> {
         const { cwd, quiet = false, retries = 1, ignoreError, ignoreMatch } = opts
-        const argsLog = args.map((arg) => arg.replace(/(\w*key=)([^\s&]+)/gi, (_, k, v) => k + "*".repeat(v.length)))
+        const argsLog = args.map((arg) => arg.replace(/(\w*key=)([^\s&]+)/gi, (_, k: string, v: string) => k + "*".repeat(v.length)))
         this.log.write("info", `setup: $ ${cmd} ${argsLog.join(" ")}` +
             (cwd !== undefined ? ` (cwd: ${cwd})` : ""))
         for (let i = 0; i < retries; i++) {

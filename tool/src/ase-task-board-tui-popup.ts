@@ -91,7 +91,7 @@ const checkbox = (line: Line): Line => {
 
 /*  the parts of a task plan, as fetched from the service (null if no longer
     existing, an error if loading failed, undefined while still loading)  */
-export type PlanParts  = TaskParts | null | Error | undefined
+export type PlanParts = TaskParts | null | Error | undefined
 
 /*  a line of the read dialog  */
 type DialogLine = { text: string, color?: string, bold?: boolean, mask?: number[], sign?: string, tint?: string }
@@ -146,7 +146,9 @@ export const planLines = (parts: PlanParts, id: string, width: number): DialogLi
 export const planChanged = (before: PlanParts, after: PlanParts): boolean => {
     const shown = (parts: PlanParts) => parts === undefined || parts === null || parts instanceof Error ? null :
         JSON.stringify([ [ ...parts.keys ].filter(([ key ]) => key !== "Type"), parts.body ])
-    return shown(before) !== null && shown(after) !== null && shown(before) !== shown(after)
+    const a = shown(before)
+    const b = shown(after)
+    return a !== null && b !== null && a !== b
 }
 
 /*  the lines of the diff of two task plans for the read dialog: the rendered lines of

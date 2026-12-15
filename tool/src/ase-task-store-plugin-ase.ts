@@ -340,9 +340,10 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
 
         /*  drop the cached listing entries of the task plan files gone meanwhile  */
         const cache = this.listing.get(dir)
-        for (const taskId of cache?.keys() ?? [])
-            if (!seen.has(taskId))
-                cache!.delete(taskId)
+        if (cache !== undefined)
+            for (const taskId of cache.keys())
+                if (!seen.has(taskId))
+                    cache.delete(taskId)
         return out
     }
     async taskLoad (prjId: string, taskId: string): Promise<API.TaskPlan | null> {

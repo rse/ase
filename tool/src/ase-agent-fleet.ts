@@ -654,7 +654,9 @@ export default class AgentFleetCommand extends DaemonCommand {
                     m.start = start
                     save()
                 }
-            }).catch(() => {})
+            }).catch(() => {
+                /*  start time not determinable (kept empty)  */
+            })
             child.on("error", (err) =>
                 this.log.write("error", `${this.label}: ${m.name} failed (${err.message})`))
             child.once("exit", (code, signal) => {
@@ -872,7 +874,7 @@ export default class AgentFleetCommand extends DaemonCommand {
             (state.ready ? "" : ", starting up") + "\n" +
             Object.entries(state.members ?? {}).map(([ name, m ]) =>
                 `  ${name} (${m.kind}): ${m.pid !== null ? `running (pid ${m.pid})` : "awaiting its restart"}` +
-                (m.restarts > 0 ? `, restarted ${m.restarts} times` : "") + "\n").join(""))
+                (m.restarts > 0 ? `, restarted ${m.restarts} time${m.restarts === 1 ? "" : "s"}` : "") + "\n").join(""))
         return 0
     }
 

@@ -61,15 +61,15 @@ export type AgentFollowupJob = { cmd?: string, prompt?: string, resume: boolean 
     optionally cleaned up afterwards in any case, even after a failed
     finishing or a timed out preparing (e.g. by removing its temporary worktree)  */
 export type AgentJob = {
-    cmd?:     string
-    prompt?:  string
+    cmd?:      string
+    prompt?:   string
     followup?: AgentFollowupJob[]
-    model?:   string
-    advisor?: string
-    cwd:      string
-    dirs?:    string[]
-    finish?:  (log: AgentLog, result: AgentResult) => Promise<void>
-    cleanup?: (log: AgentLog) => Promise<void>
+    model?:    string
+    advisor?:  string
+    cwd:       string
+    dirs?:     string[]
+    finish?:   (log: AgentLog, result: AgentResult) => Promise<void>
+    cleanup?:  (log: AgentLog) => Promise<void>
 }
 
 /*  the change set snapshot of a job (see "AgentWork"): the "Desc" key and the unified diff of

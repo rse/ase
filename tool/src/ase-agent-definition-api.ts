@@ -115,9 +115,9 @@ export interface AgentDefinition {
         allow?:    Many<string>
     }
     attach?: {
-        output?:   string
-        expect?:   string
-        skip?:     string
+        output?:    string
+        expect?:    string
+        skip?:      string
         changeset?: string
     }
     finish?: {

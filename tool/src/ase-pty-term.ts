@@ -244,14 +244,14 @@ export class PtyTerm {
     mouse (): boolean {
         return this.term.modes.mouseTrackingMode !== "none"
     }
+    paste (): boolean {
+        return this.term.modes.bracketedPasteMode
+    }
 
     /*  whether the program requests the mouse motion reports (with a pressed button resp. without)  */
     motion (pressed: boolean): boolean {
         const mode = this.term.modes.mouseTrackingMode
         return mode === "any" || (pressed && mode === "drag")
-    }
-    paste (): boolean {
-        return this.term.modes.bracketedPasteMode
     }
 
     /*  the current flags of the kitty keyboard protocol of the program  */

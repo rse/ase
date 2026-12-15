@@ -199,8 +199,8 @@ const saveNew = async (e: NonNullable<typeof editing.value>, text: string) => {
         discardEdit(false)
         return
     }
-    const fm = /^---\r?\n([\s\S]*?\r?\n)---\r?\n/.exec(text)
-    const id = /^Id:[ \t]*(.*)$/m.exec(fm?.[1] ?? "")?.[1].trim() ?? ""
+    const fm  = /^---\r?\n([\s\S]*?\r?\n)---\r?\n/.exec(text)
+    const id  = /^Id:[ \t]*(.*)$/m.exec(fm?.[1] ?? "")?.[1].trim() ?? ""
     const res = id === "" ? { error: "no task id in the \"Id:\" line" } :
         await api<{ ok: boolean, warning: string }>(`/task-board/api/task/${encodeURIComponent(id)}/source`, {
             method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text })

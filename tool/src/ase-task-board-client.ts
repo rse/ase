@@ -52,7 +52,7 @@ export type BoardEvents = {
 }
 
 /*  the response of a request: its HTTP status and its JSON data (with the error message of a failure)  */
-type Response<T> = { status: number, data: Partial<T> & { error?: string } }
+type Reply<T> = { status: number, data: Partial<T> & { error?: string } }
 
 /*  the client of the board API of the ASE service of the project (see
     "ase-task-board-web-server"), through which the terminal boards access the task
@@ -91,7 +91,7 @@ export class BoardClient {
     /*  a request to the board API (resp. with <root>, to another route of the service, like the
         task chat), resolving its HTTP status and JSON data, where a missing route (answered by
         hapi itself, i.e. with a status code in its data) means older ASE code  */
-    private async call<T> (method: "GET" | "POST" | "PUT" | "DELETE", route: string, body?: Record<string, unknown>, root = false): Promise<Response<T>> {
+    private async call<T> (method: "GET" | "POST" | "PUT" | "DELETE", route: string, body?: Record<string, unknown>, root = false): Promise<Reply<T>> {
         type Data = Partial<T> & { error?: string, statusCode?: number }
         const res = await ofetch.raw<Data>(`${root ? this.origin : this.base}${route}`, {
             method, headers: this.headers, body, ignoreResponseError: true, timeout: REQUEST_MS
@@ -108,7 +108,7 @@ export class BoardClient {
     }
 
     /*  the error of a failed request  */
-    private failure (res: Response<unknown>): Error {
+    private failure (res: Reply<unknown>): Error {
         return new Error(res.data.error ?? `ASE service failed (HTTP status ${res.status})`)
     }
 

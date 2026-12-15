@@ -141,11 +141,6 @@ export class TaskRequests {
         return (failed.at(-1)?.Data ?? "").trim()
     }
 
-    /*  the prompt of the most recent failed request of a task (for its re-request), else empty  */
-    async prompt (log: Log, id: string): Promise<string> {
-        return (await Task.inspect(log, id, (plan) => this.failedPrompt(plan))) ?? ""
-    }
-
     /*  probe a task for a new request (loading it only once): the reason a request is
         refused (a missing or finished task, or a request in progress), else the prompt
         of its most recent failed request (for its re-request), else empty  */
@@ -227,17 +222,8 @@ export const editOf = (keys: Map<string, string>): EditState | "" =>
 /*  whether an edit request of a task in a status is refused (a finished status)  */
 export const editRefused = requestRefused
 
-/*  the prompt of the most recent failed edit request of a task (for its re-request), else empty  */
-export const editPrompt = (log: Log, id: string): Promise<string> =>
-    edits.prompt(log, id)
-
 /*  probe a task for a new edit request: the reason it is refused, else the prompt
     of its most recent failed edit request (for its re-request), else empty  */
 export const editProbe = (log: Log, id: string): Promise<{ refused: RequestReason } | { prompt: string }> =>
     edits.probe(log, id)
-
-/*  request the edit of a task by a prompt, replacing all its failed edit requests
-    (refused for an empty prompt, a missing or finished task, or an edit in progress)  */
-export const requestEdit = (log: Log, id: string, prompt: string): Promise<void> =>
-    edits.request(log, id, prompt)
 

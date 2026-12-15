@@ -47,7 +47,7 @@ export class Meta {
         try {
             return fs.readFileSync(abs, "utf8")
         }
-        catch (err) {
+        catch (err: unknown) {
             const message = err instanceof Error ? err.message : String(err)
             throw new Error(`meta: failed to read file: ${abs} (${message})`, { cause: err })
         }

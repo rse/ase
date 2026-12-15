@@ -28,3 +28,4 @@ import Chat from "./ase-task-board-web-client-chat.vue"
 import { view, chatNames } from "./ase-task-board-web-client-model"
 import { chatSel, boardChat, openNewChat } from "./ase-task-board-web-client-chat"
 </script>
+

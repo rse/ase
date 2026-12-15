@@ -374,19 +374,19 @@ const draw = (Text: Text, form: Form, field: Field, i: number): RenderElement =>
 /*  determine the key hints below the frame of a synopsis form (with the scroll
     keys only while its detail view is scrollable, and the wheel only where the
     band receives it)  */
-const hints = (form: Form, scrollable: boolean, wheel: boolean): string => {
+const hints = (form: Form, scrollable: boolean, wheeled: boolean): string => {
     const focused = form.fields[form.pos]
     if (focused === undefined || !form.edit)
-        return `←/→${wheel ? "/wheel" : ""}: select` +
+        return `←/→${wheeled ? "/wheel" : ""}: select` +
             (focused?.valued === true ? " · ⏎: edit value" : "") +
             ` · ESC/⌫: cancel+close · ${focused === undefined ? "⏎/!!" : "!!"}: apply+close` +
             " · //: Show Skill Manpage" +
             (focused !== undefined && togglable(focused) ?
                 ` · SPACE: ${focused.enabled ? "deactivate" : "activate"}` : "") +
-            (scrollable ? ` · PgUp/PgDn${wheel ? "/wheel" : ""}: scroll` : "")
+            (scrollable ? ` · PgUp/PgDn${wheeled ? "/wheel" : ""}: scroll` : "")
     return (focused.choices.length > 0 ? `ESC/⌫: abort · ⏎: accept · ←/→: choose${focused.list ? " · SPACE: pick" : ""}` :
         "ESC: abort · ⏎: accept · ←/→: move · type the value") +
-        (scrollable ? ` · PgUp/PgDn${wheel ? "/wheel" : ""}: scroll` : "")
+        (scrollable ? ` · PgUp/PgDn${wheeled ? "/wheel" : ""}: scroll` : "")
 }
 
 /*  the synopsis form: its state and its operations  */
@@ -461,7 +461,7 @@ export const modHelpCompose = () => {
         const fields = synopses.get(skill)
         if (fields === undefined)
             return undefined
-        const tuning  = await engine.tuning(skill).catch(() => ({ options: {} as Record<string, string> }))
+        const tuning  = await engine.tuning(skill).catch((): Awaited<ReturnType<Engine["tuning"]>> => ({ options: {}, defaults: [] }))
         const aliases = Object.entries(tuning.options).sort(([ a ], [ b ]) => a.localeCompare(b))
             .filter(([ option ]) => !fields.some((field) => field.name === option))
             .map(([ option, expansion ]): Field => ({ kind: "option", alias: true, name: option, short: "",

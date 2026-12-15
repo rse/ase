@@ -111,8 +111,8 @@ const handleDialogMouse = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]
 
     /*  a click onto the " X " of the header (the second dialog row) closes
         (the task viewer has no " X " at all, as only "q" quits it)  */
-    const barX   = Math.floor((columns - dialogW) / 2) + 1
-    const closeX = barX - 1 + dialogW - DIALOG_CLOSE
+    const barX   = dialogX + 1
+    const closeX = dialogX + dialogW - DIALOG_CLOSE
     if (btn === 0 && my === 1 && mx >= closeX && mx < closeX + 3 && watched === undefined)
         setDialog(null)
     else if (btn === 0 && my === 3 && mx >= barX && mx < barX + dialogW - 2) {
@@ -147,8 +147,8 @@ const handleDialogMouse = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]
         dialogScroll(btn === 64 ? -3 : 3)
 }
 
-/*  handle a mouse press onto the confirmation popup, the transfer popup, the assign
-    popup, the prompt popup, or the read dialog, returning whether one of them was open  */
+/*  handle a mouse press onto the new chat popup, the prompt popup, the confirmation popup, the
+    transfer popup, the assign popup, or the read dialog, returning whether one of them was open  */
 const handlePopupMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): boolean => {
     const {
         columns, rows, dialog, setNotice, confirm, answerConfirm, transfer, setTransfer,
@@ -394,7 +394,7 @@ export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number):
     const {
         board, surface, view, setFilter, typing, setTyping, sel, setSel, carry, lastClick, laneBoxes, headBoxes,
         agentBoxes, boxAt, agentList, agentIdx, selectAgent, scrollLog, rangeBoxes, setRange, scrollFlow,
-        panes, inDialog
+        panes, inDialog, setView, viewMenu, setViewMenu
     } = ctx
 
     /*  the window of the editor pane of a new task takes all mouse reports (see "useTermPanes")  */
@@ -409,13 +409,13 @@ export const handleMouse = (ctx: BoardCtx, btn: number, mx: number, my: number):
     if (menu !== null && menu.menu) {
         if (menu.view !== null) {
             cancelCarry(ctx)
-            ctx.setView(menu.view)
-            ctx.setViewMenu(null)
+            setView(menu.view)
+            setViewMenu(null)
         }
         return
     }
-    if (btn === 0 && ctx.viewMenu !== null && (menu === null || !menu.head))
-        ctx.setViewMenu(null)
+    if (btn === 0 && viewMenu !== null && (menu === null || !menu.head))
+        setViewMenu(null)
 
     /*  a click onto the view value of the header does nothing (as only its pulldown menu
         selects a view), a click onto the filter field starts typing into it, a click onto
@@ -664,8 +664,8 @@ const handleAssignKey = (ctx: BoardCtx, assign: NonNullable<BoardCtx["assign"]>,
         name(assign.name + input.replace(/[\p{Cc},]/gu, ""))
 }
 
-/*  handle a key press onto the confirmation popup, the transfer popup, the assign
-    popup, the prompt popup, or the filter field (outside of the read dialog)  */
+/*  handle a key press onto the prompt popup, the new chat popup, the confirmation popup, the
+    transfer popup, the assign popup, or the filter field (outside of the read dialog)  */
 const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
     const {
         dialog, setFilter, typing, setTyping, setNotice, confirm, setConfirm, answerConfirm,

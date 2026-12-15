@@ -144,25 +144,15 @@ export class Artifact {
         const cfg = new Config("config", configSchema, log)
         cfg.read()
 
-        /*  raw-resolve all four configured kinds  */
-        const raw = new Map<Exclude<ArtifactKind, "othr">, Set<string>>()
-        for (const kind of configuredKinds) {
-            const { basedirs, files } = Artifact.spec(cfg, kind)
-            raw.set(kind, Artifact.resolveKind(basedirs, files, all))
-        }
-
-        /*  partition the universe by descending precedence  */
+        /*  raw-resolve the configured kinds and partition the universe by descending precedence  */
         const claimed = new Set<string>()
         const part    = new Map<ArtifactKind, string[]>()
         for (const kind of configuredKinds) {
-            const own: string[] = []
-            const resolved = raw.get(kind)!
-            for (const file of all) {
-                if (resolved.has(file) && !claimed.has(file)) {
-                    own.push(file)
-                    claimed.add(file)
-                }
-            }
+            const { basedirs, files } = Artifact.spec(cfg, kind)
+            const resolved = Artifact.resolveKind(basedirs, files, all)
+            const own      = all.filter((file) => resolved.has(file) && !claimed.has(file))
+            for (const file of own)
+                claimed.add(file)
             part.set(kind, own)
         }
         part.set("othr", all.filter((file) => !claimed.has(file)))

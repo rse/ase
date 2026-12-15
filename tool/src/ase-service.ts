@@ -147,6 +147,7 @@ export interface Context {
     aseDir:    string
 }
 
+/*  the environment variables passed to the detached service and its timings (in ms)  */
 const SERVE_ENV  = "ASE_SERVICE_SERVE"
 const PORT_ENV   = "ASE_SERVICE_PORT"
 const TOKEN_ENV  = "ASE_SERVICE_TOKEN"
@@ -682,10 +683,8 @@ export default class ServiceCommand {
             this.log.write("info", `service: received ${signal}, stopping`)
             await stopService()
         }
-        process.on("SIGTERM", () => shutdown("SIGTERM"))
-        process.on("SIGINT",  () => shutdown("SIGINT"))
-        process.on("SIGHUP",  () => shutdown("SIGHUP"))
-        process.on("SIGQUIT", () => shutdown("SIGQUIT"))
+        for (const signal of [ "SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT" ] as const)
+            process.on(signal, () => shutdown(signal))
         if (foreground)
             return
 

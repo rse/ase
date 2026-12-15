@@ -270,8 +270,10 @@ const parseCsaf = (doc: Obj, id: string, collect: Collect): void => {
                 continue
             for (const pid of arr(pids).map(str)) {
                 const product = products.get(pid)
-                for (const purl of product?.purls ?? [])
-                    collect(purl, product!.version, product!.range, status, verdict, detailOf(pid), docTime)
+                if (product === undefined)
+                    continue
+                for (const purl of product.purls)
+                    collect(purl, product.version, product.range, status, verdict, detailOf(pid), docTime)
             }
         }
     }

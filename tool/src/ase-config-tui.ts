@@ -189,12 +189,12 @@ const App = ({ log, chain }: { log: Log, chain: Scope }) => {
     const [ sel,      setSel      ] = React.useState("")
     const [ tab,      setTab      ] = React.useState(target)
     const [ collapse, setCollapse ] = React.useState<"none" | "writable" | "configured">("none")
-    const [ query,  setQuery  ] = React.useState("")
-    const [ typing, setTyping ] = React.useState(false)
-    const [ modal,  setModal  ] = React.useState<Modal | null>(null)
-    const [ report, setReport ] = React.useState<string | null>(null)
-    const [ rev,    setRev    ] = React.useState(0)
-    const [ keys,   setKeys   ] = React.useState(true)
+    const [ query,    setQuery    ] = React.useState("")
+    const [ typing,   setTyping   ] = React.useState(false)
+    const [ modal,    setModal    ] = React.useState<Modal | null>(null)
+    const [ report,   setReport   ] = React.useState<string | null>(null)
+    const [ rev,      setRev      ] = React.useState(0)
+    const [ keys,     setKeys     ] = React.useState(true)
     const paramOff  = React.useRef(0)
     const scopeOff  = React.useRef(0)
     const pending   = React.useRef<{ key: string, idx: number, text: string } | null>(null)
@@ -803,12 +803,14 @@ const App = ({ log, chain }: { log: Log, chain: Scope }) => {
         while (top > 0 && yaml[top - 1].key === null)
             top--
         scopeOff.current = follow(scopeOff.current, Math.max(0, top), Math.max(0, idx), H, yaml.length)
+
         /*  the tabs, bold and with their scope kinds (but not their case-sensitive ids) in uppercase  */
         const tabSegs = labels.flatMap((label, i) => [
             [ ` ${label.replace(/^[^:]+/, (kind) => kind.toUpperCase())} `,
                 i === tab ? { color: palette.signal, inverse: true, bold: true } : cx(i === 0 ? "dim" : "normal", "bold") ],
             [ " " ]
         ] as Seg[])
+
         /*  the rule below the tabs, connected to the frame of the panel (by a negative
             margin over its padding and frame), with the file of the selected tab flush right  */
         const name = sanitize(files[tab])

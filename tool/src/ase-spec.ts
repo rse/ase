@@ -122,7 +122,7 @@ export class Spec {
         loss would leave a broken observation entirely unreported -- and
         reaches the info log like the regular and detailed processing
         messages, while the tracing ones reach the debug log  */
-    private static logLevel: Record<VerboseLevel, LogLevel> = {
+    private static readonly logLevel: Record<VerboseLevel, LogLevel> = {
         none:   "info",
         notice: "info",
         detail: "info",

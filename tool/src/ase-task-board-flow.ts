@@ -49,13 +49,8 @@ export const flowOf = (agents: AgentPresence[], groups: { lanes: { status: strin
     const order = groups.flatMap((g) => g.lanes.map((lane) => lane.status))
 
     /*  merge the agents of the same kind and mode into one card  */
-    const merged = new Map<string, AgentPresence[]>()
-    for (const agent of [ ...agents ].sort((a, b) => a.started - b.started)) {
-        const id = `${CARD}${agent.kind}:${agent.mode}`
-        if (!merged.has(id))
-            merged.set(id, [])
-        merged.get(id)!.push(agent)
-    }
+    const merged = Map.groupBy([ ...agents ].sort((a, b) => a.started - b.started),
+        (agent) => `${CARD}${agent.kind}:${agent.mode}`)
     const rank = (state: string | undefined) => state === undefined || !order.includes(state) ? order.length : order.indexOf(state)
     const cards = new Map<string, FlowCard>()
     const list  = [ ...merged.entries() ].map(([ id, group ]): FlowCard => {

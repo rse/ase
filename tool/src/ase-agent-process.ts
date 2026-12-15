@@ -36,6 +36,9 @@ const startStale = 10 * 1000
     into which a started agent records the error it fails with (so it can report it)  */
 export const AGENT_ERROR_ENV = "ASE_AGENT_ERROR_FILE"
 
+/*  the environment variable marking the detached agent process  */
+const SERVE_ENV = "ASE_AGENT_SERVE"
+
 /*  the directory of the process files of the agents (and of their fleet) of the project  */
 export const processDir = (): string => {
     const root = projectRoot()
@@ -129,8 +132,8 @@ export default class AgentProcessCommand extends DaemonCommand {
         const name  = opts.name ?? kind
         validateName(name, kind, [ ...this.kinds.keys() ])
         const file  = this.file(name, "yaml")
-        const serve = process.env.ASE_AGENT_SERVE === "1"
-        delete process.env.ASE_AGENT_SERVE
+        const serve = process.env[SERVE_ENV] === "1"
+        Reflect.deleteProperty(process.env, SERVE_ENV)
 
         /*  idempotent start: an already running agent is left alone
             (unless the name is taken by a running agent of another kind)  */
@@ -151,7 +154,7 @@ export default class AgentProcessCommand extends DaemonCommand {
             await this.agent.validate(opts)
             const logFile = this.file(name, "log")
             const child   = this.spawnDetached([ "-l", this.log.logLevel(), "agent", kind, "start", ...givenArgs(start) ],
-                { ASE_AGENT_SERVE: "1" }, logFile)
+                { [SERVE_ENV]: "1" }, logFile)
             await this.awaitDetached(child, logFile, () => readState(file)?.pid === child.pid, 30 * 1000)
             this.log.write("info", `agent ${name}: started (pid ${child.pid}), logging to "${logFile}"`)
             return 0

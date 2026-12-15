@@ -677,13 +677,10 @@ export default class HookCommand {
                 "\n⧉ ASE: ▷ hint: use \"/ase-help-intent <intent>\" for conversational skill command proposals" +
                 "\n⧉ ASE: ▷ hint: use \"/ase-help-skill [<skill>]\" for conversational skill catalog or manpage lookup" +
                 (tool === "claude" ?
-                    "\n⧉ ASE: ▷ hint: use \"<intent> !!\" for inline skill command proposals" : "") +
-                (tool === "claude" ?
-                    "\n⧉ ASE: ▷ hint: use \"/<skill> !!\" for inline skill command composition" : "") +
-                (tool === "claude" ?
-                    "\n⧉ ASE: ▷ hint: use \"/<skill> //\" for inline skill manpage lookup" : "") +
-                (tool === "claude" ?
-                    "\n⧉ ASE: ▷ hint: use \"[<filter>] //\" for inline skill manpage browsing" : "")  : "")
+                    "\n⧉ ASE: ▷ hint: use \"<intent> !!\" for inline skill command proposals" +
+                    "\n⧉ ASE: ▷ hint: use \"/<skill> !!\" for inline skill command composition" +
+                    "\n⧉ ASE: ▷ hint: use \"/<skill> //\" for inline skill manpage lookup" +
+                    "\n⧉ ASE: ▷ hint: use \"[<filter>] //\" for inline skill manpage browsing" : "") : "")
 
         /*  inject markdown into session context.
             Anthropic Claude Code CLI and OpenAI Codex CLI expect the context nested in
@@ -1028,7 +1025,7 @@ export default class HookCommand {
         if (toolName === spec.bashToolName && /^ase(\s|$)/.test(command)
             && !/[;&|<>`\n]|\$\(/.test(command))
             return { approve: true, reason: "ASE CLI invocation auto-approved" }
-        else if (toolName === "Skill" && /^(?:ase:)?ase-.+/.test(toolInput.skill ?? ""))
+        else if (toolName === "Skill" && /^\/?(?:ase:)?ase-.+/.test(toolInput.skill ?? ""))
             return { approve: true, reason: "ASE skill invocation auto-approved" }
         else if (spec.mcpToolNamePattern.test(toolName))
             return { approve: true, reason: "ASE MCP tool invocation auto-approved" }

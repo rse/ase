@@ -188,7 +188,7 @@ export const modHelpBrowse = () => {
     /*  the manual pages of all skills and their vocabulary (loaded on first use),
         and the currently shown browser  */
     let docs:  Doc[] | undefined
-    let vocab: Set<string> = new Set()
+    let vocab  = new Set<string>()
     let browse: Browse | undefined
 
     /*  determine whether the manpage browser is shown  */
@@ -397,7 +397,7 @@ export const modHelpBrowse = () => {
             title:  TITLE,
             status: `[ ${list.length}/${docs?.length ?? 0} manpages ]`,
             hints:  `←/→${wheeled}: select · ` +
-                `↑/↓/PgUp/PgDn${geometry.overflow ? "/wheel" : ""}: scroll · ` +
+                `↑/↓/PgUp/PgDn${wheeled}: scroll · ` +
                 "ESC or //: cancel+close · ⏎: apply+close · SPACE: compose" +
                 (current.filter.trim() !== "" ? " · !!: Find Skill Command" : "") + " · (type for filtering)",
             rows:   (i) => i === 0 ? field : entry(current.top + i - 2),
@@ -408,3 +408,4 @@ export const modHelpBrowse = () => {
 
     return { active, reset, cancel, edit, open, scroll, submit, render }
 }
+

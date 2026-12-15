@@ -245,8 +245,7 @@ export abstract class RequestAgent extends Agent {
         (see "failure"), the request is removed, else it is turned back into a requested one on
         interrupt, or into a failed one otherwise, and in all cases the previous assignee of the task
         is restored (or the task is handed over, see "handover"); a finalization failing even after
-        its retries is retried in the background
-        (see "unsettle"), so the request never stays processed  */
+        its retries is retried in the background (see "unsettle"), so the request never stays processed  */
     protected async settle (task: AgentTask, ok: boolean, _finished: boolean, aborted: boolean,
         output: string[], log: AgentLog): Promise<void> {
         const claim = this.claims.get(task.id)
@@ -299,7 +298,7 @@ export abstract class RequestAgent extends Agent {
                 the task is already closed), or the vanishing of the task, which ends the retries  */
             this.unsettle(task.id, async () => {
                 const exists = await finish()
-                await this.write(exists ? (success ? "info" : "warning") : "warning", `${this.name}: ${task.id}`,
+                await this.write(exists && success ? "info" : "warning", `${this.name}: ${task.id}`,
                     exists ? `${result} (finalization retried)` : "task vanished -- finalization of the request dropped",
                     undefined, task.id)
                 return true

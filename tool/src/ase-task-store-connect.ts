@@ -116,7 +116,7 @@ export class TaskStoreConnect {
         const name      = read("project.task.lifecycle") || "solo"
         const lifecycle = Object.hasOwn(TaskFormat.taskLifecycles, name) ? TaskFormat.taskLifecycles[name] : undefined
         if (lifecycle === undefined)
-            throw new Error(`task: configured "lifecycle" "${name}" must be one of: ` +
+            throw new Error(`task: configured "project.task.lifecycle" "${name}" must be one of: ` +
                 Object.keys(TaskFormat.taskLifecycles).join(", "))
         const idscheme  = read("project.task.idscheme") || "slug"
         const error     = TaskFormat.checkIdScheme(idscheme)

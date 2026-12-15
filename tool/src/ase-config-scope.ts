@@ -219,6 +219,7 @@ export const parseScope = (value: string | undefined): Scope => {
     if (seen.has("project") && !projectActive)
         throw new Error("invalid --scope: \"project\" requires a project context " +
             "(a Git repository or a \".ase\" directory at or above the current directory)")
+
     /*  the strongest term of the chain is the write target, so an implicitly
         added "project" term must never outrank the strongest explicitly
         requested term, as this would silently retarget the caller's request  */
