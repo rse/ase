@@ -193,6 +193,10 @@ ChangeLog
     caches the entry by the inode, modification time, and size of the file, so large attachments
     no longer hold the store lock for seconds and starve the agents of a fleet (#165).
 
+-   IMPROVEMENT [code]: Abbreviated Commit Ids in the Attachment Tabs of the Task Boards
+    The attachment tabs of both task boards abbreviate the full commit ids of the change set
+    snapshot descriptions to 7 hex digits, like `base 0d1d966`, instead of cutting them off.
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.
