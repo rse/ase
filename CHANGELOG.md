@@ -313,6 +313,10 @@ ChangeLog
     `<size>=<model>` pairs per `Effort:` size like `--model`, so the advisor can stay one tier
     above the model of each task size, also as a key of the fleet section `default`.
 
+-   BUGFIX [code]: No Unscaled Badges of Zoomed Graph Nodes in WebKit
+    The pulse rings, hearts, and badges of the task graph and the agent graph of the web board are
+    floats instead of positioned elements, so WebKit scales them with the zoomed graph, too.
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop
