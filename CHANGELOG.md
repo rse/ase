@@ -197,6 +197,11 @@ ChangeLog
     The attachment tabs of both task boards abbreviate the full commit ids of the change set
     snapshot descriptions to 7 hex digits, like `base 0d1d966`, instead of cutting them off.
 
+-   IMPROVEMENT [code]: Combined Positive Runs in Task Plan Proof
+    The `ase-task-prove` skill now runs the test case witnesses of all verification claims together
+    in one test runner invocation (twice) instead of twice per claim, so a proof needs 2+n instead
+    of 3n test runner starts, falling back to the single runs if the combined runs are not all green.
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.

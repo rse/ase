@@ -449,6 +449,21 @@ Procedure
     recovery stays possible after an interruption.
     </if>
 
+    <if condition="more than one obligation has a *test case* witness">
+    As a positive run modifies nothing, first run *all* these witnesses
+    together in *one* invocation of the test runner (with every file and
+    case selector passed as in step 2.2), twice. If both invocations exit
+    with code 0 and report *every* selected case as passed -- judged per
+    case, as the exit code alone does not show that a case ran -- they
+    count as the two positive runs of each of these witnesses. In any
+    other case (like a non-zero exit code, a failed, skipped, or
+    unreported case, a crashed invocation, or a test runner unable to
+    select several cases), they count for *none* of them, except that a
+    case passing in one invocation and failing in the other sets
+    <status>BLOCKED</status> with this instability as <finding/> for its
+    obligation.
+    </if>
+
     Then process the obligations *strictly one at a time*, in order,
     performing only step 4 for those already `BLOCKED`:
 
@@ -458,7 +473,11 @@ Procedure
         each time its exit code, its decisive output line, and a
         verbatim <transcript/> (command line, head and tail of the
         output with `[...]` elided, and `exit=<code/>`). Set <positive/>
-        to `exit=<code/>, <decisive-line/>` of the first run.
+        to `exit=<code/>, <decisive-line/>` of the first run. For a
+        *test case* witness whose combined invocations above count, take
+        them as its two runs instead, with the result line of its own
+        case as its decisive output line, kept verbatim in its
+        <transcript/> besides head and tail.
 
         -   If both runs differ in their exit code or pass/fail verdict
             (ignoring volatile output like timings), set
