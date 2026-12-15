@@ -167,9 +167,9 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
         domain-specific, non-implementation-detail information -- and
         <todo-how/> -- the remaining information -- discarding all
         <todo-what/>/<todo-how/> content of any previous iteration.
-        Without `--grill` or `--approach` you *MUST* *NOT* ask any clarifying questions
-        and during later implementation just interpret the query best-effort.
-        Do not output anything.
+        Without `--grill` or `--approach` you *MUST* *NOT* ask any
+        clarifying questions and during later implementation just
+        interpret the query best-effort. Do not output anything.
 
     3.  Expand the following:
 
@@ -540,8 +540,9 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
         Run the command `ase spec lint` with <worktree-dir/> as its
         working directory and parse its logged
         `lint: specbook: <file/>:<line/>:<column/>: <message/>` lines
-        (on standard error) into <diagnostics/> -- the `ase_specbook_lint` tool always validates
-        the *project* working copy and hence *MUST* *NOT* be used here.
+        (on standard error) into <diagnostics/> -- the
+        `ase_specbook_lint` tool always validates the *project* working
+        copy and hence *MUST* *NOT* be used here.
         </if>
         <else>
         Call the `ase_specbook_lint()` tool of the `ase` MCP server and

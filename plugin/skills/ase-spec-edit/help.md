@@ -90,8 +90,9 @@ timestamp refreshed.
     (`DOMAIN`, `INTERFACE`, `ARCHITECTURE`, `IMPLEMENTATION`,
     `REGRESSION`, `CONFIRMATION`). Questions of focus area
     `REGRESSION` are raised only under `--verify light` or `full`, and
-    those of focus area `CONFIRMATION` only under `--verify full`, as
-    only then a verification honors their decisions.
+    those of focus area `CONFIRMATION` never, as the verification only
+    validates the specification and performs no change-specific checks
+    which could honor their decisions.
     All questions of a round are announced together below a `GRILLING ROUND K/L` line (the round numbering is
     omitted when only a single round is performed) as a
     `QUESTION`/`ANSWERS` table with one row per question, each row

@@ -441,7 +441,8 @@ or problems in the *evidentiary quality* of its *tests*.
         by a local correction (e.g. a design decision or a questioned
         intent demanding a human) or, if <lens/> is `tests`, its
         `evidence` is `none found` (an expected value is never invented
-        without a source), in which case nothing is changed for it. Do not output anything beyond the tool invocations.
+        without a source), in which case nothing is changed for it. Do
+        not output anything beyond the tool invocations.
 
     3.  <if condition="<outcomes/> contains at least one `APPLIED` outcome">
         Remove the persisted problems of all applied corrections, so

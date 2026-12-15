@@ -12,9 +12,8 @@
 ##  DESCRIPTION
 
 The `ase-help-intent` skill matches a free-text *intent* against the
-*accumulated help* of all ASE skills -- the concatenation of every
-skill's `help.md` file into `skills/ase-help-intent/data.md`, built by
-`npm start build` in `plugin/` -- and generates *all* adequately fitting
+*accumulated help* of all ASE skills -- the concatenation of the manual
+pages of every skill -- and generates *all* adequately fitting
 `/ase:ase-xxx-xxx` commands that realize the intent, ranked best-fitting
 first and limited to the eight best ones. The fit is judged primarily
 against each skill's `SCENARIOS` ("You want ...") and `DESCRIPTION`
@@ -56,7 +55,7 @@ Route an intent to the matching commands and pick one from the dialog:
 ❯ /ase-help-intent lint the TypeScript sources for high-severity issues only
 ```
 
-Route a planning intent to the matching commands:
+Route an explanation intent to the matching commands:
 
 ```text
 ❯ /ase-help-intent explain how the authentication module works

@@ -735,7 +735,7 @@ Procedure
         the plan does not carry yet at its position in the key order of
         the plan <format/>:
 
-        -   <if condition="<getopt-option-stateless/> is not equal `true` and <ase-project-task-lifecycle/> is `team` or `enterprise` and the `Status:` key is `IMPLEMENTING` (set in step 1 above, or already before by the agent which claimed the task)">
+        -   <if condition="<getopt-option-stateless/> is not equal `true` and <ase-project-task-lifecycle/> is `team` or `enterprise` and the `Status:` key is `IMPLEMENTING` (set in step 4.1 above, or already before by the agent which claimed the task)">
             Set the `Status:` key to `IMPLEMENTED` if the change set was
             applied *completely* and *successfully* (with the skipped
             `[-]` and `[>]` bullet-points not counting, and the skipped
@@ -815,10 +815,11 @@ Procedure
         the save is refused because the plan was *changed* meanwhile in
         the same parts, repeat the take-over above -- now also setting
         <task-tag/> to the one of the reload -- and the save, at most
-        *three* times in total, and then save once more
-        with the argument `force: true` instead of `base`. This `ase_task_save` MCP tool call is the
-        *only* permitted way to persist the plan -- *NEVER* write the
-        plan file via `Write`/`Edit` or by executing a shell command.
+        *three* times in total, and then save once more with the
+        argument `force: true` instead of `base`. This `ase_task_save`
+        MCP tool call is the *only* permitted way to persist the plan --
+        *NEVER* write the plan file via `Write`/`Edit` or by executing a
+        shell command.
         Do not output anything in this sub-step.
 
     7.  Only output the following <template/>:

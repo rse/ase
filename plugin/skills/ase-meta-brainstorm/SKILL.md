@@ -346,9 +346,9 @@ Honor the following tenets throughout the brainstorming:
         <N/> of those retained ideas <idea-N/> that belong to cluster
         <cluster-C/> (e.g. `2, 5, 9`).
 
-    2.  *Score*: for each retained idea <idea-N/> in the clusters, rank its *fit* against the
-        purpose, goals, and constraints of the intent <intent/> on a
-        Likert scale of 0 (poor) to 10
+    2.  *Score*: for each retained idea <idea-N/> in the clusters, rank
+        its *fit* against the purpose, goals, and constraints of the
+        intent <intent/> on a Likert scale of 0 (poor) to 10
         (excellent), considering *value*, *uniqueness*, *risk*, and
         *alignment with the existing code base*. Keep only ideas in the
         clusters with a rank of at least <getopt-option-min-rank/>.

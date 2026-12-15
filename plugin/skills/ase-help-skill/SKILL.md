@@ -72,7 +72,7 @@ the *sole* index <skill-ref/> is resolved against:
         <ase-guidance-level/>, may expand into nothing):
 
         <ase-tpl-hint level="normal">
-        run `/ase-help-skill ase-xxx-xxx` for manual page of individual skill
+        Run `/ase-help-skill ase-xxx-xxx` for the manual page of an individual skill.
         </ase-tpl-hint>
         </if>
 

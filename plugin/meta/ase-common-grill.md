@@ -89,7 +89,7 @@ anything.
 
 -   SEVERITY:
 
-    The *Focus Area* indicate the severity of the aspect:
+    The *Focus Areas* indicate the severity of the aspect:
 
     -   severity *MUST*   for *DOMAIN*         focus area
     -   severity *MUST*   for *INTERFACE*      focus area

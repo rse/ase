@@ -68,10 +68,10 @@ a random *UUID V4* without one.
 
 ##  OPTIONS
 
-`--type`|`-t` `uuid`|`sha1`|`nanoid`|`const`|`var`|`class`|`func`|`path`|`name`:
+-   `--type`|`-t` `uuid`|`sha1`|`nanoid`|`const`|`var`|`class`|`func`|`path`|`name`:
     Select the type of the minted identifier or name (default: `uuid`).
 
-`--count`|`-c` *count*:
+-   `--count`|`-c` *count*:
     Mint *count* identifiers instead of just one (default: `1`, maximum:
     `100`). For the hash-derived types it is honored only for an empty
     *hint*, where *count* random *UUID V4* values are emitted; with a
@@ -82,7 +82,7 @@ a random *UUID V4* without one.
 
 ##  ARGUMENTS
 
-*hint*:
+-   *hint*:
     The free-text hint the identifier or name is derived from. It may be
     a short description, a phrase, or a few keywords. It is mandatory
     for all types except `uuid`.

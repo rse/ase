@@ -311,20 +311,19 @@ Procedure
             </elseif>
 
         2.  Call the `ase_task_save(id: "<part-id/>", text:
-            "<part-content/>", create: true)` tool of the `ase` MCP server -- for
-            a colliding part with the argument `force: true` instead of
-            `create`, as `--force` explicitly requested its overwrite -- to persist
-            the sub-task plan -- this MCP tool call is the *only*
+            "<part-content/>", create: true)` tool of the `ase` MCP
+            server -- for a colliding part with the argument
+            `force: true` instead of `create`, as `--force` explicitly
+            requested its overwrite -- to persist the sub-task plan --
+            this MCP tool call is the *only*
             permitted way to persist it, *NEVER* write the plan file
             via `Write`/`Edit` or by executing a shell command. If this
             call fails because the task already exists (a concurrent
             session took the same id), re-identify this part as in step
             3.2, replace its <part-id/> in <part-content/>, in the
             <part-after/> of all later parts, and in <terminal-parts/>,
-            and save
-            again. Do not
-            output anything related to this MCP tool call except the
-            following <template/>:
+            and save again. Do not output anything related to this MCP
+            tool call except the following <template/>:
 
             <template>
             ⧉ **ASE**: ◉ task: **<part-id/>**, ▶ status: **sub-task plan created**

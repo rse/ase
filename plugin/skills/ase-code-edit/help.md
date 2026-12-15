@@ -104,8 +104,9 @@ decision.
     answer options are the fixed `AUTO GRILLING` (answer this and all
     remaining rounds of the current iteration like `--grill-auto`),
     `SKIP GRILLING` (skip the remaining grilling), and `STOP SKILL`
-    (stop the skill) ones, plus free-text input. The questions are numbered `1`, `2`, etc. and their answer
-    alternatives are lettered `A`, `B`, etc., so the free-text input can
+    (stop the skill) ones, plus free-text input. The questions are
+    numbered `1`, `2`, etc. and their answer alternatives are lettered
+    `A`, `B`, etc., so the free-text input can
     cherry-pick answers with short responses matching `\d+[a-zA-Z]`
     (like `1A 2c`), freely mixed with keyword text. The answers are
     merged back into the WHAT and HOW parts of the query. Without

@@ -19,7 +19,7 @@ effort: high
 @${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
 
 <purpose name="ase-docs-distill">
-Distill Key Points
+Distill Document Key Points
 </purpose>
 
 <expand name="getopt"

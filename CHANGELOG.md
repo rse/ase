@@ -336,6 +336,11 @@ ChangeLog
     3.4, `ase-meta-why` backtracks one level below the replaced cause, `ase-task-estimate`
     groups its `--calibrate` check, and `ase-meta-eli5` and `ase-sync-*` emit no duplicate output.
 
+-   CLEANUP [code, docs]: Lint Corrections Across Tool, Plugin Skills, Meta, and Mods
+    Alignment, wrapping, naming, typing, and dead-code cleanups, drifted comments and manpages
+    fixed, `ase agent fleet status` says "restarted 1 time", the cache band resets its cold
+    restarts on a new session, and the hook auto-approves ASE skill names with a leading `/`.
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop

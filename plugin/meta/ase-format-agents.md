@@ -103,9 +103,9 @@ rules:
     with ad-hoc arguments (like a single test via `npx vitest run
     <file>`) is verified by the presence of its tool in the manifest
     (like a `vitest` dependency) and states its arguments as
-    placeholders. Commands of
-    the repository are *never* executed for this, and nothing which
-    installs, builds, or writes into the working tree is ever run.
+    placeholders. Commands of the repository are *never* executed for
+    this, and nothing which installs, builds, or writes into the working
+    tree is ever run.
 
     Every path is verified by its presence in the output of `git ls-files`
     (expanding brace and glob notation like `ase-{foo,bar}.md`, and

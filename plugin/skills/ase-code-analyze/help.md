@@ -55,10 +55,10 @@ boxing, and `LOW` (keep all problems) otherwise; an explicitly given
 floor always wins over the boxing, i.e. it also analyzes a project with
 `black` boxing and, e.g. with `LOW`, reports all problems of a project
 with `grey` boxing. `ACCEPTED` problems are never suppressed. Surviving
-problems are reported in *descending
-severity* order `HIGH`, `MEDIUM`, `LOW`, `ACCEPTED` - keeping the
-`file`/`line` order within the same severity - and are renumbered
-contiguously as `P<n>`, so `P1` is the most severe problem.
+problems are reported in *descending severity* order `HIGH`, `MEDIUM`,
+`LOW`, `ACCEPTED` - keeping the `file`/`line` order within the same
+severity - and are renumbered contiguously as `P<n>`, so `P1` is the
+most severe problem.
 
 The `--prefix`|`-P` *prefix* option prefixes every reported problem id
 with *prefix* and a hyphen, so `P1` becomes `<prefix>-P1` and its
@@ -102,12 +102,13 @@ except the `ACCEPTED` ones, in the reported order: each one by a minimal,
 focused correction of its root cause, honoring the *resolving* tenets of
 **ASE**, without any unrelated change, and without staging anything. A
 problem not resolvable by a local correction (e.g. a design decision),
-or a tests lens problem without any source, is skipped unchanged. Each applied correction gets its own `CHANGELOG.md`
-entry (if such a file exists, and unless the `--no-changelog`|`-C`
-option is given), its persisted `ase-issue-P<n>` entry is
-removed, and a final table recaps the outcome (`APPLIED`, `FAILED`, or
-`SKIPPED`) of every problem. No verification is performed, so re-run the
-analysis resp. the build afterwards.
+or a tests lens problem without any source, is skipped unchanged. Each
+applied correction gets its own `CHANGELOG.md` entry (if such a file
+exists, and unless the `--no-changelog`|`-C` option is given), its
+persisted `ase-issue-P<n>` entry is removed, and a final table recaps
+the outcome (`APPLIED`, `FAILED`, or `SKIPPED`) of every problem. No
+verification is performed, so re-run the analysis resp. the build
+afterwards.
 
 The skill *complements* rather than duplicates its neighbors:
 `ase-code-lint` flags *mechanical* code-quality issues, and

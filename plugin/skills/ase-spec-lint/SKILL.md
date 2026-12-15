@@ -684,7 +684,7 @@ problems* related to a set of specification quality aspects.
             <else>
 
             Set <result>ACCEPT</result>.
-            You *MUST* *NOT* output anything else in this sub-step 6.
+            You *MUST* *NOT* output anything else in this substep 6.
 
             </else>
 

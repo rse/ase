@@ -103,10 +103,12 @@ given) per file: `git -C "<repo-root/>" reset -q -- "<file/>"`.
 
     3.  Determine the *repository root* by running the corresponding
         command (taken exactly as given) and capturing its output into
-        <repo-root/>. If this command fails, only output the following
-        <template/> and then immediately *STOP*:
+        <repo-root/>:
 
         `git rev-parse --show-toplevel`
+
+        If this command fails, only output the following <template/> and
+        then immediately *STOP*:
 
         <template>
         ⧉ **ASE**: ✪ skill: **ase-repo-stage**, ▶ ERROR: no Git repository

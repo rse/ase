@@ -154,9 +154,10 @@ Procedure
         entry of `statements` (if any). Set <basis/> to the text
         "published VEX status <vex-verdict/> in <file/>", where
         <vex-verdict/> is the `verdict` and <file/> is the `file` of the
-        decisive statement, both enclosed in a backtick code span. For the reason under `--why`, take the justification
-        label from the `detail` of the decisive statement if it carries
-        one, or its `status` otherwise.
+        decisive statement, both enclosed in a backtick code span. For
+        the reason under `--why`, take the justification label from the
+        `detail` of the decisive statement if it carries one, or its
+        `status` otherwise.
 
         -   <if condition="the `verdict` is `AFFECTED`">
             <expand name="triage-report" arg1="AFFECTED"></expand>

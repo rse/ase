@@ -1,3 +1,4 @@
+
 Diff Skill Common Steps
 =======================
 
@@ -11,14 +12,14 @@ carrying a one-character prefix (` ` for context, `-` for
 old-side, `+` for new-side). Build it by concatenating, in
 order and *skipping any part that is empty*:
 
-- one ` `-prefixed line for *each* line of <context-before/>
-  (if non-empty),
-- one `-`-prefixed line for *each* line of <old-text/>
-  (if non-empty; split <old-text/> on newlines),
-- one `+`-prefixed line for *each* line of <new-text/>
-  (if non-empty; split <new-text/> on newlines),
-- one ` `-prefixed line for *each* line of <context-after/>
-  (if non-empty).
+-   one ` `-prefixed line for *each* line of <context-before/>
+    (if non-empty),
+-   one `-`-prefixed line for *each* line of <old-text/>
+    (if non-empty; split <old-text/> on newlines),
+-   one `+`-prefixed line for *each* line of <new-text/>
+    (if non-empty; split <new-text/> on newlines),
+-   one ` `-prefixed line for *each* line of <context-after/>
+    (if non-empty).
 
 Set <hunk-body/> to those prefixed lines joined by newlines.
 

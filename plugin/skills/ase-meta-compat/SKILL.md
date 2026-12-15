@@ -15,7 +15,7 @@ disable-model-invocation: true
 @${CLAUDE_SKILL_DIR}/../../meta/ase-control.md
 
 If `$1` (the first token of the skill arguments) is equal to `-h` or
-`--help`, you *MUST* once output the following output <template/> and
+`--help`, you *MUST* once output the following <template/> and
 then *IMMEDIATELY* *STOP* the further skill processing:
 
 <template>

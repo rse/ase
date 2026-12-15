@@ -41,7 +41,7 @@ Procedure
         Do not output anything.
 
     2.  <if condition="<id/> is empty">
-        Set <id><ase-task-id/></id>
+        Set <id><ase-task-id/></id>.
         Do not output anything.
         </if>
 
@@ -114,9 +114,8 @@ Procedure
         ⇥   **Target:**    <task-target/>
         </format>
 
-        *Render plan*: Only output the following <template/>. Do *not*
-        truncate, summarize, or partially show the plan. Use the
-        following <template/>:
+        *Render plan*: Only output the following <template/>, and do
+        *not* truncate, summarize, or partially show the plan:
 
         <template>
         <ase-tpl-head title="TASK" subtitle="<task-id/>"/>

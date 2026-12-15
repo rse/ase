@@ -2,7 +2,9 @@
 name: ase-code-insight
 argument-hint: "[--help|-h] <code-references>"
 description: >
-    Give insights into the source code.
+    Give insights into the source code. Use when the user wants a
+    high-level overview of a project, its authors, its most churning
+    files, or its module structure.
 user-invocable: true
 disable-model-invocation: false
 effort: high

@@ -39,8 +39,7 @@ Each entry carries its focus id <decision-focus/> (`DOM`, `IFC`, or
 `ARC`, and for an entry collected regardless of the *Relevant*
 condition also `IMP`, `REG`, or `CON`), its decision <decision-text/>
 with 1-3 comma-separated keywords <decision-keywords/> summarizing it,
-and its rationale
-<rationale-text/> with 1-3 comma-separated keywords
+and its rationale <rationale-text/> with 1-3 comma-separated keywords
 <rationale-keywords/> summarizing it. Both <decision-text/> and
 <rationale-text/> are a *single*, very brief and concise sentence.
 

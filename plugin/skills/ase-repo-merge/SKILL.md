@@ -4,10 +4,10 @@ argument-hint: "[--help|-h] [--target|-t <target-branch>] [--mode|-m merge|rebas
 description: >
     Merge a Git source branch, including its still uncommitted changes,
     into a target branch through a regular merge, a rebase with
-    fast-forward, or a squash merge, resolving merge conflicts semantically, check
-    that the source branch landed, and emit a MERGED, CONFLICT, or FAILED
-    verdict. Use when the user calls to "merge", "integrate", or "land" a
-    branch.
+    fast-forward, or a squash merge, resolving merge conflicts
+    semantically, check that the source branch landed, and emit a
+    MERGED, CONFLICT, or FAILED verdict. Use when the user calls to
+    "merge", "integrate", or "land" a branch.
 user-invocable: true
 disable-model-invocation: false
 effort: high
@@ -277,9 +277,8 @@ processing the entire current skill:
             output is empty, nothing was staged, as the changes of the
             source branch already are contained in the target branch,
             so nothing is to be committed. Otherwise (staged files
-            listed), commit the squashed
-            changes with the prepared message, listing all squashed
-            commits, by running the command
+            listed), commit the squashed changes with the prepared
+            message, listing all squashed commits, by running the command
             `git -C "<target-dir/>" commit --no-edit`. If it fails, run
             the command <abort-cmd/> and expand the following:
 

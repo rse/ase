@@ -191,7 +191,8 @@ Set <args></args> (set args to empty).
             <expand name="handoff-args"/>
             Only output the following <template/> and then call the
             `Skill(skill: "ase:ase-task-implement", args: "<args/>")` tool
-            to *apply* the plan.
+            to *apply* the plan. Immediately stop processing the current
+            skill once the `Skill` tool was used.
 
             <template>
             ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ status: **plan condensed -- hand-off to implementation**
@@ -202,7 +203,8 @@ Set <args></args> (set args to empty).
             Set <args><args/> --draft</args>. Only output the following
             <template/> and then call the
             `Skill(skill: "ase:ase-task-implement", args: "<args/>")` tool
-            to *draft* the implementation of the plan.
+            to *draft* the implementation of the plan. Immediately stop
+            processing the current skill once the `Skill` tool was used.
 
             <template>
             ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ status: **plan condensed -- hand-off to implementation draft**

@@ -11,7 +11,7 @@ specification artifact set -- you *MUST* honor the following so-called
     aspects, states only the *WHAT* and the *WHY*, never the *HOW*.
     Record intent, structure, constraints, and relationships here.
     Implementation steps, algorithms, technologies, and code-level
-    details describe the *WHAT* and *HOW* and belong only into
+    details describe the *WHAT* and *HOW* and belong only in
     the domain-unspecific and architecture-related aspects of the
     specification.
 

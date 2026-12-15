@@ -22,7 +22,7 @@ allowed-tools:
 @${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
 
 <purpose name="ase-repo-commit">
-Git Commit
+Git Commit Message
 </purpose>
 
 <expand name="getopt" arg1="ase-repo-commit">
