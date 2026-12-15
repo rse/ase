@@ -245,6 +245,10 @@ ChangeLog
     worktrees fail since 2.1.323, the skills run exactly these Git commands outside the sandbox
     (via `dangerouslyDisableSandbox`), through a new rule of the shared `ase-control.md`.
 
+-   BUGFIX [code]: No Vite Build Warnings on the Chat Glyph Fonts
+    The Vite build of the web board declares the chat fonts under `/task-chat/font/` as external,
+    as the service serves them at runtime, so the build no longer warns on their unresolved URLs.
+
 -   REFACTOR [code]: Surface State of Terminal Task Board as Sub-Hook
     The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and
     flags) and its persisting actions moved out of the overlong board state hook into a sub-hook.

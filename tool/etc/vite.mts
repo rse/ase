@@ -36,6 +36,9 @@ export default defineConfig({
         chunkSizeWarningLimit: 3500,
         rollupOptions: {
             input: path.join(basedir, "src", "ase-task-board-web-client.html"),
+
+            /*  the fonts of the task chat, served by the service at runtime  */
+            external: [ /^\/task-chat\/font\// ],
             output: {
                 entryFileNames: "ase-task-board-web-client.js",
                 chunkFileNames: "ase-task-board-web-client-[name].js",
