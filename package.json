@@ -27,6 +27,9 @@
         "npm":                              ">=10.0.0",
         "node":                             ">=22.18.0"
     },
+    "upd": [
+        "!typescript"
+    ],
     "scripts": {
         "postinstall":                      "npm start post-install",
         "start":                            "stx -v4 -l warning -c etc/stx.conf"
