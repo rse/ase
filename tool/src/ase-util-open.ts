@@ -93,14 +93,16 @@ export default class OpenCommand {
                         let editor = process.env.VISUAL ?? ""
                         if (editor === "")
                             editor = process.env.EDITOR ?? ""
+                        let program = editor.trim().split(/\s+/)[0].replace(/["']/g, "")
                         if (editor === "") {
                             const code = await which("code").catch(() => "")
                             const vim  = code === "" ? await which("vim").catch(() => "") : ""
-                            editor = quote(code !== "" ? code : vim !== "" ? vim : "vi")
+                            program = code !== "" ? code : vim !== "" ? vim : "vi"
+                            editor  = quote(program)
                         }
 
                         /*  determine the line syntax of the editor, by the basename of its program  */
-                        const name = path.basename(editor.trim().split(/\s+/)[0].replace(/["']/g, ""))
+                        const name = path.basename(program)
                             .replace(/\.(?:exe|cmd|bat)$/i, "").toLowerCase()
                         const gotoStyle  = [ "code", "code-insiders", "codium", "cursor", "windsurf" ].includes(name)
                         const colonStyle = [ "subl", "zed", "hx", "helix" ].includes(name)

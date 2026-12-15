@@ -317,6 +317,11 @@ ChangeLog
     The pulse rings, hearts, and badges of the task graph and the agent graph of the web board are
     floats instead of positioned elements, so WebKit scales them with the zoomed graph, too.
 
+-   BUGFIX [code, docs]: Editor Handling of `ase alias edit`, `ase task edit`, and File Links
+    `ase alias edit` runs `$VISUAL`/`$EDITOR` through the shell (supporting quoting and spaces),
+    `ase task edit` prefers `$VISUAL` over `$EDITOR` like the other commands, and file links
+    detect the line syntax of an auto-detected editor whose path contains spaces.
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop

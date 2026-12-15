@@ -33,7 +33,8 @@ format of the alias file.
 ## ENVIRONMENT
 
 - `VISUAL`, `EDITOR`:
-  The text editor, in this order of precedence, falling back to `vi`.
+  The text editor, in this order of precedence, falling back to `vi`,
+  run through the shell (so a value with arguments is supported).
 
 ## EXIT STATUS
 

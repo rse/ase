@@ -195,15 +195,15 @@ export default class AliasCommand {
                 if (file === null)
                     throw new Error("alias: no project context for the scope \"project\"")
                 const editor = [ process.env.VISUAL, process.env.EDITOR ]
-                    .find((e) => e !== undefined && e.trim() !== "") ?? "vi"
-                const [ editorCmd, ...editorArgs ] = editor.trim().split(/\s+/)
+                    .find((e) => e !== undefined && e.trim() !== "")?.trim() ?? "vi"
+                const ref    = process.platform === "win32" ? "\"%ASE_ALIAS_FILE%\"" : "\"$ASE_ALIAS_FILE\""
                 fs.mkdirSync(path.dirname(file), { recursive: true })
                 if (!fs.existsSync(file))
                     fs.writeFileSync(file, "#   ASE skill command aliases (see \"ase man alias\")\n", "utf8")
                 const rl = readline.createInterface({ input: process.stdin, output: process.stderr })
                 try {
                     for (;;) {
-                        execaSync(editorCmd, [ ...editorArgs, file ], { stdio: "inherit" })
+                        execaSync(`${editor} ${ref}`, { shell: true, stdio: "inherit", env: { ASE_ALIAS_FILE: file } })
                         try {
                             const aliases = Aliases.load()
                             for (const skill of aliases.tuned())

@@ -9,8 +9,8 @@
 ## DESCRIPTION
 
 **ase task edit** opens the task plan with the given *id* of the task
-store (see `ase-task`(1)) in the editor defined by `$EDITOR`, else
-`$VISUAL` (falling back to `vi`), run through the shell (so a value
+store (see `ase-task`(1)) in the editor defined by `$VISUAL`, else
+`$EDITOR` (falling back to `vi`), run through the shell (so a value
 with arguments is supported). As the task store is not necessarily
 local, the plan is round-tripped through a temporary file
 `ase-task-`*XXXXXX*`/`*id*`.md` below the system temporary directory.
@@ -50,7 +50,7 @@ temporary file, too.
 
 ## ENVIRONMENT
 
-- `EDITOR`, `VISUAL`:
+- `VISUAL`, `EDITOR`:
   The editor command (default: `vi`).
 
 ## EXIT STATUS

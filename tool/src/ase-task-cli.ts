@@ -32,7 +32,8 @@ export default class TaskCommand {
         Task.validateId(id)
         const source = await Task.source(this.log, id)
         const before = source?.text ?? Task.format(Task.minimal(id))
-        const editor = process.env.EDITOR ?? process.env.VISUAL ?? "vi"
+        const editor = [ process.env.VISUAL, process.env.EDITOR ]
+            .find((e) => e !== undefined && e.trim() !== "")?.trim() ?? "vi"
         const dir    = fs.mkdtempSync(path.join(os.tmpdir(), "ase-task-"))
         const file   = path.join(dir, `${id}.md`)
         fs.writeFileSync(file, before, "utf8")
