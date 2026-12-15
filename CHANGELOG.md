@@ -336,6 +336,11 @@ ChangeLog
     3.4, `ase-meta-why` backtracks one level below the replaced cause, `ase-task-estimate`
     groups its `--calibrate` check, and `ase-meta-eli5` and `ase-sync-*` emit no duplicate output.
 
+-   BUGFIX [code]: No Lost Change Notifications of the Local Task Store
+    External task plan changes detected by the local task store are notified without its
+    cross-process project lock, and a failed store subscription is retried every 5 seconds, so an
+    agent of a busy fleet no longer misses changes on `Lock file is already being held`.
+
 -   CLEANUP [code, docs]: Lint Corrections Across Tool, Plugin Skills, Meta, and Mods
     Alignment, wrapping, naming, typing, and dead-code cleanups, drifted comments and manpages
     fixed, `ase agent fleet status` says "restarted 1 time", the cache band resets its cold

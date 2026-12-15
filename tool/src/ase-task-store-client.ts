@@ -214,9 +214,17 @@ export class LocalTaskStoreClient implements TaskStoreClient {
                 onState?.(true)
             }
         }
-        start().catch((err: unknown) => {
-            this.log.write("warning", `task: store: subscription failed: ${err instanceof Error ? err.message : String(err)}`)
-        })
+
+        /*  retry a failed subscription (e.g. on a busy project lock),
+            as otherwise no change would ever be notified  */
+        const subscribe = (): void => {
+            start().catch((err: unknown) => {
+                this.log.write("warning", `task: store: subscription failed (retrying): ${err instanceof Error ? err.message : String(err)}`)
+                if (!stopped)
+                    setTimeout(subscribe, 5 * 1000)
+            })
+        }
+        subscribe()
         return () => {
             stopped = true
             if (!started)
