@@ -98,10 +98,11 @@ export class TaskStoreCore {
     }
 
     /*  emit the changes of task plans detected by the storage plugin itself (made
-        outside of this core), serialized with the operations of the project  */
+        outside of this core), without the cross-process lock of the project, as the
+        plugin already took over the stamps of the changed task plans and hence would
+        never report them again if the lock could not be taken in time  */
     private external (prjId: string, change: API.TaskChange): void {
-        this.serialize(prjId, async () => {
-            const { lifecycle } = await this.project(prjId)
+        this.project(prjId).then(({ lifecycle }) => {
             const entry = (e: API.TaskEntry): EventEntry =>
                 ({ status: TaskFormat.taskStatus(e.header, lifecycle), title: e.title })
             const added   = change.added   ?? []
