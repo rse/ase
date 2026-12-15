@@ -327,6 +327,10 @@ ChangeLog
     vanished task file as no task, the GitHub store lists with bounded concurrency, and the usage
     tracker, rasterizer, and board client release their subscription, WASM image, and sockets.
 
+-   BUGFIX [code]: Popups, Timers, and Hints of the Task Boards
+    The web board no longer opens a popup over a new chat popup and stops all its timers with the
+    service connection, and the key hint dividers are ordered numerically.
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop

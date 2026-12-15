@@ -162,7 +162,7 @@ const openAssign = async (id: string) => {
         name = (res.plan.keys.find(([ k ]) => k === "Assignee")?.[1] ?? "").trim()
 
         /*  never open the popup over another one opened meanwhile  */
-        if (confirmDel.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null)
+        if (confirmDel.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null || newChat.value !== null)
             return
     }
     assign.value = { id, name, typed: "" }
@@ -245,7 +245,7 @@ const openPrompt = async (id: string) => {
         text ??= res.prompt
 
         /*  never open the popup over another one opened meanwhile  */
-        if (confirmDel.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null)
+        if (confirmDel.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null || newChat.value !== null)
             return
     }
     prompt.value = { id, text, name: null }
@@ -1174,7 +1174,7 @@ export const hintOrder = (press: string): number => {
 
 /*  the orders of the dividers between the groups of the shown key hints (given by their keys)  */
 export const hintDividers = (presses: string[]): number[] =>
-    [ ...new Set(presses.map((press) => Math.floor(hintOrder(press) / 1000))) ].sort().slice(1).map((g) => g * 1000 - 1)
+    [ ...new Set(presses.map((press) => Math.floor(hintOrder(press) / 1000))) ].sort((a, b) => a - b).slice(1).map((g) => g * 1000 - 1)
 
 /*  press the key of a key hint (a character, "ESC", or "⌘+" and a letter) as on the keyboard, by a keydown and
     (for a character, unless the keydown was handled) a keypress event on the document, so that the key dispatching and the

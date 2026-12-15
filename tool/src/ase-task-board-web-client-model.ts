@@ -1134,5 +1134,11 @@ export const stopService = () => {
         clearInterval(agentTimer)
     if (beatTimer !== null)
         clearTimeout(beatTimer)
+    if (reloadTimer !== null)
+        clearTimeout(reloadTimer)
+    if (errorTimer !== null)
+        clearTimeout(errorTimer)
+    notifyStop()
+    stopSnap()
 }
 
