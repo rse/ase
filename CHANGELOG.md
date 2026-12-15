@@ -249,6 +249,10 @@ ChangeLog
     The Vite build of the web board declares the chat fonts under `/task-chat/font/` as external,
     as the service serves them at runtime, so the build no longer warns on their unresolved URLs.
 
+-   BUGFIX [code]: No Deprecated `glob` on Installation
+    The dependency overrides pin `glob` of `stylus` to 15.0.5 and `rimraf` of `typopro-web` to 6.1.5
+    (with `glob` 15), so `npm install` no longer warns on the deprecated `glob` 13.0.6 resp. 13.0.7.
+
 -   REFACTOR [code]: Surface State of Terminal Task Board as Sub-Hook
     The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and
     flags) and its persisting actions moved out of the overlong board state hook into a sub-hook.
