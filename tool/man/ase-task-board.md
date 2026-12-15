@@ -235,7 +235,9 @@ is additionally moved by dragging its card onto a reachable lane, a lane
 is resized against its lower neighbor lane by dragging the grip bar
 between both lanes, the graph is zoomed by the mouse wheel (and
 `+`, `-`, and `0`) and panned by dragging it, and an image attachment
-is zoomed by the mouse wheel. Its minimized lanes, collapsed phases,
+is zoomed by the mouse wheel. On a touch screen, a finger held still on
+a card drags it, a moving finger scrolls the lane and the board, and a
+double tap opens the task. Its minimized lanes, collapsed phases,
 and lane heights are stored once per project in the local storage of
 the browser, so all open web boards of the same browser share them and
 pick up a change immediately.

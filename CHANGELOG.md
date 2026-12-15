@@ -280,6 +280,11 @@ ChangeLog
     The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and
     flags) and its persisting actions moved out of the overlong board state hook into a sub-hook.
 
+-   FEATURE [code, docs]: Touch Gestures for Task Boxes of the Web Task Board
+    In the task lanes view of the web board, a finger held still on a task box drags it onto
+    another lane, a moving finger scrolls the lane and the board, and a double tap opens the task
+    (#166).
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop
