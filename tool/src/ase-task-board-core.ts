@@ -27,6 +27,7 @@ import { AgentRelayClient }      from "./ase-agent-relay-client.js"
 import type { RelaySpec }        from "./ase-agent-relay-client.js"
 import type { AgentPresence }    from "./ase-agent-relay-core.js"
 import type { AgentUsage }       from "./ase-agent-relay-core.js"
+import type { FleetView }        from "./ase-agent-fleet-core.js"
 import type { AgentPrompt }      from "./ase-agent-relay-core.js"
 import { editOf }                from "./ase-task-request.js"
 import type { EditState }        from "./ase-task-request.js"
@@ -982,6 +983,74 @@ export const watchAgents = (log: Log, onChange: (state: AgentsState | null) => v
         state = { ...state, connected }
         onChange(state)
     })
+}
+
+/*  watch the fleet configuration, the agent definitions of the project, and the process state of
+    the fleet (all within ".ase", also once their files and directories appear) and invoke the
+    callback with the state of the fleet initially and on each change (debounced, also of its start
+    by the board, see "setLaunch"), where a failure is logged at the debug level only; returns a
+    function to stop watching  */
+export const watchFleet = (log: Log, onChange: (view: FleetView) => void): (() => void) => {
+    let watcher: FSWatcher | null = null
+    let timer:   ReturnType<typeof setTimeout> | null = null
+    let chain    = Promise.resolve()
+    let stopped  = false
+
+    /*  report the state of the fleet (the fleet core imported dynamically, as it pulls in the agent
+        runtime, which the other parts of the board do not need)  */
+    const report = async (): Promise<void> => {
+        try {
+            const { fleetState } = await import("./ase-agent-fleet-core.js")
+            const view = await fleetState(log)
+            if (!stopped)
+                onChange(view)
+        }
+        catch (err: unknown) {
+            log.write("debug", `board: fleet state failed: ${err instanceof Error ? err.message : String(err)}`)
+        }
+    }
+    const schedule = (): void => {
+        if (stopped)
+            return
+        if (timer !== null)
+            clearTimeout(timer)
+        timer = setTimeout(() => {
+            timer = null
+            chain = chain.then(report)
+        }, 150)
+    }
+    let unlisten = () => {}
+    const start = async (): Promise<void> => {
+        const { fleetFile, fleetStateFile, onLaunchChange } = await import("./ase-agent-fleet-core.js")
+        if (stopped)
+            return
+        unlisten = onLaunchChange(schedule)
+        const config = fleetFile()
+        const state  = fleetStateFile()
+        const dir    = path.dirname(config)
+        const defs   = path.join(dir, "agents")
+        const wanted = new Set([ dir, config, path.dirname(state), state, defs ])
+        watcher = watch(dir, {
+            ignoreInitial: true,
+            depth:         2,
+            ignored:       (file) => !wanted.has(file) && path.dirname(file) !== defs
+        })
+        watcher.on("all", schedule)
+        watcher.on("error", (err: unknown) => {
+            log.write("debug", `board: fleet watcher: ${err instanceof Error ? err.message : String(err)}`)
+        })
+        await report()
+    }
+    start().catch((err: unknown) => {
+        log.write("debug", `board: fleet watcher failed: ${err instanceof Error ? err.message : String(err)}`)
+    })
+    return () => {
+        stopped = true
+        unlisten()
+        if (timer !== null)
+            clearTimeout(timer)
+        watcher?.close().catch(() => {})
+    }
 }
 
 /*  a duration (in ms) in its coarsest unit, the label of an agent (its name, with its
