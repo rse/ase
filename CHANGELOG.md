@@ -346,6 +346,10 @@ ChangeLog
     fixed, `ase agent fleet status` says "restarted 1 time", the cache band resets its cold
     restarts on a new session, and the hook auto-approves ASE skill names with a leading `/`.
 
+-   IMPROVEMENT [code]: Output Layout of `ase-repo-stage`
+    The `ase-repo-stage` skill prefixes its lines of staged files with `▶` instead of `○` and
+    separates them from its final status line by a blank line.
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop

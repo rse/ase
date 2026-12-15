@@ -277,12 +277,13 @@ given) per file: `git -C "<repo-root/>" reset -q -- "<file/>"`.
 
         `git -C "<repo-root/>" reset -q -- "<file/>"`
 
-    5.  Only output the following <template/>, with one `○` line per
+    5.  Only output the following <template/>, with one `▶` line per
         staged file and an ultra brief <summary/> of its staged changes:
 
         <template>
-        ○   `<file/>`: <summary/>
+        ▶   `<file/>`: <summary/>
         [...]
+
         ⧉ **ASE**: ✪ skill: **ase-repo-stage**, ✚ staged: **<n-files/>** files, **<n-hunks/>** hunks (**<n-split/>** split), ▶ status: **selection staged**
         </template>
 
