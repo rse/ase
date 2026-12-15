@@ -294,6 +294,10 @@ ChangeLog
     page left by the on-screen keyboard, keeping the editor cursor in view, and the task chat is
     shown beside the task plan already from a window width of 1024 pixels (an iPad in landscape).
 
+-   FEATURE [code, docs]: Pinch Zoom of the Graph Views of the Web Task Board
+    The task graph and the agent graph of the web board are panned by one finger and zoomed by two
+    fingers, and a double tap opens a task resp. shows an agent.
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop
