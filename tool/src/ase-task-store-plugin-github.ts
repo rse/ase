@@ -8,6 +8,7 @@ import { Octokit }             from "@octokit/core"
 import { restEndpointMethods } from "@octokit/plugin-rest-endpoint-methods"
 import { paginateRest }        from "@octokit/plugin-paginate-rest"
 import { LRUCache }            from "lru-cache"
+import PQueue                  from "p-queue"
 
 import * as API                from "./ase-task-store-plugin-api.js"
 import * as TaskFormat         from "./ase-task-format.js"
@@ -573,8 +574,9 @@ class GitHubTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<Repo> im
         const { loc, lifecycle, scheme } = await this.context(prjId)
         const issues = this.overlay(prjId,
             await this.gh.paginate(this.gh.rest.issues.listForRepo, { ...loc, state: "all", per_page: 100 }) as Issue[])
+        const queue = new PQueue({ concurrency: 8 })
         return Promise.all(issues.filter((issue) => live(issue))
-            .map((issue) => this.entry(loc, lifecycle, scheme, issue)))
+            .map((issue) => queue.add(() => this.entry(loc, lifecycle, scheme, issue))))
     }
     async taskLoad (prjId: string, taskId: string): Promise<API.TaskPlan | null> {
         const { loc, lifecycle, scheme } = await this.context(prjId)

@@ -322,6 +322,11 @@ ChangeLog
     `ase task edit` prefers `$VISUAL` over `$EDITOR` like the other commands, and file links
     detect the line syntax of an auto-detected editor whose path contains spaces.
 
+-   BUGFIX [code]: Robustness of the Task Stores and the Service
+    The GitLab store no longer reports own writes as external changes, the file store reads a
+    vanished task file as no task, the GitHub store lists with bounded concurrency, and the usage
+    tracker, rasterizer, and board client release their subscription, WASM image, and sockets.
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop

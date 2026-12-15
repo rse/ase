@@ -698,8 +698,11 @@ class GitLabTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<string> 
         }
         state.etag  = r.etag
         state.since = since
-        for (const [ iid, updated ] of seen)
-            state.seen.set(iid, updated)
+        for (const [ iid, updated ] of seen) {
+            const last = state.seen.get(iid)
+            if (last === undefined || iso(last) < iso(updated))
+                state.seen.set(iid, updated)
+        }
         if (this.timer !== null && (change.added.length > 0 || change.updated.length > 0 || change.deleted.length > 0))
             listener(prjId, change)
     }

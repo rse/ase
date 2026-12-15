@@ -492,11 +492,15 @@ export class Rasterize {
         const renderer = new Resvg(svg, { ...options, fitTo: fitTo ?? { mode: "zoom", value: zoom } })
         try {
             const image = renderer.render()
-            const result: RasterizeImage = { png: image.asPng(), pixels: image.pixels, width: image.width, height: image.height }
-            if (cells !== null)
-                result.cells = cells
-            image.free()
-            return result
+            try {
+                const result: RasterizeImage = { png: image.asPng(), pixels: image.pixels, width: image.width, height: image.height }
+                if (cells !== null)
+                    result.cells = cells
+                return result
+            }
+            finally {
+                image.free()
+            }
         }
         finally {
             renderer.free()

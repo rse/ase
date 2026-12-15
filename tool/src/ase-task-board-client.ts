@@ -321,8 +321,10 @@ export class BoardClient {
             let opened = false
             try {
                 const res = await undiciFetch(`${this.base}/events`, { headers: this.headers, signal: abort.signal, dispatcher })
-                if (res.status !== 200 || res.body === null)
+                if (res.status !== 200 || res.body === null) {
+                    await res.body?.cancel()
                     throw new Error(`ASE service refused the event stream (HTTP status ${res.status})`)
+                }
                 opened = true
                 delay  = RECONNECT_MIN_MS
                 logs   = new Map()

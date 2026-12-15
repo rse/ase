@@ -221,13 +221,17 @@ export class UsageTracker {
         this.tick()
     }
 
-    /*  stop the tracker (on the stopping of the service): stop its periodic activities,
-        release the OTLP ingress, and complete the persisting of the journal (including
+    /*  stop the tracker (on the stopping of the service): stop its periodic activities and
+        its task store subscription, release the OTLP ingress, and complete the persisting of the journal (including
         any still deferred one)  */
     async stop (): Promise<void> {
         for (const timer of this.timers)
             clearInterval(timer)
         this.timers = []
+        if (this.unwatch !== null) {
+            this.unwatch()
+            this.unwatch = null
+        }
         this.ingress.close()
         if (this.deferred !== null)
             await this.persist()

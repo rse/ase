@@ -347,11 +347,13 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
     }
     async taskLoad (prjId: string, taskId: string): Promise<API.TaskPlan | null> {
         const file = this.file(prjId, taskId)
-        if (!await exists(file))
-            return null
 
-        /*  an empty task file reads as no task (as before the task store)  */
-        const text = await fs.promises.readFile(file, "utf8")
+        /*  a missing or empty task file reads as no task (as before the task store)  */
+        const text = await fs.promises.readFile(file, "utf8").catch((err: NodeJS.ErrnoException) => {
+            if (err.code === "ENOENT")
+                return ""
+            throw err
+        })
         if (text === "")
             return null
         return TaskFormat.parseTaskText(taskId, text, await this.model(prjId))
