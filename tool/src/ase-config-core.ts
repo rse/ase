@@ -39,6 +39,25 @@ const unwrapSchema = (s: unknown): SchemaNode | null => {
     return cur ?? null
 }
 
+/*  acquire the cross-process advisory lock of a file synchronously, waiting up to about
+    two seconds for a concurrent holder (which holds it for milliseconds only), as the
+    synchronous lock of "proper-lockfile" supports no retries and fails at once instead  */
+const lockSync = (filename: string): (() => void) => {
+    const idle = new Int32Array(new SharedArrayBuffer(4))
+    for (let tries = 100; ; tries--) {
+        try {
+            return lockfile.lockSync(filename)
+        }
+        catch (err: unknown) {
+            if ((err as NodeJS.ErrnoException).code !== "ELOCKED")
+                throw err
+            if (tries === 0)
+                throw new Error(`file "${filename}" still locked by a concurrent process`, { cause: err })
+            Atomics.wait(idle, 0, 0, 20)
+        }
+    }
+}
+
 /*  encapsulate read/write access to a stack of "<name>.yaml" configuration files,
     each associated with a scope term; reads cascade along user < project < task < override < session,
     writes are confined to the target (strongest explicit) scope term  */
@@ -188,7 +207,7 @@ export class Config {
                     if (this.locked === filename)
                         persist()
                     else {
-                        const release = lockfile.lockSync(filename)
+                        const release = lockSync(filename)
                         try {
                             persist()
                         }
@@ -249,8 +268,8 @@ export class Config {
         return true
     }
 
-    /*  acquire a cross-process advisory lock on the target scope's file,
-        execute the callback, then release the lock  */
+    /*  acquire a cross-process advisory lock on the target scope's file (waiting
+        for a concurrent holder), execute the callback, then release the lock  */
     lock (cb: () => void): void {
         const td = this.docs[this.target]
         if (td.scope.kind === "default")
@@ -258,7 +277,7 @@ export class Config {
         fs.mkdirSync(path.dirname(td.filename), { recursive: true })
         if (!fs.existsSync(td.filename))
             fs.writeFileSync(td.filename, "", { encoding: "utf8", flag: "a", mode: this.fileMode(td.scope, null) })
-        const release = lockfile.lockSync(td.filename)
+        const release = lockSync(td.filename)
         this.locked = td.filename
         try {
             cb()
