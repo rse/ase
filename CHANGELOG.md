@@ -282,8 +282,12 @@ ChangeLog
 
 -   FEATURE [code, docs]: Touch Gestures for Task Boxes of the Web Task Board
     In the task lanes view of the web board, a finger held still on a task box drags it onto
-    another lane, a moving finger scrolls the lane and the board, and a double tap opens the task
-    (#166).
+    another lane, a moving finger scrolls the lane and the board, and a double tap opens the task.
+
+-   FEATURE [code, docs]: Key Hints as Buttons of the Web Task Board on Touch Devices
+    On touch devices, the key hints of the web board and its task dialog are buttons acting like
+    their key, the header carries theme and login URL buttons, and a finger scrolls resp. focuses
+    the task chat.
 
 2.1.8 (2026-11-29)
 ------------------
