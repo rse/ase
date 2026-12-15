@@ -44,12 +44,14 @@ agents in blue).
 
 On its start, the fleet first starts the agent relay (if any, waiting
 up to 10 seconds until it persisted its runtime state), and then all
-agents in parallel (waiting up to 30 seconds for each one), where it
+agents in parallel (waiting up to 45 seconds for each one), where it
 passes the URL of the agent relay via `--agent-relay` and its actual
-token via `$ASE_AGENT_RELAY_TOKEN` to all agents. If any member fails
-to start, all members are stopped again and the failure is reported,
-including the error the agent failed with. A member exiting during the
-startup of the others is restarted once the fleet is ready.
+token via `$ASE_AGENT_RELAY_TOKEN` to all agents. An agent failing to
+start is started again up to two more times, after a delay of 1 resp.
+2 seconds. If a member still fails to start, all members are stopped
+again and the failure is reported, including the error the agent failed
+with. A member exiting during the startup of the others is restarted
+once the fleet is ready.
 
 Afterwards, the fleet restarts every member whenever it exits (e.g.,
 crashed, or stopped individually via `ase agent` *agent* `stop`) after

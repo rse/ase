@@ -563,6 +563,28 @@ export const bodyConflict = (body: string): string | null => {
     return fence !== "" ? `line ${open}: fenced code block is not closed` : null
 }
 
+/*  the length of the head of a task plan text with a frontmatter, i.e., up to the "---"
+    line starting its first attachment, split exactly like parseTaskText; returns null
+    if the text carries no attachment start (yet), so it works on a prefix of a text, too  */
+export const taskHeadLength = (text: string): number | null => {
+    if (!/^---\r?\n/.test(text))
+        return null
+    let blocks = 0
+    let fence  = ""
+    for (let pos = 0, end = text.indexOf("\n"); end >= 0; pos = end + 1, end = text.indexOf("\n", pos)) {
+        const line = text.slice(pos, text[end - 1] === "\r" ? end - 1 : end)
+        if (blocks >= 2)
+            fence = fenceTrack(fence, line)
+        if (line === "---" && fence === "") {
+            if (blocks < 2)
+                blocks++
+            else if (text.startsWith("Type:", end + 1))
+                return pos
+        }
+    }
+    return null
+}
+
 /*  parse a task plan text (after legacy normalization) into the JSON
     task plan structure: the text is split into blocks at its "---"
     lines, the first block yields the header (with "After" and "Tags"

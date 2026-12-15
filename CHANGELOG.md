@@ -188,6 +188,11 @@ ChangeLog
     The `AGENTS.md` shrank from 35 KB to 7 KB by condensing its repository layout into a map and
     its setup and CLI sections into pointers to the manual pages, saving 10k tokens per session.
 
+-   IMPROVEMENT [code]: Task Listing Without Reading the Attachments
+    The file task store lists a task plan by reading its file up to its first attachment only, and
+    caches the entry by the inode, modification time, and size of the file, so large attachments
+    no longer hold the store lock for seconds and starve the agents of a fleet (#165).
+
 -   BUGFIX [code]: References Relative to the Project Root
     The relative file references of `ase-mods-render-refs.ts` are additionally resolved against the
     project root, as a shell `cd` of the session moves only its working directory.
@@ -252,6 +257,16 @@ ChangeLog
 -   BUGFIX [code]: No Deprecated `glob` on Installation
     The dependency overrides pin `glob` of `stylus` to 15.0.5 and `rimraf` of `typopro-web` to 6.1.5
     (with `glob` 15), so `npm install` no longer warns on the deprecated `glob` 13.0.6 resp. 13.0.7.
+
+-   BUGFIX [code]: Longer Wait for the Lock of the File Task Store
+    The cross-process lock of the file task store is awaited for up to 30 seconds instead of about
+    10 seconds, so agents of a busy fleet no longer lose processing logs or fail their settling on
+    `Lock file is already being held` (#165).
+
+-   BUGFIX [code, docs]: Fleet Startup Survives Transient Agent Failures
+    An agent of `ase agent fleet start` failing to start is started again up to two more times,
+    after a delay of 1 resp. 2 seconds, before the fleet stops all members again, so a transient
+    failure like `ELOCKED` of a busy task store no longer aborts the entire fleet (#165).
 
 -   REFACTOR [code]: Surface State of Terminal Task Board as Sub-Hook
     The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and

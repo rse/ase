@@ -35,12 +35,19 @@ import type { ProcessState }             from "./ase-agent-process.js"
 
 /*  the minimum and maximum delay of restarting an exited member (doubled on each restart
     in a row), the run duration after which a member counts as stable again (resetting its
-    delay), and the maximum durations of the startup of the agent relay and of the agents  */
+    delay), the maximum durations of the startup of the agent relay and of the agents (beyond the
+    lock wait of the task store), the maximum number of startup attempts of an agent, the maximum
+    duration of the termination of an agent timed out on its startup (before killing it), and the
+    resulting maximum duration of the entire fleet startup  */
 const RESTART_MIN_MS   = 1000
 const RESTART_MAX_MS   = 5 * 60 * 1000
 const STABLE_MS        = 10 * 60 * 1000
 const RELAY_STARTUP_MS = 10 * 1000
-const AGENT_STARTUP_MS = 30 * 1000
+const AGENT_STARTUP_MS = 45 * 1000
+const AGENT_STARTUPS   = 3
+const AGENT_STOP_MS    = 10 * 1000
+const FLEET_STARTUP_MS = RELAY_STARTUP_MS + AGENT_STARTUPS * (AGENT_STARTUP_MS + AGENT_STOP_MS) +
+    (2 ** (AGENT_STARTUPS - 1) - 1) * RESTART_MIN_MS
 
 /*  the environment variable marking the detached fleet process  */
 const SERVE_ENV = "ASE_AGENT_FLEET_SERVE"
@@ -669,9 +676,10 @@ export default class AgentFleetCommand extends DaemonCommand {
         }
 
         /*  start the agent relay first (if any), as the agents report to it, and then all
-            agents, awaiting the successful startup of each one, where the agents get the URL
-            of the agent relay and, through the environment, its actual token (as they would
-            otherwise resolve one on their own, potentially deviating from it)  */
+            agents, awaiting the successful startup of each one (attempted up to AGENT_STARTUPS
+            times with a doubled delay, surviving transient failures like a busy task store),
+            where the agents get the URL of the agent relay and, through the environment, its
+            actual token (as they would otherwise resolve one on their own, potentially deviating)  */
         let failure: string | null = null
         let target:  { url: string, token: string } | null = null
         const relay = members.find((m) => m.kind === "relay")
@@ -684,16 +692,36 @@ export default class AgentFleetCommand extends DaemonCommand {
         }
         if (failure === null && !stopping) {
             const agents = members.filter((m) => m.kind !== "relay")
-            const fails  = await Promise.all(agents.map((m) => {
+            const fails  = await Promise.all(agents.map(async (m) => {
                 if (target !== null) {
                     m.args.push("--agent-relay", target.url)
                     if (target.token !== "")
                         m.env.ASE_AGENT_RELAY_TOKEN = target.token
                 }
-                const child = launch(m)
                 const state = path.join(processDir(), `${m.name}.yaml`)
-                return this.awaitChild(child, () => readState(state)?.pid === child.pid, AGENT_STARTUP_MS)
-                    .then((fail) => fail !== null ? `${m.name} ${fail}${m.error}` : null)
+                for (let attempt = 1; ; attempt++) {
+                    const child = launch(m)
+                    const fail  = await this.awaitChild(child, () => readState(state)?.pid === child.pid, AGENT_STARTUP_MS)
+                    if (fail === null)
+                        return null
+
+                    /*  await the exit of a child terminated on its timeout before attempting
+                        again, killing it if it does not exit within AGENT_STOP_MS  */
+                    if (child.exitCode === null && child.signalCode === null) {
+                        const exited = new Promise((resolve) => child.once("exit", resolve))
+                        const timer  = setTimeout(() => child.kill("SIGKILL"), AGENT_STOP_MS)
+                        await exited
+                        clearTimeout(timer)
+                    }
+                    if (attempt >= AGENT_STARTUPS || stopping)
+                        return `${m.name} ${fail}${m.error}`
+                    const delay = RESTART_MIN_MS * 2 ** (attempt - 1)
+                    this.log.write("warning", `${this.label}: ${m.name} ${fail} -- ` +
+                        `attempting its startup again in ${delay / 1000}s (attempt ${attempt + 1} of ${AGENT_STARTUPS})`)
+                    await new Promise((resolve) => setTimeout(resolve, delay))
+                    if (stopping)
+                        return `${m.name} ${fail}${m.error}`
+                }
             }))
             failure = fails.find((fail) => fail !== null) ?? null
         }
@@ -823,7 +851,7 @@ export default class AgentFleetCommand extends DaemonCommand {
             await this.awaitDetached(child, logFile, () => {
                 const s = readState<FleetState>(stateFile)
                 return s !== null && s.pid === child.pid && s.ready
-            }, RELAY_STARTUP_MS + AGENT_STARTUP_MS + 10 * 1000)
+            }, FLEET_STARTUP_MS + 10 * 1000)
             this.log.write("info", `${this.label}: started (pid ${child.pid}), logging to "${logFile}"`)
             return 0
         }

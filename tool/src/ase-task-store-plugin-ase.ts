@@ -6,6 +6,8 @@
 
 import path                   from "node:path"
 import fs                     from "node:fs"
+import { StringDecoder }      from "node:string_decoder"
+import type { FileHandle }    from "node:fs/promises"
 
 import { parse as parseYAML } from "yaml"
 import writeFileAtomic        from "write-file-atomic"
@@ -30,6 +32,12 @@ export type TaskStoragePluginOptions = {
 /*  the task file pattern and the per-project registry file  */
 const TASK_FILE_RE = /^TASK-([A-Za-z0-9#][A-Za-z0-9#_-]*)\.md$/
 const PROJECT_FILE = "PROJECT.yaml"
+
+/*  the chunk size of reading the head of a task plan file for its listing entry  */
+const HEAD_CHUNK = 64 * 1024
+
+/*  the maximum duration of waiting for the cross-process lock of a project  */
+const LOCK_WAIT_MS = 30 * 1000
 
 /*  check for the existence of a filesystem path (without blocking the event loop)  */
 const exists = (p: string): Promise<boolean> =>
@@ -61,6 +69,10 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
     private watching  = false
     private scanning  = false
     private pending   = false
+
+    /*  the listing entries of the task plan files per directory,
+        each with the stamp (lifecycle model, inode, modification time, and size) it was read at  */
+    private listing   = new Map<string, Map<string, { stamp: string, entry: API.TaskEntry }>>()
 
     constructor (private ctx: API.TaskStorageContext) {
         const options = ctx.options as TaskStoragePluginOptions
@@ -97,6 +109,7 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
         await watcher?.close()
         this.tracked.clear()
         this.stamps.clear()
+        this.listing.clear()
     }
 
     /*  the directory of a project  */
@@ -105,7 +118,8 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
     }
 
     /*  the cross-process lock of a project, taken beside its directory
-        (as "<dir>.lock"), as the directory itself is created on demand only;
+        (as "<dir>.lock"), as the directory itself is created on demand only, and
+        awaited with backing off retries up to LOCK_WAIT_MS (failing with "ELOCKED");
         parent directories created for the lock are removed again afterwards,
         unless the operation stored something into them  */
     async lock<T> (prjId: string, op: () => Promise<T>): Promise<T> {
@@ -114,7 +128,7 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
         let topmost: string | undefined
         const release = await lockfile.lock(dir, {
             realpath: false,
-            retries:  { retries: 50, minTimeout: 20, maxTimeout: 200 },
+            retries:  { retries: 1000, minTimeout: 20, maxTimeout: 250, randomize: true, maxRetryTime: LOCK_WAIT_MS },
             onCompromised: (err) => this.ctx.log("error", `lock of project "${prjId}" compromised: ${err.message}`),
             fs: {
                 ...fs,
@@ -254,17 +268,56 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
         return Object.hasOwn(TaskFormat.taskLifecycles, name) ? TaskFormat.taskLifecycles[name] : TaskFormat.taskLifecycles[this.lifecycle]
     }
 
-    /*  the listing entry of a task plan file of a directory (null if missing or empty)  */
+    /*  read the head of an opened task plan file (see TaskFormat.taskHeadLength)
+        in chunks, i.e., all of it only if it carries no attachment  */
+    private async head (fh: FileHandle): Promise<string> {
+        const decoder = new StringDecoder("utf8")
+        const chunk   = Buffer.alloc(HEAD_CHUNK)
+        let text = ""
+        let pos  = 0
+        for (;;) {
+            const { bytesRead } = await fh.read(chunk, 0, chunk.length, pos)
+            if (bytesRead === 0)
+                return text + decoder.end()
+            pos  += bytesRead
+            text += decoder.write(chunk.subarray(0, bytesRead))
+            const length = TaskFormat.taskHeadLength(text)
+            if (length !== null)
+                return text.slice(0, length)
+        }
+    }
+
+    /*  the listing entry of a task plan file of a directory (null if missing or empty),
+        parsed from its head only (sparing its attachments) and cached by its stamp  */
     private async entry (dir: string, taskId: string, lifecycle: TaskFormat.TaskLifecycle): Promise<API.TaskEntry | null> {
         const file = path.join(dir, `TASK-${taskId}.md`)
-        const st   = await fs.promises.stat(file).catch(() => null)
-        if (st === null || !st.isFile())
+        const fh   = await fs.promises.open(file, "r").catch(() => null)
+        if (fh === null)
             return null
-        const text = await fs.promises.readFile(file, "utf8")
-        if (text === "")
-            return null
-        const plan = TaskFormat.parseTaskText(taskId, text, lifecycle)
-        return { id: taskId, title: TaskFormat.taskTitle(plan.body), header: plan.header, mtime: st.mtime }
+        try {
+            const st = await fh.stat()
+            if (!st.isFile() || st.size === 0)
+                return null
+            const stamp = `${lifecycle.name}:${st.ino}:${st.mtimeMs}:${st.size}`
+            let cached  = this.listing.get(dir)?.get(taskId)
+            if (cached?.stamp !== stamp) {
+                const text = await this.head(fh)
+                if (text === "")
+                    return null
+                const plan = TaskFormat.parseTaskText(taskId, text, lifecycle)
+                cached = { stamp, entry: { id: taskId, title: TaskFormat.taskTitle(plan.body), header: plan.header, mtime: st.mtime } }
+                let cache = this.listing.get(dir)
+                if (cache === undefined) {
+                    cache = new Map()
+                    this.listing.set(dir, cache)
+                }
+                cache.set(taskId, cached)
+            }
+            return { ...cached.entry, header: { ...cached.entry.header } }
+        }
+        finally {
+            await fh.close()
+        }
     }
 
     /*  the task plans  */
@@ -274,14 +327,22 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
             return []
         const lifecycle = await this.model(prjId)
         const out: API.TaskEntry[] = []
+        const seen = new Set<string>()
         for (const entry of await fs.promises.readdir(dir)) {
             const m = TASK_FILE_RE.exec(entry)
             if (m === null)
                 continue
+            seen.add(m[1])
             const task = await this.entry(dir, m[1], lifecycle)
             if (task !== null)
                 out.push(task)
         }
+
+        /*  drop the cached listing entries of the task plan files gone meanwhile  */
+        const cache = this.listing.get(dir)
+        for (const taskId of cache?.keys() ?? [])
+            if (!seen.has(taskId))
+                cache!.delete(taskId)
         return out
     }
     async taskLoad (prjId: string, taskId: string): Promise<API.TaskPlan | null> {
