@@ -197,10 +197,11 @@ addressing surface-level symptoms.
     the fact above it -- *backtrack*: discard the chosen sub-cause (and every
     chosen sub-cause below it) from level <m/> downward, pick the next-best
     candidate from level <m/>'s <fallbacks/>, and resume the STEP 3 widened
-    descent: set <n/> to <m/> (reset the iteration counter to the failed level),
-    set <question/> to the picked candidate, and re-enter STEP 3's
-    <while condition="<n/> is less than or equal to <depth/>"/> loop at that
-    level -- so the original <depth/> budget is honored from <m/> downward.
+    descent below it: set <n/> to <m/> + 1 (the picked candidate takes the
+    place of the discarded one of level <m/>), set <question/> to the picked
+    candidate, and re-enter STEP 3's
+    <while condition="<n/> is less than or equal to <depth/>"/> loop at the
+    next level -- so the original <depth/> budget is honored below <m/>.
     Repeat until a chain survives backward validation or level <m/>'s
     <fallbacks/> are exhausted (then report the strongest chain found and note
     that no candidate fully validated). This is the payoff of <width/> *greater

@@ -116,9 +116,9 @@ anything.
             ⧉ **ASE**: ☻ skill: **ase-task-estimate**, ▶ ERROR: option `--all` takes no task ids
             </template>
 
-        -   If <getopt-option-calibrate/> is `true` and <ids/> is *not*
+        -   If <getopt-option-calibrate/> is `true` and (<ids/> is *not*
             empty or any of <getopt-option-all/>, <getopt-option-force/>,
-            and <getopt-option-dry-run/> is `true`, only output the
+            and <getopt-option-dry-run/> is `true`), only output the
             following <template/> and then immediately *STOP* processing
             the entire current skill:
 

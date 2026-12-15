@@ -413,7 +413,7 @@ Procedure
         without a `file:line` resp. `file:N-M` citation in its
         `location` field into `UNVERIFIED`, with the justification `no
         citation, no evidence`. Then set <n-verified/>,
-        <n-unresolved/>, <n-regressed/>, and <n-unverified/> to the
+        <n-unresolved/>, <n-regressed/>, and <n-fix-unverified/> to the
         number of the `VERIFIED`, `UNRESOLVED`, `REGRESSED`, and
         `UNVERIFIED` entries of <checks/>.
         </if>
@@ -532,7 +532,7 @@ Procedure
 
         Hints:
 
-        -   <counts/> is `<n-verified/> verified, <n-unresolved/> unresolved, <n-regressed/> regressed, <n-unverified/> unverified` if at least one outcome is `APPLIED`, and `no fix applied` otherwise
+        -   <counts/> is `<n-verified/> verified, <n-unresolved/> unresolved, <n-regressed/> regressed, <n-fix-unverified/> unverified` if at least one outcome is `APPLIED`, and `no fix applied` otherwise
         -   <rows/> has one row `| <index/> | **<severity/>** | <location/> | <summary/> | **<status/>** | <check/> |` per fixed finding, in order
         -   <location/> is the `location` of the finding, marked up as code (with backticks)
         -   <summary/> is a one-line summary of the `finding` text, at most 60 characters long, with every `|` escaped as `\|`

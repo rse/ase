@@ -465,7 +465,7 @@ Procedure
     </if>
 
     Then process the obligations *strictly one at a time*, in order,
-    performing only step 4 for those already `BLOCKED`:
+    performing only step 3.4 for those already `BLOCKED`:
 
     1.  **Positive run:** run the witness command twice (a *command*
         witness with the falsifier `n/a` only once, as no falsification
@@ -491,14 +491,14 @@ Procedure
         -   Else if the falsifier is `n/a`, set <status>PROVEN</status>
             and <falsified>n/a</falsified>.
 
-        Once a status is set, continue directly with step 4.
+        Once a status is set, continue directly with step 3.4.
 
     2.  **Falsified run:** apply the falsifier. If it cannot be applied
         (e.g., the verbatim `<old-text/>` is not found, or the
         reverse-apply of the fix hunks is rejected), restore as below,
         set <status>BLOCKED</status> with the finding `falsifier not
         applicable: <reason/>`, as an unchallenged witness proves
-        nothing, and continue directly with step 4. Otherwise, run the
+        nothing, and continue directly with step 3.4. Otherwise, run the
         *same* witness command, capture it like above into <falsified/>
         and <transcript/>, and *always* restore afterwards -- even when
         the run errored -- from the copies of the restore anchor below
@@ -511,7 +511,7 @@ Procedure
         <baseline>DIRTY: <files/></baseline>, set <status>BLOCKED</status>
         with the finding `not run: working tree not restored` for the
         current and every remaining obligation without a status, output
-        the step 4 <template/> for each of them, so the progress matches
+        the step 3.4 <template/> for each of them, so the progress matches
         the ledger, then output the following <template/> (only if
         <temp-dir/> is empty, as a temporary proof worktree is removed
         anyway), skip the remaining obligations, and continue directly

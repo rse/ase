@@ -106,11 +106,11 @@ so that even a five-year-old child could understand it:
     <template>
     ⧉ **ASE**: **TOPIC**: **<topic/>**
 
-    ⧉ **ASE**: **WHAT**: <what/>.
+    ⧉ **ASE**: **WHAT**: <what/>
 
-    ⧉ **ASE**: **ANALOGY**: <analogy/>.
+    ⧉ **ASE**: **ANALOGY**: <analogy/>
 
-    ⧉ **ASE**: **WHY**: <why/>.
+    ⧉ **ASE**: **WHY**: <why/>
     </template>
 
     </step>

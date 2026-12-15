@@ -331,6 +331,11 @@ ChangeLog
     The web board no longer opens a popup over a new chat popup and stops all its timers with the
     service connection, and the key hint dividers are ordered numerically.
 
+-   BUGFIX [code]: Skill Instruction Fixes
+    `ase-repo-review --auto --evidence` keeps its evidence count, `ase-task-prove` jumps to step
+    3.4, `ase-meta-why` backtracks one level below the replaced cause, `ase-task-estimate`
+    groups its `--calibrate` check, and `ase-meta-eli5` and `ase-sync-*` emit no duplicate output.
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop

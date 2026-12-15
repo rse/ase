@@ -215,7 +215,7 @@ Procedure
 
         <if condition="no target artifact required any change">
 
-        Only output the following <template/>:
+        Instead of the above <template/>, only output the following <template/>:
 
         <template>
         ⧉ **ASE**: **IMPORTED ARTIFACTS**: none -- all targets already reflect the imported sources

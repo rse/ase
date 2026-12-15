@@ -292,7 +292,7 @@ Procedure
 
         <if condition="<unified-diff/> is empty">
 
-        Only output the following <template/>:
+        Instead of the above <template/>, only output the following <template/>:
 
         <template>
         ⧉ **ASE**: **INTENDED CHANGES**: none -- all outputs already reflect source state
@@ -317,7 +317,7 @@ Procedure
 
         <if condition="no output artifact required any change">
 
-        Only output the following <template/>:
+        Instead of the above <template/>, only output the following <template/>:
 
         <template>
         ⧉ **ASE**: **UPDATED ARTIFACTS**: none -- all outputs already reflected source state
