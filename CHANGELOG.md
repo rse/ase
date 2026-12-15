@@ -272,6 +272,10 @@ ChangeLog
     after a delay of 1 resp. 2 seconds, before the fleet stops all members again, so a transient
     failure like `ELOCKED` of a busy task store no longer aborts the entire fleet (#165).
 
+-   BUGFIX [code]: Wrapped Frontmatter Values in the Terminal Task Dialog
+    The task dialog of `ase task board` wraps long frontmatter values like `Tags:` onto continuation
+    lines indented under the value column, instead of cutting them off with an ellipsis (#172).
+
 -   REFACTOR [code]: Surface State of Terminal Task Board as Sub-Hook
     The surface state of `ase task board` (minimized lanes, collapsed phases, lane heights, and
     flags) and its persisting actions moved out of the overlong board state hook into a sub-hook.

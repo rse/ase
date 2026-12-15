@@ -96,13 +96,15 @@ export type PlanParts  = TaskParts | null | Error | undefined
 /*  a line of the read dialog  */
 type DialogLine = { text: string, color?: string, bold?: boolean, mask?: number[], sign?: string, tint?: string }
 
-/*  the key/value header lines of the read dialog (each cut to the width with
-    an ellipsis), separated from the content by a line, so that the content
-    starts directly after it, resp. (for Markdown content) after a blank line  */
+/*  the key/value header lines of the read dialog (each value wrapped to the width,
+    with its continuation lines indented under the value column), separated from the
+    content by a line, so that the content starts directly after it, resp. (for
+    Markdown content) after a blank line  */
 const headerLines = (keys: [ string, string ][], width: number, blank: boolean): DialogLine[] => {
-    const out = keys.map(([ key, val ]): DialogLine => {
-        const text = `${(key + ":").padEnd(11)}${sanitize(val)}`
-        return { text: text.length > width ? text.slice(0, Math.max(0, width - 1)) + "…" : text, color: palette.dim }
+    const out = keys.flatMap(([ key, val ]): DialogLine[] => {
+        const text = sanitize(val)
+        return wrap({ text, mask: new Array<number>(text.length).fill(0) }, Math.max(1, width - 11))
+            .map((part, i): DialogLine => ({ text: (i === 0 ? key + ":" : "").padEnd(11) + part.text, color: palette.dim }))
     })
     if (out.length > 0) {
         out.push({ text: "─".repeat(width), color: palette.dim })
