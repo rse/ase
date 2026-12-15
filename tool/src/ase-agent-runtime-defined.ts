@@ -505,8 +505,9 @@ export class DefinedCore {
                 const configured = Object.freeze(spec)
                 spec = await hooked("prompt", async () => promptOf(await promptHook(this.task(task), configured, job, ctx), configured))
             }
-            const { sizes } = this.def.model
-            let model = sizes[TaskFormat.parseEffort(task.keys.get("Effort") ?? "")?.size ?? "*"] ?? sizes["*"] ?? ""
+            const size = TaskFormat.parseEffort(task.keys.get("Effort") ?? "")?.size ?? "*"
+            const pick = (sizes: Record<string, string>): string => sizes[size] ?? sizes["*"] ?? ""
+            let model = pick(this.def.model.sizes)
             if (modelHook !== undefined) {
                 const configured = model
                 model = await hooked("model", async () => modelOf(await modelHook(this.task(task), configured, job, ctx), configured))
@@ -517,6 +518,7 @@ export class DefinedCore {
                     { prompt: spec.text }),
                 followup,
                 model,
+                advisor: pick(this.def.advisor.sizes),
                 cwd:     work.cwd,
                 dirs:    work.dirs,
                 finish:  (log: AgentLog, result: AgentResult) => this.finish(task, log, result, work, job, env, before, changed),

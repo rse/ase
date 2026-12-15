@@ -123,6 +123,10 @@ export abstract class Agent {
     /*  the configured model of the agent tool, as shown in the start log line (default: none)  */
     protected modelSpec = ""
 
+    /*  the configured advisor model of the agent tool, as shown in the start log line and
+        refused for an agent tool other than Claude (default: none)  */
+    protected advisorSpec = ""
+
     /*  whether tasks are processed serially only (clamping "--parallel" to 1, and
         refusing multiple agents of the kind in a fleet, see "ase agent fleet")  */
     protected readonly serial: boolean = false
@@ -339,7 +343,8 @@ export abstract class Agent {
         const i     = cmd.indexOf(" ")
         const model = job.model ?? ""
         const args  = toolArgs[tool](call.prompt ?? skillPrompt(tool, i < 0 ? cmd : cmd.slice(0, i), i < 0 ? "" : cmd.slice(i + 1)),
-            [ ...new Set(job.dirs ?? []) ].filter((dir) => dir !== cwd).flatMap((dir) => [ "--add-dir", dir ]), model, budget, call.resume)
+            [ ...new Set(job.dirs ?? []) ].filter((dir) => dir !== cwd).flatMap((dir) => [ "--add-dir", dir ]), model,
+            job.advisor ?? "", budget, call.resume)
         await log("info", `running: ${cli} ${args.map((arg) => arg.includes(" ") ? `"${arg}"` : arg).join(" ")}`)
         const started = Date.now()
         const costs: ToolCosts = { costToken: null, costUSD: null, cread: 0, cwrite: 0, input: 0, apiMs: null }
@@ -625,6 +630,9 @@ export abstract class Agent {
         if (this.tool === "codex" && own.budget !== undefined)
             throw new Error(`agent: ${this.name}: "--budget" is unsupported by agent tool "codex" (which has no cost cap)`)
         this.budget      = this.tool !== "codex" ? parseBudget(opts.budget, this.tool) : ""
+        if (this.tool !== "claude" && this.advisorSpec !== "")
+            throw new Error(`agent: ${this.name}: "--advisor" is unsupported by agent tool "${this.tool}" ` +
+                "(which has no advisor model)")
         this.oneShot     = opts.oneShot
         this.lifecycle   = await Task.lifecycle(this.log)
         if (!this.lifecycles.includes(this.lifecycle.name))
@@ -799,7 +807,9 @@ export abstract class Agent {
             await this.workspace.open()
 
             await this.write("info", this.name, `observing ${this.observing()} ` +
-                `(tool: ${tool}${this.modelSpec !== "" ? `, model: ${this.modelSpec}` : ""}, parallel: ${parallel}, timeout: ${this.timeoutSpec}, ` +
+                `(tool: ${tool}${this.modelSpec !== "" ? `, model: ${this.modelSpec}` : ""}` +
+                `${this.advisorSpec !== "" ? `, advisor: ${this.advisorSpec}` : ""}, ` +
+                `parallel: ${parallel}, timeout: ${this.timeoutSpec}, ` +
                 `budget: ${this.budget !== "" ? `$${this.budget}` : "none"}${this.oneShot ? ", one-shot" : ""})`)
             let finished = false
             let failure: unknown = null

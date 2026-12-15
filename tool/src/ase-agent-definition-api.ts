@@ -68,6 +68,7 @@ export interface AgentDefinition {
     serial?:      boolean
     unclaimed?:   boolean
     model?:       string
+    advisor?:     string
     state?: {
         incoming?: Many<string>
         activity?: string

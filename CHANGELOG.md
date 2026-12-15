@@ -298,6 +298,11 @@ ChangeLog
     The task graph and the agent graph of the web board are panned by one finger and zoomed by two
     fingers, and a double tap opens a task resp. shows an agent.
 
+-   FEATURE [code, docs]: Advisor Model Selection of Agents
+    The new agent option `--advisor` selects the advisor model of `claude`, either one model or
+    `<size>=<model>` pairs per `Effort:` size like `--model`, so the advisor can stay one tier
+    above the model of each task size, also as a key of the fleet section `default`.
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop
