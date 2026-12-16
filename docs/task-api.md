@@ -237,8 +237,10 @@ deliberately agnostic of them:
   completely: its literal replacements `{ old, new }` are applied in order
   (each on the result of the preceding ones) to the text of the frontmatter
   and body, never of an attachment, where each `old` has to occur exactly
-  once. The client saves the result conditionally on the entity tag of the
-  loaded plan and retries on `412`, so the checks of the task store apply.
+  once, and its `attach` entries replace the last attachment of their exact
+  `Type` (keeping its `Created`) or are appended. The client saves the
+  result conditionally on the entity tag of the loaded plan and retries on
+  `412`, so the checks of the task store apply.
 
 - **Active task id**: the session-scoped active task id
   (`ase_task_id`) is kept in the internal session state of the client.

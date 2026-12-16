@@ -32,6 +32,9 @@ export const usageText = (usage: TaskUsage | null): string =>
     Object.entries(usage ?? {}).filter(([ , amount ]) => amount > 0)
         .map(([ key, amount ]) => `${key} +${amount}`).join(", ") || "nothing"
 
+/*  an attachment to add or replace on a task plan edit (see Task.edit)  */
+export type TaskAttach = { type: string, desc?: string, data: string }
+
 /*  reusable functionality: the task plans of the current project,
     forwarded to the task store selected by the "project.task.store.url"
     configuration URL (see "TaskStoreConnect")  */
@@ -265,14 +268,16 @@ export class Task {
         }
     }
 
-    /*  edit a task plan by the literal text replacements <edits> (see TaskFormat.editTaskPlan) as
-        the operation of "updateRetry", where the task store applies its checks (like the status
-        check), "Modified:" is refreshed if the body changed, an unchanged plan is not saved, and
-        a refused edit is kept aside and thrown afterwards (as "updateRetry" retries every failure);
-        returns the entity tag of the plan as sent, and throws if no task exists  */
-    static async edit (log: Log, id: string, edits: TaskFormat.TaskEdit[]): Promise<string> {
-        if (edits.length === 0)
-            throw new Error("task: nothing to change (pass \"edits\")")
+    /*  edit a task plan by the literal text replacements <edits> (see TaskFormat.editTaskPlan) and
+        the attachments <attach>, each replacing the last attachment of its exact "Type" (keeping
+        its "Created" and all keys except "File") or else being appended, as the operation of
+        "updateRetry", where the task store applies its checks (like the status check), "Modified:"
+        is refreshed if the body changed, an unchanged plan is not saved, and a refused edit is kept
+        aside and thrown afterwards (as "updateRetry" retries every failure); returns the entity
+        tag of the plan as sent, and throws if no task exists  */
+    static async edit (log: Log, id: string, edits: TaskFormat.TaskEdit[], attach: TaskAttach[]): Promise<string> {
+        if (edits.length === 0 && attach.length === 0)
+            throw new Error("task: nothing to change (pass \"edits\" or \"attach\")")
         let refused = null as Error | null
         let tag     = ""
         const exists = await Task.updateRetry(log, id, (plan, lifecycle) => {
@@ -280,11 +285,30 @@ export class Task {
             try {
                 const edited = TaskFormat.editTaskPlan(id, plan, edits, lifecycle)
                 const head   = (p: API.TaskPlan) => TaskFormat.formatTaskText({ ...p, attachment: [] })
-                const same   = head(edited) === head(plan)
+                const now    = DateTime.now().toFormat("yyyy-LL-dd HH:mm")
+                const same   = head(edited) === head(plan) && attach.length === 0
                 if (edited.body !== plan.body)
-                    edited.header.Modified = DateTime.now().toFormat("yyyy-LL-dd HH:mm")
+                    edited.header.Modified = now
                 plan.header = edited.header
                 plan.body   = edited.body
+                for (const [ i, att ] of attach.entries()) {
+                    if (TaskFormat.isUsage({ Type: att.type }))
+                        throw new Error("task: the usage attachment of a task plan can be changed by a booking only")
+                    if (TaskFormat.isElided(att.data))
+                        throw new Error(`task: attach ${i + 1} is an elision marker, not a payload`)
+                    const at   = plan.attachment.findLastIndex((a) => a.Type === att.type)
+                    const old  = at >= 0 ? { ...plan.attachment[at] } : {} as API.TaskAttachment
+                    const next: API.TaskAttachment = {
+                        ...old, Type: att.type, Created: old.Created ?? now, Modified: now, Data: att.data
+                    }
+                    if (att.desc !== undefined)
+                        next.Desc = att.desc
+                    delete next.File
+                    if (at >= 0)
+                        plan.attachment[at] = next
+                    else
+                        plan.attachment.push(next)
+                }
 
                 /*  bind the "Effort" key as the task store does, so the remembered plan
                     carries the entity tag of the saved one  */

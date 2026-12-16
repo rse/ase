@@ -281,7 +281,10 @@ export class TaskMCP {
                 "replace most of its body. Each of the `edits` replaces its `old` text by its `new` text (empty to " +
                 "delete it), in the given order and each on the result of the preceding ones, where `old` has to " +
                 "occur exactly once in the frontmatter and body (as returned by `ase_task_load`, never in an " +
-                "attachment), else nothing is saved. The plan is saved through the task store, which checks its " +
+                "attachment), else nothing is saved. Each of the `attach` entries replaces the last attachment of " +
+                "exactly this `type` (keeping its `Created`, `Desc` unless given, and other keys) or is appended, " +
+                "but never the usage attachment or an elision marker as `data`. At least one of `edits` and " +
+                "`attach` is required. The plan is saved through the task store, which checks its " +
                 "`Status:` key against the task lifecycle model, and `Modified:` is refreshed if the body changed. " +
                 "Returns a status `text` and, if `tag` is `true`, the entity tag of the saved plan in a trailing " +
                 "`<task-plan-tag>` delimiter line.",
@@ -291,14 +294,21 @@ export class TaskMCP {
                 edits: z.array(z.object({
                     old: z.string().describe("literal text to replace (not empty, occurring exactly once)"),
                     new: z.string().describe("literal replacement text (empty to delete)")
-                })).describe("replacements in the frontmatter and body, applied in order"),
+                })).optional()
+                    .describe("replacements in the frontmatter and body, applied in order"),
+                attach: z.array(z.object({
+                    type: z.string().describe("exact value of the `Type` key of the attachment"),
+                    desc: z.string().optional().describe("value of its `Desc` key (default: the replaced one)"),
+                    data: z.string().describe("payload of the attachment")
+                })).optional()
+                    .describe("attachments to replace (the last one of the `type`) or to append"),
                 tag: z.boolean().optional()
                     .describe("if true, additionally return the entity tag of the saved plan in a trailing " +
                         "`<task-plan-tag>` delimiter line (default: false)")
             }
         }, async (args) => {
             try {
-                const tag = await Task.edit(this.log, args.id, args.edits)
+                const tag = await Task.edit(this.log, args.id, args.edits ?? [], args.attach ?? [])
                 return mcpText(`OK: edited task "${args.id}"` +
                     (args.tag === true ? `\n<task-plan-tag>${tag}</task-plan-tag>\n` : ""))
             }
