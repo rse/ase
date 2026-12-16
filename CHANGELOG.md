@@ -350,6 +350,11 @@ ChangeLog
     The `ase-repo-stage` skill prefixes its lines of staged files with `▶` instead of `○` and
     separates them from its final status line by a blank line.
 
+-   FEATURE [code, docs]: Automatic Approach Round via `--approach-auto`
+    The new option `--approach-auto` of `ase-code-edit`, `ase-spec-edit`, and `ase-task-edit`
+    implies `--approach` and auto-chooses the recommended answers of the approach round only,
+    without implying `--grill` like `--grill-auto` does.
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop

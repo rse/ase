@@ -1,6 +1,6 @@
 ---
 name: ase-spec-edit
-argument-hint: "[--help|-h] [--approach|-A] [--grill|-g] [--grill-auto|-a] [--grill-rounds|-r <n>] [--grill-until|-u MUST|SHOULD|MAY] [--grill-perspective|-p <perspective>] [--ground|-G] [--verify|-v light|none|full] [--worktree|-w <name>[:<branch>]] [--loop|-l] [<query>]"
+argument-hint: "[--help|-h] [--approach|-A] [--approach-auto] [--grill|-g] [--grill-auto|-a] [--grill-rounds|-r <n>] [--grill-until|-u MUST|SHOULD|MAY] [--grill-perspective|-p <perspective>] [--ground|-G] [--verify|-v light|none|full] [--worktree|-w <name>[:<branch>]] [--loop|-l] [<query>]"
 description: >
     Edit Specification: Use when the user wants to "edit" the
     SpecBook-based specification (SPEC) in one shot from a query, with
@@ -25,7 +25,7 @@ Edit Specification
 
 <expand name="getopt"
     arg1="ase-spec-edit"
-    arg2="--approach|-A --grill|-g --grill-auto|-a --grill-rounds|-r=1 --grill-until|-u=(MUST|SHOULD|MAY) --grill-perspective|-p= --ground|-G --verify|-v=(light|none|full) --worktree|-w= --loop|-l">
+    arg2="--approach|-A --approach-auto --grill|-g --grill-auto|-a --grill-rounds|-r=1 --grill-until|-u=(MUST|SHOULD|MAY) --grill-perspective|-p= --ground|-G --verify|-v=(light|none|full) --worktree|-w= --loop|-l">
     $ARGUMENTS
 </expand>
 
@@ -89,7 +89,10 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
         <worktree-dir></worktree-dir> (empty). If
         <getopt-option-grill-auto/> is `true`, set
         <getopt-option-grill>true</getopt-option-grill>, as
-        `--grill-auto` implies `--grill`. Do not output anything.
+        `--grill-auto` implies `--grill`. If
+        <getopt-option-approach-auto/> is `true`, set
+        <getopt-option-approach>true</getopt-option-approach>, as
+        `--approach-auto` implies `--approach`. Do not output anything.
 
     2.  If <getopt-option-grill-rounds/> is not a positive integer,
         only output the following <template/> and then immediately
@@ -273,12 +276,14 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
         the information gathered in the *discovering* state. Set
         <round-id/> to `GRILLING ROUND 0/<getopt-option-grill-rounds/>`
         if <getopt-option-grill/> is equal `true`, or to `GRILLING`
-        otherwise. Do not output anything.
+        otherwise. Set <approach-auto-option/> to `true` if
+        <getopt-option-approach-auto/> or <getopt-option-grill-auto/> is
+        equal `true`, or to `false` otherwise. Do not output anything.
 
         <expand name="approach-select"
             arg1="specification"
             arg2="✪ skill: **ase-spec-edit**"
-            arg3="<getopt-option-grill-auto/>"
+            arg3="<approach-auto-option/>"
             arg4="file paths, artifact ids, object kinds, object ids, property keys, references, and literal values"
             arg5="the specification"></expand>
 

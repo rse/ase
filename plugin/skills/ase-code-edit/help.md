@@ -9,6 +9,7 @@
     [`--help`|`-h`]
     [`--mode`|`-m` `auto`|`craft`|`refactor`|`resolve`]
     [`--approach`|`-A`]
+    [`--approach-auto`]
     [`--grill`|`-g`]
     [`--grill-auto`|`-a`]
     [`--grill-rounds`|`-r` *n*]
@@ -67,11 +68,18 @@ decision.
     as `GRILLING (approach)`; together with `--grill`, it is the round
     0 before the regular rounds, announced as `GRILLING ROUND 0/L
     (approach)`, followed by `GRILLING ROUND 1/L` etc. Its answers are
-    chosen automatically under `--grill-auto`, the `black` project
-    boxing, or in headless mode, and `SKIP GRILLING` skips it together
-    with all regular rounds. The decided approach is merged into the
-    HOW part of the query. Without `--approach`, no approaches are
-    determined at all.
+    chosen automatically under `--approach-auto`, `--grill-auto`, the
+    `black` project boxing, or in headless mode, and `SKIP GRILLING`
+    skips it together with all regular rounds. The decided approach is
+    merged into the HOW part of the query. Without `--approach`, no
+    approaches are determined at all.
+
+-   `--approach-auto`:
+    Decide the approach like `--approach` (which it implies), but
+    answer the questions of the approach round automatically with
+    their `★` recommended answers, like `--grill-auto` does for the
+    regular rounds. Unlike `--grill-auto`, it does not imply `--grill`,
+    so alone it performs the automatic approach round only.
 
 -   `--grill`|`-g`:
     Grill the query before implementing, similar to `ase-task-grill`:
@@ -263,6 +271,13 @@ further rounds, then implement:
 
 ```text
 ❯ /ase-code-edit -A -g -r 2 add a plugin mechanism to the CLI
+```
+
+Decide the resolution approach automatically by its recommended
+answers, without any further grilling, then implement:
+
+```text
+❯ /ase-code-edit -m resolve --approach-auto fix race condition in cache invalidation
 ```
 
 Grill the query with automatically chosen recommended answers, then

@@ -7,7 +7,8 @@ Approach Skill Common Steps
 Perform the *approach round* -- a special grilling round whose questions
 target *exclusively* the overall *<arg1/> approach* -- where <arg2/> is
 the skill chrome of the status lines, <arg3/> is `true` if the answers
-are chosen automatically on request (like via `--grill-auto`), or
+are chosen automatically on request (like via `--grill-auto` or
+`--approach-auto`), or
 `false` otherwise, <arg4/> is the list of *literal aspects*, and <arg5/>
 is the source of the grounded answer alternatives. It requires the
 preceding expansion of the `grill-understanding` definition (see

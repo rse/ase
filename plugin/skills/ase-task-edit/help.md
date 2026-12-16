@@ -10,6 +10,7 @@
     [`--plan`|`-p` *option*]
     [`--mode`|`-m` `auto`|`craft`|`refactor`|`resolve`|`specify`]
     [`--approach`|`-A`]
+    [`--approach-auto`]
     [`--unverified`|`-u`]
     [`--focus`|`-f` *section*[,...]]
     [`--ground`|`-G`]
@@ -100,10 +101,16 @@ draft for the changed plan, as `ase-task-prove --draft` and
     cons show up in the hover card), and asks for the combined answer
     via an interactive dialog, whose fixed option `SKIP GRILLING`
     composes the plan without an approach and `STOP SKILL` cancels the
-    plan generation (under the `black` project boxing or in headless
-    mode, the recommended answers are chosen automatically). The new
-    plan is then composed along the decided approach. Without
-    `--approach`, no approaches are determined at all.
+    plan generation (under `--approach-auto`, the `black` project
+    boxing, or in headless mode, the recommended answers are chosen
+    automatically). The new plan is then composed along the decided
+    approach. Without `--approach`, no approaches are determined at all.
+
+-   `--approach-auto`:
+    Decide the approach like `--approach` (which it implies), but
+    answer the questions of the approach round automatically with
+    their `★` recommended answers instead of asking via the
+    interactive dialog.
 
 -   `--unverified`|`-u`:
     Generate any *new* plan *without* the `##  VERIFICATION (WHEN)` section.

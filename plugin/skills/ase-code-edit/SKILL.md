@@ -1,6 +1,6 @@
 ---
 name: ase-code-edit
-argument-hint: "[--help|-h] [--mode|-m auto|craft|refactor|resolve] [--approach|-A] [--grill|-g] [--grill-auto|-a] [--grill-rounds|-r <n>] [--grill-until|-u MUST|SHOULD|MAY] [--grill-perspective|-p <perspective>] [--ground|-G] [--verify|-v light|none|full] [--worktree|-w <name>[:<branch>]] [--loop|-l] [<query>|<issue-id>]"
+argument-hint: "[--help|-h] [--mode|-m auto|craft|refactor|resolve] [--approach|-A] [--approach-auto] [--grill|-g] [--grill-auto|-a] [--grill-rounds|-r <n>] [--grill-until|-u MUST|SHOULD|MAY] [--grill-perspective|-p <perspective>] [--ground|-G] [--verify|-v light|none|full] [--worktree|-w <name>[:<branch>]] [--loop|-l] [<query>|<issue-id>]"
 description: >
     Edit Source Code: Use when the user wants to "edit" the code base in
     one shot from a query or a bare analyzer issue id like "P1", fusing
@@ -24,7 +24,7 @@ Edit Source Code
 
 <expand name="getopt"
     arg1="ase-code-edit"
-    arg2="--mode|-m=(auto|craft|refactor|resolve) --approach|-A --grill|-g --grill-auto|-a --grill-rounds|-r=1 --grill-until|-u=(MUST|SHOULD|MAY) --grill-perspective|-p= --ground|-G --verify|-v=(light|none|full) --worktree|-w= --loop|-l">
+    arg2="--mode|-m=(auto|craft|refactor|resolve) --approach|-A --approach-auto --grill|-g --grill-auto|-a --grill-rounds|-r=1 --grill-until|-u=(MUST|SHOULD|MAY) --grill-perspective|-p= --ground|-G --verify|-v=(light|none|full) --worktree|-w= --loop|-l">
     $ARGUMENTS
 </expand>
 
@@ -84,7 +84,10 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
         empty). If
         <getopt-option-grill-auto/> is `true`, set
         <getopt-option-grill>true</getopt-option-grill>, as
-        `--grill-auto` implies `--grill`. Do not output anything.
+        `--grill-auto` implies `--grill`. If
+        <getopt-option-approach-auto/> is `true`, set
+        <getopt-option-approach>true</getopt-option-approach>, as
+        `--approach-auto` implies `--approach`. Do not output anything.
 
     2.  If <getopt-option-grill-rounds/> is not a positive integer,
         only output the following <template/> and then immediately
@@ -293,12 +296,14 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
         the information gathered in the *discovering* state. Set
         <round-id/> to `GRILLING ROUND 0/<getopt-option-grill-rounds/>`
         if <getopt-option-grill/> is equal `true`, or to `GRILLING`
-        otherwise. Do not output anything.
+        otherwise. Set <approach-auto-option/> to `true` if
+        <getopt-option-approach-auto/> or <getopt-option-grill-auto/> is
+        equal `true`, or to `false` otherwise. Do not output anything.
 
         <expand name="approach-select"
             arg1="<approach-kind/>"
             arg2="✪ skill: **ase-code-edit**"
-            arg3="<getopt-option-grill-auto/>"
+            arg3="<approach-auto-option/>"
             arg4="file and directory paths, identifiers, symbols, types, commands, options, configuration keys, and literal values"
             arg5="the code base"></expand>
 

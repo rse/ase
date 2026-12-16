@@ -1,6 +1,6 @@
 ---
 name: ase-task-edit
-argument-hint: "[--help|-h] [--plan|-p <option>] [--mode|-m auto|craft|refactor|resolve|specify] [--approach|-A] [--unverified|-u] [--focus|-f <section>[,...]] [--ground|-G] [--quiet|-q] [--interactive|-i] [--next|-n <option>[,...]] [<id> | <id>: <instruction> | <instruction> | <issue-id>]"
+argument-hint: "[--help|-h] [--plan|-p <option>] [--mode|-m auto|craft|refactor|resolve|specify] [--approach|-A] [--approach-auto] [--unverified|-u] [--focus|-f <section>[,...]] [--ground|-G] [--quiet|-q] [--interactive|-i] [--next|-n <option>[,...]] [<id> | <id>: <instruction> | <instruction> | <issue-id>]"
 description: >
     Iteratively edit and refine a named plan for a task through a
     conversational loop. A new plan is optionally composed along the
@@ -31,7 +31,7 @@ Iteratively Edit a Task Plan
 
 <expand name="getopt"
     arg1="ase-task-edit"
-    arg2="--plan|-p=(none|OVERWRITE|REFINE|PRESERVE) --mode|-m=(auto|craft|refactor|resolve|specify) --approach|-A --unverified|-u --focus|-f=(all|SPECIFICATION|SPEC|WHAT|DESIGN|DES|HOW|VERIFICATION|VERIFY|VER|WHEN)... --ground|-G --quiet|-q --interactive|-i --next|-n=(none|DONE|GRILL|DRAFT|IMPLEMENT)... --int-reuse-task --int-source-dir="
+    arg2="--plan|-p=(none|OVERWRITE|REFINE|PRESERVE) --mode|-m=(auto|craft|refactor|resolve|specify) --approach|-A --approach-auto --unverified|-u --focus|-f=(all|SPECIFICATION|SPEC|WHAT|DESIGN|DES|HOW|VERIFICATION|VERIFY|VER|WHEN)... --ground|-G --quiet|-q --interactive|-i --next|-n=(none|DONE|GRILL|DRAFT|IMPLEMENT)... --int-reuse-task --int-source-dir="
     arg3="colon-or-bare">
     $ARGUMENTS
 </expand>
@@ -297,10 +297,10 @@ Hints:
   <optional-diagram/> entirely for simple or purely local situations.
 </if>
 
-<if condition="<getopt-option-approach/> is equal `true`">
+<if condition="<getopt-option-approach/> or <getopt-option-approach-auto/> is equal `true`">
 Determine the overall approach of the new plan in a standalone
 *approach round* of grilling, based on the <instruction/> and the
-grounding in the project:
+grounding in the project, as `--approach-auto` implies `--approach`:
 
 <expand name="meta-load"
     arg1="`meta/ase-common-grill.md` and `meta/ase-common-approach.md`"></expand>
@@ -315,7 +315,7 @@ Set <round-id>GRILLING</round-id>. Do not output anything.
 <expand name="approach-select"
     arg1="<approach-kind/>"
     arg2="◉ task: **<ase-task-id/>**"
-    arg3="false"
+    arg3="<getopt-option-approach-auto/>"
     arg4="file and directory paths, identifiers, symbols, types, commands, options, configuration keys, and literal values"
     arg5="the specification and the code base"></expand>
 
