@@ -346,6 +346,17 @@ You *MUST* honor the following hints on this *task* format:
     on every proof (keeping its `Created` key, but leaving the `Modified` key of
     the frontmatter alone), and becomes stale like any other attachment.
 
+    The *sketch pages* carry the drawn pages of the sketch of the task (the
+    book `task-<id/>` of *SketchBook*), one attachment per drawn page, except
+    blank pages and those beyond 512 KiB in all. They carry the `Type` key
+    value `image/svg+xml; kind="sketch"; page="<n/>"`, with the page number
+    <n/>, and the page SVG as `Data`. The task boards replace them in place
+    (keeping their `Created` key and refreshing their `Modified` key, but
+    leaving the `Modified` key of the frontmatter alone) once the sketch is
+    opened, and remove those of deleted or blanked pages, unless no page is
+    drawn. A skill *never* changes them, and as they do not depend on the
+    "body", they are *never* stale.
+
     A skill which changes the content of an attachment refreshes its `Modified`
     key with the current timestamp -- the very same value it writes into the
     `Modified` key of the frontmatter if it changes the "body", too. Hence,

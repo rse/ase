@@ -397,6 +397,13 @@ host of the *ASE* service and a Git working copy, else `s` is refused
 with a notice naming the reason. The sketches are kept below
 `.sketchbook/` of the project.
 
+The drawn pages of a sketch are attached to the task as SVG images,
+one attachment per page, the next time the sketch is opened, shown in
+the tabs of the task dialog and available to the agents working on it.
+Blank pages and pages beyond 512 KiB in total are not attached. A sketch
+belongs to the working copy it was drawn in, so drawing the same task
+in two of them makes the last attached one replace the other.
+
 ### Task Stats View
 
 The third view *task stats* shows the statistics of the tasks matching the
