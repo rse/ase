@@ -218,13 +218,16 @@ export default class MCPCommand {
 
             /*  stop answering in-process, as the service is connected now, and let the
                 agent tool re-list a tool list answered in-process, as a still running
-                service of another ASE version can provide different tools  */
+                service of another ASE version can provide different tools, resp. the
+                one of the service connected before, as a restarted one can provide other tools  */
             if (local !== null) {
                 local.close().catch(() => {})
                 local = null
                 if (listedLocally)
                     server.send({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }).catch(() => {})
             }
+            else
+                server.send({ jsonrpc: "2.0", method: "notifications/tools/list_changed" }).catch(() => {})
         }
 
         /*  start (or probe) the service, and while it cannot be started, fail the

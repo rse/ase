@@ -52,7 +52,9 @@ robust against a vanishing service:
 
 - On a lost or refused connection, the service is auto-started again
   and the connection is re-established, with a delay growing from 0.5
-  up to 10 seconds between the attempts.
+  up to 10 seconds between the attempts. As the restarted service can
+  provide other tools, the tool listing is announced as changed after
+  every reconnect.
 
 - Every 30 seconds, the service is probed, and a vanished service
   triggers the same reconnect.
