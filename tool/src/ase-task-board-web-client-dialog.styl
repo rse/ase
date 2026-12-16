@@ -346,6 +346,36 @@
     color: var(--c-signal)
     white-space: pre-line
 
+/*  the sketch of a task: a dialog of its own spanning the entire window above the task dialog (as
+    the scrim, but later in the page), with a slim header (matching the one of the task dialog: its
+    title on the left, its close button on the right) above its iframe, hidden (but still running,
+    to save) while it is closed for a moment  */
+#sketch
+    position: fixed
+    left: 0
+    top: var(--dlg-top, 0)
+    width: 100vw
+    height: var(--dlg-height, 100dvh)
+    z-index: 10
+    display: flex
+    flex-direction: column
+    background: var(--c-paper)
+    &.off
+        visibility: hidden
+    .shd
+        display: flex
+        align-items: center
+        justify-content: space-between
+        padding: 4px 16px 4px 20px
+        background: var(--c-ground)
+        border-bottom: 1px solid var(--c-fill)
+        font-weight: bold
+    iframe
+        flex: 1
+        min-height: 0
+        width: 100%
+        border: 0
+
 /*  the task dialog: horizontally centered, of a fixed height (in dynamic viewport units, as Safari counts its
     bars in "vh"), with its rows stacked, where the height and top follow the visual viewport while the on-screen
     keyboard is shown (see "followViewport" of the task dialog), as it changes neither "vh" nor "dvh"  */

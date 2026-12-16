@@ -196,10 +196,13 @@ const busyLabel = (url: string, opts?: RequestInit): BusyLabel => {
     const method = opts?.method ?? "GET"
     const edit   = /\/api\/task\/([^/?]+)\/edit$/.exec(url)?.[1]
     const req    = /\/api\/task\/([^/?]+)\/request$/.exec(url)?.[1]
+    const sketch = /\/api\/task\/([^/?]+)\/sketch$/.exec(url)?.[1]
     if (req !== undefined)
         return { text: "requesting task", id: decodeURIComponent(req) }
     if (edit !== undefined)
         return { text: "loading edit prompt of task", id: decodeURIComponent(edit) }
+    if (sketch !== undefined)
+        return { text: "opening sketch of task", id: decodeURIComponent(sketch) }
     const text   = method === "DELETE" ? "deleting" : method !== "GET" ? "saving" : "loading"
     const id     = /\/api\/task\/([^/?]+)/.exec(url)?.[1]
     return id !== undefined ? { text: `${text} task`, id: decodeURIComponent(id) } : { text }

@@ -22,6 +22,7 @@ import {
 import {
     toggleChat, placeChat, chatTask, chatSel, boardChat, chatShown, onChatsKey, onNewChatKey, stepSplit, focusChat
 } from "./ase-task-board-web-client-chat"
+import { sketch, toggleSketch }           from "./ase-task-board-web-client-sketch"
 import { requestNameInvalid }             from "./ase-task-request-name"
 
 /*  delete a task (after its confirmation), closing its task dialog
@@ -523,6 +524,7 @@ const dialogKeys: Record<string, (id: string) => void> = {
 
 /*  in the task dialog, RETURN and ESC close it (except in the task viewer, as a browser tab
     cannot be closed by its page), "e" edits its plan, "E" edits it by a prompt, "R" requests it by a prompt,
+    "s" shows or hides the sketch of its task,
     "x" shows or hides the chat about it (as does Alt+X within the chat, see "onChatKey"), "X" places it beside resp.
     below the task plan, "D" deletes, "T" transitions, and "A" assigns its task,
     "#" clears the diff of its plan, "L" cycles the color theme, "?" toggles the key hints,
@@ -541,6 +543,10 @@ const onDialogKey = (ev: KeyboardEvent) => {
     else if (ev.key === "x" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && task.value !== null) {
         ev.preventDefault()
         toggleChat(task.value.id)
+    }
+    else if (ev.key === "s" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && task.value !== null) {
+        ev.preventDefault()
+        toggleSketch(task.value.id)
     }
     else if (ev.key === "X" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && task.value !== null && chatTask.value === task.value.id) {
         ev.preventDefault()
@@ -1089,8 +1095,8 @@ const onFocusKey = (ev: KeyboardEvent) => {
     ev.preventDefault()
     ev.stopImmediatePropagation()
 
-    /*  a popup (resp. the busy popup) keeps the keys, like in the terminal board  */
-    if (popupOpen.value)
+    /*  a popup (resp. the busy popup, resp. the sketch) keeps the keys, like the terminal board  */
+    if (popupOpen.value || sketch.value?.shown === true)
         return
     if (!inChat(ev.target))
         focusChat()
@@ -1109,10 +1115,21 @@ const onKeyStart = (ev: KeyboardEvent) => {
         editorKeys.add(ev)
 }
 
+/*  while the sketch of a task is shown, ESC and "s" hide it (and only it) as long as the board page
+    has the keys (not after a click into the sketch frame, nor within a focused chat or task plan
+    editor), and no other key acts on the task dialog below  */
+const onSketchKey = (ev: KeyboardEvent, id: string) => {
+    if (ev.key === "Escape" || (ev.key === "s" && !ev.ctrlKey && !ev.metaKey && !ev.altKey)) {
+        ev.preventDefault()
+        toggleSketch(id)
+    }
+}
+
 /*  dispatch a key to the deletion confirmation, the transfer popup, the assign popup, the prompt
-    popup, the new chat popup, the task plan editor, the task dialog, or the board (except within
-    the chat, except a key which meanwhile stopped the task plan editor, and except RETURN and SPACE
-    on a focused button, like the view toggle of the header, which else would trigger two actions)  */
+    popup, the new chat popup, the sketch, the task plan editor, the task dialog, or the board
+    (except within the chat, except a key which meanwhile stopped the task plan editor, and except
+    RETURN and SPACE on a focused button, like the view toggle of the header, which else would
+    trigger two actions)  */
 const onKey = (ev: KeyboardEvent) => {
     if (inChat(ev.target) || (editing.value === null && editorKeys.has(ev)))
         return
@@ -1131,6 +1148,8 @@ const onKey = (ev: KeyboardEvent) => {
         onPromptKey(ev)
     else if (newChat.value !== null)
         onNewChatKey(ev)
+    else if (sketch.value?.shown === true)
+        onSketchKey(ev, sketch.value.id)
     else if (editing.value !== null)
         onEditorKey(ev, editing.value.keymap)
     else if ((ev.key !== "Enter" && ev.key !== " ") || !(ev.target instanceof HTMLButtonElement)) {

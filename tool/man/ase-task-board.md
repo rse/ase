@@ -382,9 +382,15 @@ images.
 
 ### Task Sketch
 
-`s` in the task dialog opens the *task sketch* of a task: a drawing
-board for sketches of the task, in the default browser (the notice names
-its URL, also if no browser could be opened).
+`s` (or, in the web board, the button `▢` in the header of the task
+dialog, absent while the task plan is edited or the chat has the focus)
+shows the *task sketch* of a task: a drawing board for sketches of the
+task. The terminal board opens it in the default browser (the notice
+names its URL, also if no browser could be opened), while the web board
+shows it in a dialog of its own spanning the entire window above the
+task dialog, until it is closed by the button `✕` (leaving the task
+dialog open), or by `ESC` resp. `s` as long as the sketch itself does
+not have the keys (which it takes by a click into it).
 
 The task sketch requires the tool `sketchbook` of *SketchBook* on the
 host of the *ASE* service and a Git working copy, else `s` is refused
@@ -740,8 +746,8 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 - `↑`/`↓`: Scroll the content.
 - `PgUp`/`PgDn`: Scroll the content by one page.
 - `e`: Edit the task plan.
-- `s`: Show the sketch of the task (terminal board only). See
-  **Task Sketch**.
+- `s`: Show the sketch of the task (web board: resp. hide it again).
+  See **Task Sketch**.
 - `#`: Clear the diff of the last change of the task plan.
 - `Alt`+`X`: Suspend the chat while it has the keys. See **Task Chat**.
 - `X`: Place the shown chat beside resp. below the task plan. See **Task Chat**.

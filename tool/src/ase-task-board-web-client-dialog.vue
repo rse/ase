@@ -16,6 +16,7 @@
                 <span class="dgap"></span>
                 <button v-if="editing === null" class="dbtn" title="edit (e)" @mousedown.prevent @click="startEdit(false)">✎</button>
                 <button v-if="chatTask !== task.id" class="dbtn" title="show chat (x)" @mousedown.prevent @click="toggleChat(task.id)">❯</button>
+                <button v-if="editing === null && !chatFocused" class="dbtn" title="show sketch (s)" @mousedown.prevent @click="toggleSketch(task.id)">▢</button>
                 <button v-if="watched === null" class="dbtn" title="close (ESC)" @mousedown.prevent @click="leaveEdit(true)">✕</button>
             </div>
 
@@ -100,6 +101,26 @@
             </div>
         </div>
     </div>
+
+    <!--  the sketch of the task: a dialog of its own spanning the entire window above the task
+          dialog (once the service answered the URL of its editor), not within it, so its frame
+          stays mounted, hidden by "visibility" (as it must go on running), while the task dialog
+          goes away, where its frame, a foreign-origin application, is confined by the sandbox and
+          the permissions to what the editor needs: "allow-scripts" and "allow-same-origin" for
+          its scripts and for the origin of its service (its storage and WebSocket),
+          "allow-downloads" for its exports (images and PDFs), "allow-popups" and
+          "allow-popups-to-escape-sandbox" for the hyperlinks of its elements (as tabs outside of
+          the sandbox), "clipboard-read" and "clipboard-write" for its clipboard (copy and paste),
+          and "allow-modals" for its confirmations (window.confirm, window.alert)  -->
+    <div v-if="sketch !== null" id="sketch" :class="{ off: !sketch.shown }">
+        <div class="shd">
+            <span>▢ sketch of task <span class="cid">≡ {{ sketch.id }}</span></span>
+            <button class="dbtn" title="close sketch (also ESC resp. s, unless the sketch has the keys)"
+                @mousedown.prevent @click="toggleSketch(sketch.id)">✕</button>
+        </div>
+        <iframe title="sketch" :src="sketch.url" allow="clipboard-read; clipboard-write"
+            sandbox="allow-scripts allow-same-origin allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"></iframe>
+    </div>
 </template>
 
 <script setup lang="ts">
@@ -114,6 +135,7 @@ import {
     editorEl, startEdit, saveEdit, stopEdit, leaveEdit, discardEdit, restoreDraft, dropDraft, revealEdit
 } from "./ase-task-board-web-client-editor"
 import { chatTask, chatFocused, toggleChat, taskChat } from "./ase-task-board-web-client-chat"
+import { sketch, toggleSketch } from "./ase-task-board-web-client-sketch"
 import { vHintBreaks, onHintDown, onHintClick, hintOrder, hintDividers, pressOf, type Hint } from "./ase-task-board-web-client-control"
 
 /*  the document of the selected tab, themed only when it changes, as a theme
@@ -154,6 +176,7 @@ const hintLines = computed<Hint[][]>(() => {
         { keys: [ "R" ],                       action: "requests by prompt" }
     ], [
         { keys: [ "x" ],                       action: "chats", finger: true },
+        { keys: [ "s" ],                       action: "sketches", finger: true },
         ...(chatTask.value === task.value?.id ? [
             { keys: [ "X" ],                   action: "places chat", finger: true },
             { keys: [ "+", "/", "-", "/", "0" ], action: "resizes plan", finger: true },
