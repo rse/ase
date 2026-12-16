@@ -265,6 +265,44 @@ export class Task {
         }
     }
 
+    /*  edit a task plan by the literal text replacements <edits> (see TaskFormat.editTaskPlan) as
+        the operation of "updateRetry", where the task store applies its checks (like the status
+        check), "Modified:" is refreshed if the body changed, an unchanged plan is not saved, and
+        a refused edit is kept aside and thrown afterwards (as "updateRetry" retries every failure);
+        returns the entity tag of the plan as sent, and throws if no task exists  */
+    static async edit (log: Log, id: string, edits: TaskFormat.TaskEdit[]): Promise<string> {
+        if (edits.length === 0)
+            throw new Error("task: nothing to change (pass \"edits\")")
+        let refused = null as Error | null
+        let tag     = ""
+        const exists = await Task.updateRetry(log, id, (plan, lifecycle) => {
+            refused = null
+            try {
+                const edited = TaskFormat.editTaskPlan(id, plan, edits, lifecycle)
+                const head   = (p: API.TaskPlan) => TaskFormat.formatTaskText({ ...p, attachment: [] })
+                const same   = head(edited) === head(plan)
+                if (edited.body !== plan.body)
+                    edited.header.Modified = DateTime.now().toFormat("yyyy-LL-dd HH:mm")
+                plan.header = edited.header
+                plan.body   = edited.body
+
+                /*  bind the "Effort" key as the task store does, so the remembered plan
+                    carries the entity tag of the saved one  */
+                tag = Task.remember(TaskFormat.bindEffort(plan))
+                return !same
+            }
+            catch (err: unknown) {
+                refused = err instanceof Error ? err : new Error(String(err))
+                return false
+            }
+        })
+        if (refused !== null)
+            throw refused
+        if (!exists)
+            throw new Error(`task: no task "${id}"`)
+        return tag
+    }
+
     /*  delete a task by id; returns true if a task existed  */
     static async delete (log: Log, id: string): Promise<boolean> {
         Task.validateId(id)

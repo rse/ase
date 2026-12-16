@@ -233,6 +233,13 @@ deliberately agnostic of them:
   `NOTICE:` and the entity tag of the plan *as sent*, so a next save based
   on it is merged again instead of reverting the merged change.
 
+- **Editing**: `ase_task_edit` changes a plan without passing it
+  completely: its literal replacements `{ old, new }` are applied in order
+  (each on the result of the preceding ones) to the text of the frontmatter
+  and body, never of an attachment, where each `old` has to occur exactly
+  once. The client saves the result conditionally on the entity tag of the
+  loaded plan and retries on `412`, so the checks of the task store apply.
+
 - **Active task id**: the session-scoped active task id
   (`ase_task_id`) is kept in the internal session state of the client.
 

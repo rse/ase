@@ -830,7 +830,7 @@ export default class HookCommand {
         const turn = this.readTurn(file)
         if (turn === undefined)
             return undefined
-        const editTools = /^(?:Edit|Write|NotebookEdit|MultiEdit|mcp__.+__ase_task_(?:save|status))$/
+        const editTools = /^(?:Edit|Write|NotebookEdit|MultiEdit|mcp__.+__ase_task_(?:edit|save|status))$/
         for (const entry of turn.entries.toReversed()) {
             const content = entry.message?.content
             if (!Array.isArray(content))

@@ -715,6 +715,50 @@ export const formatTaskText = (plan: API.TaskPlan): string => {
     return text
 }
 
+/*  a replacement of a literal text of a task plan (see editTaskPlan)  */
+export type TaskEdit = { old: string, new: string }
+
+/*  edit a task plan: apply the literal replacements <edits> one after the other (each on the result
+    of the preceding ones) to the head of its text (frontmatter and body, so none can hit an attachment),
+    where each "old" has to occur exactly once (overlapping occurrences counted), and parse the result,
+    keeping the attachments; throws, naming the number of the replacement and its matches, if one does
+    not match exactly once, and if the result lacks a closed frontmatter of key lines only, its "Type"
+    key (else the parser migrates legacy values) or the same "Id", repeats a key, has a body the parser
+    would misread (see bodyConflict), or lost the heading its body started with  */
+export const editTaskPlan = (id: string, plan: API.TaskPlan, edits: TaskEdit[],
+    lifecycle: TaskLifecycle): API.TaskPlan => {
+    let text = formatTaskText({ ...plan, attachment: [] })
+    for (const [ i, edit ] of edits.entries()) {
+        if (edit.old === "")
+            throw new Error(`task: edit ${i + 1} has an empty "old" text`)
+        let hits = 0
+        for (let pos = text.indexOf(edit.old); pos >= 0; pos = text.indexOf(edit.old, pos + 1))
+            hits++
+        if (hits !== 1)
+            throw new Error(`task: edit ${i + 1} matches ${hits} times (expected exactly once)`)
+        const at = text.indexOf(edit.old)
+        text = text.slice(0, at) + edit.new + text.slice(at + edit.old.length)
+    }
+    const front = parseFront(text)
+    if (front === null)
+        throw new Error("task: edited plan has no closed frontmatter")
+    if (front.other.length > 0)
+        throw new Error(`task: edited plan has the line "${front.other[0]}" in its frontmatter, which is no key line`)
+    if (text.slice(0, front.length).split(/\r?\n/).filter((line) => keyLineRe.test(line)).length !== front.keys.size)
+        throw new Error("task: edited plan repeats a frontmatter key")
+    if (!front.keys.has("Type"))
+        throw new Error("task: edited plan lacks its \"Type\" key")
+    if (front.keys.get("Id") !== id)
+        throw new Error(`task: edited plan does not keep its "Id" "${id}" (use "ase_task_rename" to rename it)`)
+    const conflict = bodyConflict(text.slice(front.length))
+    if (conflict !== null)
+        throw new Error(`task: edited plan is invalid: ${conflict}`)
+    const edited = parseTaskText(id, text, lifecycle)
+    if (plan.body.startsWith("#") && !edited.body.startsWith("#"))
+        throw new Error("task: edited plan lost the heading its body started with")
+    return { ...edited, attachment: [ ...plan.attachment ] }
+}
+
 /*  the marker of an elided "Data" of an attachment, carrying its number of lines  */
 const elidedRe = /^\[elided: \d+ lines?\]$/
 export const isElided = (data: string | undefined): boolean =>

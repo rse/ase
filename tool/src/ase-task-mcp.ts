@@ -91,6 +91,7 @@ export class TaskMCP {
         /*  register the further MCP tools  */
         this.registerLoadTool(mcp)
         this.registerSaveTool(mcp)
+        this.registerEditTool(mcp)
         this.registerPlanTools(mcp)
         this.registerStatusTools(mcp)
         this.registerAssignTool(mcp)
@@ -170,7 +171,8 @@ export class TaskMCP {
             title: "ASE task save",
             _meta: { "anthropic/alwaysLoad": true },
             description:
-                "Persist a task as `text` under `id`. " +
+                "Persist a task as `text` under `id` (to change single places of an existing task, " +
+                "prefer `ase_task_edit`). " +
                 "The `text` MUST be the *authoring* form of the plan (as returned by the " +
                 "`source` variant of `ase_task_load`) and hence MUST NOT carry any rendering " +
                 "artifacts. Overwrites an existing task for the same `id` only with `base` (conditionally, " +
@@ -260,6 +262,45 @@ export class TaskMCP {
                         "into it -- load it again before showing or further changing its content" : "") +
                     (base !== undefined || args.tag === true ? `\n<task-plan-tag>${result.tag}</task-plan-tag>\n` : "")
                 return mcpText(text)
+            }
+            catch (err: unknown) {
+                return mcpError(err)
+            }
+        })
+    }
+
+    /*  register the MCP tool editing a task plan  */
+    private registerEditTool (mcp: McpServer): void {
+        /*  task edit  */
+        mcp.registerTool("ase_task_edit", {
+            title: "ASE task edit",
+            _meta: { "anthropic/alwaysLoad": true },
+            description:
+                "Change single places of the persisted task `id` by replacing literal texts, without passing the " +
+                "complete plan: use it to change an existing task, and `ase_task_save` for a new task or to " +
+                "replace most of its body. Each of the `edits` replaces its `old` text by its `new` text (empty to " +
+                "delete it), in the given order and each on the result of the preceding ones, where `old` has to " +
+                "occur exactly once in the frontmatter and body (as returned by `ase_task_load`, never in an " +
+                "attachment), else nothing is saved. The plan is saved through the task store, which checks its " +
+                "`Status:` key against the task lifecycle model, and `Modified:` is refreshed if the body changed. " +
+                "Returns a status `text` and, if `tag` is `true`, the entity tag of the saved plan in a trailing " +
+                "`<task-plan-tag>` delimiter line.",
+            inputSchema: {
+                id: z.string()
+                    .describe("task identifier (allowed characters: A-Z, a-z, 0-9, '#', '_', '-')"),
+                edits: z.array(z.object({
+                    old: z.string().describe("literal text to replace (not empty, occurring exactly once)"),
+                    new: z.string().describe("literal replacement text (empty to delete)")
+                })).describe("replacements in the frontmatter and body, applied in order"),
+                tag: z.boolean().optional()
+                    .describe("if true, additionally return the entity tag of the saved plan in a trailing " +
+                        "`<task-plan-tag>` delimiter line (default: false)")
+            }
+        }, async (args) => {
+            try {
+                const tag = await Task.edit(this.log, args.id, args.edits)
+                return mcpText(`OK: edited task "${args.id}"` +
+                    (args.tag === true ? `\n<task-plan-tag>${tag}</task-plan-tag>\n` : ""))
             }
             catch (err: unknown) {
                 return mcpError(err)
