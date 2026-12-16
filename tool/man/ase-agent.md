@@ -154,6 +154,19 @@ guards the task).
 
 A task meanwhile tagged or (re)assigned is silently skipped instead.
 
+While the *ASE* service of the project runs outdated *ASE* code, i.e.,
+the installed *ASE* was rebuilt or updated since the service started
+(see `ase-service`(1)), the agent claims no task, as the skills of the
+agent tool would call tools of the service which it does not provide,
+but warns once and checks again every 30 seconds, until the user
+restarted the service (`ase service restart`). A one-shot agent (see
+`--one-shot`) with a task to claim fails instead. A service not
+running is started by the agent tool. The service checked is
+the one of the working copy the agent tool runs in, i.e., of `--cwd`,
+else the one the agent is started in, also with `--repo` (where the
+tasks with a `worktree` value run in it, while the others run in a
+temporary clone with a service of its own, which is not checked).
+
 After the processing, again in a single conditional save, the task is
 unassigned (only if still assigned to the agent, and not meanwhile to
 somebody else, e.g., the `editor` agent), tagged with its plain tag
