@@ -353,9 +353,9 @@ You *MUST* honor the following hints on this *task* format:
     <n/>, and the page SVG as `Data`. The task boards replace them in place
     (keeping their `Created` key and refreshing their `Modified` key, but
     leaving the `Modified` key of the frontmatter alone) once the sketch is
-    opened, and remove those of deleted or blanked pages, unless no page is
-    drawn. A skill *never* changes them, and as they do not depend on the
-    "body", they are *never* stale.
+    opened (resp. closed in the web board), and remove those of deleted or
+    blanked pages, unless no page is drawn. A skill *never* changes them, and
+    as they do not depend on the "body", they are *never* stale.
 
     A skill which changes the content of an attachment refreshes its `Modified`
     key with the current timestamp -- the very same value it writes into the

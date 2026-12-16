@@ -982,10 +982,12 @@ const registerUpdateRoutes = (server: Hapi.Server, log: Log): void => {
     })
 }
 
-/*  register the sketch route of the web board: open the sketch of a task with "sketchbook" (started
-    on demand), answering the URL of its editor, after attaching the pages drawn so far to the task
-    (where a failure of it only logs a warning), 404 if the task is missing, and 500 if "sketchbook"
-    is missing or fails  */
+/*  register the sketch routes of the web board: open the sketch of a task with "sketchbook"
+    (started on demand), answering the URL of its editor, after attaching the pages of the sketch
+    to the task (so those of a sketch drawn through the terminal board, or left with the browser
+    tab, are not missed, where a failure of it only logs a warning), and attach these pages (as
+    the web board does once it closed the sketch), answering "ok", each with 404 if the task is
+    missing, and 500 if "sketchbook" is missing or fails resp. the pages cannot be read  */
 const registerSketchRoutes = (server: Hapi.Server, log: Log): void => {
     server.route({
         method:  "POST",
@@ -1001,6 +1003,20 @@ const registerSketchRoutes = (server: Hapi.Server, log: Log): void => {
                 log.write("warning", err instanceof Error ? err.message : String(err))
             })
             return h.response({ url: await sketchOpen(log, id) })
+        })
+    })
+    server.route({
+        method:  "POST",
+        path:    "/task-board/api/task/{id}/sketch/attach",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: guarded(async (request, h) => {
+            const id = String(request.params.id)
+            if (!TaskFormat.TASK_ID_RE.test(id))
+                return h.response({ error: `invalid task id "${id}"` }).code(400)
+            if (await Task.parts(log, id) === null)
+                return h.response({ error: `no task "${id}"` }).code(404)
+            await sketchAttach(log, id)
+            return h.response({ ok: true })
         })
     })
 }

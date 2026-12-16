@@ -24,8 +24,19 @@ let sketchSeq = 0
 let hideSeq   = 0
 let leaving   = Promise.resolve()
 
+/*  attach the pages of the sketch of a task to it in the background, reporting a failure (except
+    for a task deleted meanwhile)  */
+const attachSketch = async (id: string): Promise<void> => {
+    const res = await api<{ ok: true }>(`/task-board/api/task/${encodeURIComponent(id)}/sketch/attach`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+    }, true)
+    if (res.error !== undefined && res.error !== `no task "${id}"`)
+        actionError.value = `attaching sketch of task "${id}" failed: ${res.error}`
+}
+
 /*  hide the sketch (giving the keys back to the board page), and unmount it once its editor had
-    the time to save, unless it was shown again meanwhile, where "leaving" resolves then  */
+    the time to save, unless it was shown again meanwhile, and attach its pages to its task, where
+    "leaving" resolves right after unmounting, as a request may hang  */
 const hideSketch = (): void => {
     const hidden = sketch.value
     if (hidden === null)
@@ -35,8 +46,10 @@ const hideSketch = (): void => {
         document.activeElement.blur()
     const seq = ++hideSeq
     leaving = new Promise((resolve) => setTimeout(() => {
-        if (seq === hideSeq && !hidden.shown)
+        if (seq === hideSeq && !hidden.shown) {
             sketch.value = null
+            attachSketch(hidden.id)
+        }
         resolve()
     }, SKETCH_KEEP_MS))
 }
