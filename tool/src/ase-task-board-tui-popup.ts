@@ -328,6 +328,7 @@ export const dialogChrome = (foot: number): number => 9 + foot
 export const dialogHints = (o: { diffed: boolean, chat: boolean, viewer: boolean }): string[] => [
     ...(o.diffed ? [ "#: clear diff" ] : []),
     "←/→/⇤/⇥: switch tab", "↑/↓/⇈/⇊: scroll", "e: edit", "E: edit by prompt", "R: request by prompt", "x: chat",
+    "s: sketch",
     ...(o.chat ? [ "X: place chat", "+/-/0: resize plan", "⌥Y: switch focus" ] : []),
     "T: transition", "A: assign", "D: delete", "M: toggle mouse", "?: hide key hints",
     o.viewer ? "q: quit" : "⏎/ESC: close"

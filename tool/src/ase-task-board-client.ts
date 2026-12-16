@@ -250,6 +250,11 @@ export class BoardClient {
         return this.chatSession(`/task-chat/${encodeURIComponent(id)}`, { ...size, ...(tool !== "" ? { tool } : {}) })
     }
 
+    /*  open the sketch of a task (see "ase-task-sketch"), resolving the URL of its editor  */
+    async sketchOpen (id: string): Promise<string> {
+        return (await this.data<{ url: string }>("POST", `${BoardClient.task(id)}/sketch`, {})).url
+    }
+
     /*  start the board chat of a name at a terminal size (unless it runs already), like the web
         board, always with Claude, resolving the key of its pseudo-terminal session  */
     async boardChatStart (name: string, size: { cols: number, rows: number }): Promise<string> {

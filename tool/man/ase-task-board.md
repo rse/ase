@@ -380,6 +380,17 @@ reports the mouse) scrolls the scrollback of the chat pane. The buttons
 of the button bar never take the focus. The panes show no inline
 images.
 
+### Task Sketch
+
+`s` in the task dialog opens the *task sketch* of a task: a drawing
+board for sketches of the task, in the default browser (the notice names
+its URL, also if no browser could be opened).
+
+The task sketch requires the tool `sketchbook` of *SketchBook* on the
+host of the *ASE* service and a Git working copy, else `s` is refused
+with a notice naming the reason. The sketches are kept below
+`.sketchbook/` of the project.
+
 ### Task Stats View
 
 The third view *task stats* shows the statistics of the tasks matching the
@@ -729,6 +740,8 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 - `↑`/`↓`: Scroll the content.
 - `PgUp`/`PgDn`: Scroll the content by one page.
 - `e`: Edit the task plan.
+- `s`: Show the sketch of the task (terminal board only). See
+  **Task Sketch**.
 - `#`: Clear the diff of the last change of the task plan.
 - `Alt`+`X`: Suspend the chat while it has the keys. See **Task Chat**.
 - `X`: Place the shown chat beside resp. below the task plan. See **Task Chat**.

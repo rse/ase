@@ -748,7 +748,7 @@ const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
 /*  handle a key press within the read dialog (where "X", which arrives as "x" with the shift
     modifier under the kitty keyboard protocol, places the chat pane below resp. beside the plan)  */
 const handleDialogKey = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>, input: string, key: Key): void => {
-    const { setDialog, dialogW, dialogBodyH, tabLabels, dialogSel, dialogScroll, dialogDiff, clearDiff, startEdit, watched, panes, toggleFlag } = ctx
+    const { setDialog, dialogW, dialogBodyH, tabLabels, dialogSel, dialogScroll, dialogDiff, clearDiff, startEdit, startSketch, watched, panes, toggleFlag } = ctx
     const page = Math.max(1, dialogBodyH - 2)
 
     /*  (under the kitty keyboard protocol, "+" may arrive as "=" with the shift modifier)  */
@@ -757,6 +757,8 @@ const handleDialogKey = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>,
         setDialog(null)
     else if (input === "e")
         startEdit(dialog.id)
+    else if (input === "s" && !key.shift && !key.meta)
+        startSketch(dialog.id)
     else if ((input === "X" || (input === "x" && key.shift)) && panes.chat !== null)
         panes.togglePlace()
     else if ((plus || (!key.meta && input === "-")) && panes.chat !== null)

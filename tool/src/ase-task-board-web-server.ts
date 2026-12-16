@@ -36,6 +36,7 @@ import type { PtySpec }          from "./ase-pty-process.js"
 import { PTY_KEY_RE }            from "./ase-pty-server.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
 import { chatKey, chatTaskStart, chatBoardChatStart, validateSessionName } from "./ase-chat-core.js"
+import { sketchOpen }            from "./ase-task-sketch.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
 import pkg                       from "../package.json" with { type: "json" }
 
@@ -981,6 +982,25 @@ const registerUpdateRoutes = (server: Hapi.Server, log: Log): void => {
     })
 }
 
+/*  register the sketch route of the web board: open the sketch of a task with "sketchbook" (started
+    on demand), answering the URL of its editor, 404 if the task is missing, and 500 if "sketchbook"
+    is missing or fails  */
+const registerSketchRoutes = (server: Hapi.Server, log: Log): void => {
+    server.route({
+        method:  "POST",
+        path:    "/task-board/api/task/{id}/sketch",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: guarded(async (request, h) => {
+            const id = String(request.params.id)
+            if (!TaskFormat.TASK_ID_RE.test(id))
+                return h.response({ error: `invalid task id "${id}"` }).code(400)
+            if (await Task.parts(log, id) === null)
+                return h.response({ error: `no task "${id}"` }).code(404)
+            return h.response({ url: await sketchOpen(log, id) })
+        })
+    })
+}
+
 /*  register the stream routes of the web board: keep-alive and change events (the surface
     state of the web board is kept per browser by the client, and hence not by the service), where
     the stream also passes the running board chats  */
@@ -1202,6 +1222,7 @@ export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAu
     registerLoginRoutes(server, auth)
     registerViewRoutes(server, log, auth)
     registerUpdateRoutes(server, log)
+    registerSketchRoutes(server, log)
     registerStreamRoutes(server, log, pty)
     registerChatRoutes(server, log, auth, pty)
 }

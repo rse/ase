@@ -5,6 +5,7 @@
 */
 
 import React                                  from "react"
+import open                                   from "open"
 import { useApp, useWindowSize }              from "ink"
 
 import type Log                               from "./ase-lib-log.js"
@@ -591,6 +592,21 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             setNotice(`${confirm.id !== "" ? `editing task "${confirm.id}"` : "creating task"} cancelled (draft kept)`)
     }
 
+    /*  open the sketch of a task in the default browser (naming its URL, as the browser may not open)  */
+    const startSketch = (id: string) => {
+        const opened = client.sketchOpen(id).then(async (url) => {
+            await open(url).catch(() => {
+                throw new Error(`cannot open browser, please visit ${url}`)
+            })
+            return url
+        })
+        track({ text: "opening sketch of task", id }, opened).then((url) => {
+            setNotice(`sketch of task "${id}" opened in the browser (${url})`)
+        }).catch((err: unknown) => {
+            setNotice(`opening sketch of task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
+
     /*  open the chat pane of a task in its read dialog (resp. suspend the chat of an open one)  */
     const startChat = (id: string) => {
         if (panes.chat?.target.task === id) {
@@ -882,7 +898,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, online, store, busy, busyTick,
         agents, working, cycleView, viewMenu, setViewMenu, viewMenuViews, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,
-        toggle, toggleFlag, setHeights, startEdit, startChat, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
+        toggle, toggleFlag, setHeights, startEdit, startChat, startSketch, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
         startAssign, assignTo, drop,
         chats, chatsEnabled, chatShown, chatsGeo, showBoardChat, selectBoardChat, toggleBoardChat, focusBoardChat,
         newChat, setNewChat, startNewChat, cancelNewChat, submitNewChat
