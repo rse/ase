@@ -188,7 +188,8 @@ You *MUST* honor the following hints on this *task* format:
     hash of the current "body" on save. Every skill *rewriting* a plan passes the
     key through *verbatim*, and *never* invents or changes a <hash/>. A skill
     persisting a plan again from its *own* copy of a previous save (like the
-    `text` argument of a previous `ase_task_save`) *MUST* first take over the
+    `text` argument of a previous `ase_task_save`, or its copy after an
+    `ase_task_edit`) *MUST* first take over the
     `Effort` key *as stored* by that save (stamped, or dropped) into its copy
     -- or else load the plan again -- as a key without <hash/> would otherwise
     be stamped again on the next save, even against a meanwhile changed "body".

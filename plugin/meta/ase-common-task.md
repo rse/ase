@@ -218,10 +218,28 @@ artifacts. Do not output anything.
 
 <define name="task-save-content">
 
-Save the task plan, where <arg1/> is the status of the save and the
+Save the task plan, where <arg1/> is the status of the save, the
 optional <arg2/> tells how to re-apply the change of the skill onto a
-reloaded plan. Set <save-status><arg1/></save-status>.
+reloaded plan, and the optional <arg3/> equal to `partial` tells to save
+only the changed places. Set <save-status><arg1/></save-status>.
 
+<if condition="<arg3/> is equal `partial` *and* <task-tag/> is not empty">
+Take the difference of <task-content/> against <task-content/> as it was
+after the last load, reuse, or save, and call the `ase_task_edit(id:
+"<ase-task-id/>", edits: [ { old: "<old/>", new: "<new/>" }, ... ], tag:
+true)` tool of the `ase` MCP server with one pair per changed place:
+<old/> is copied verbatim from that earlier <task-content/>, including
+its line breaks and blanks, and is unique in it also after the preceding
+pairs were applied, <new/> is what <old/> became, and pairs do not
+overlap. An insertion takes a unique adjacent line as <old/>, and this
+line plus the inserted text as <new/>. Leave `Modified:` alone, as the
+tool refreshes it. Set <task-tag/> to the content enclosed in the
+`<task-plan-tag>` delimiter line of its output, and set <short-tag/> to
+its first 8 characters, as the evidence of the save. As the tool may
+have changed the stored plan (`Modified:`, a dropped `Effort:`), *never*
+pass <task-content/> to `ase_task_save` afterwards without a reload.
+</if>
+<else>
 Update <timestamp-modified/> with the current time in ISO-style
 format, which has to be determined by calling the
 `ase_timestamp(format: "yyyy-LL-dd HH:mm")` tool of the `ase`
@@ -250,18 +268,23 @@ lets a subsequent skill invoked with `--int-reuse-task` reuse the
 just-saved plan instead of loading it again. Set <task-tag/> to the
 content enclosed in this `<task-plan-tag>` delimiter line, and set
 <short-tag/> to its first 8 characters, as the evidence of the save.
+</else>
 
 If the save is refused because the plan was *changed* meanwhile and
-cannot be merged, and <arg2/> is given and not empty, *recover* instead
-of failing (overriding the generic MCP tool error handling): set
-<task-content/> and <task-tag/> from a new `ase_task_load(id:
-"<ase-task-id/>", tag: true)` tool call exactly as in the
+cannot be merged (resp. an <old/> does not match exactly once), and
+<arg2/> is given and not empty, *recover* instead of failing
+(overriding the generic MCP tool error handling): set <task-content/>
+and <task-tag/> from a new `ase_task_load(id: "<ase-task-id/>", tag:
+true)` tool call exactly as in the
 `task-load-content` definition (without its output), re-apply the change
 of the skill onto this reloaded <task-content/> as follows -- assuming
 that the change made meanwhile does not affect it -- and then repeat
 this definition from its beginning, keeping <save-status/>, at most
 *three* save attempts in total: <arg2/> After such a recovery, set
 <save-status><arg1/> -- re-applied after concurrent change</save-status>.
+If the second `ase_task_edit` attempt is refused, too, recover once more,
+but then save the complete plan by `ase_task_save` (as if <arg3/> were
+not `partial`), so no change of the skill is lost.
 
 On any other refusal (e.g. because the plan was created meanwhile or got
 an invalid status transition), on a refusal without <arg2/>, or on a
@@ -269,8 +292,8 @@ refusal of the third save attempt, output the error message and stop the
 skill. The `ase_task_save` and `ase_task_edit` MCP tools are the *only*
 permitted ways to persist the task plan -- you *MUST* *NEVER* write the
 plan file via `Write`/`Edit` or by executing a shell command. Do not
-output anything related to the `ase_task_save` call except the following
-<template/>:
+output anything related to the `ase_task_edit` or `ase_task_save` call
+except the following <template/>:
 
 <template>
 ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ⌗ tag: **<short-tag/>**, ▶ status: **<save-status/>**
