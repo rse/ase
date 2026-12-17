@@ -310,7 +310,9 @@ Procedure
                 "<temp-id/>", temp: true, create: true)` tool of the `ase`
                 MCP server, which places it into the namespace of the
                 *temporary* worktrees, disjoint from all other worktrees.
-                You *MUST* *NEVER* assemble this path yourself.
+                You *MUST* *NEVER* assemble this path yourself. An existing
+                temporary worktree there is a leftover of an earlier run,
+                *never* evidence of an integration run by another agent.
 
                 <if condition="<temp-dir/> exists and is *not* a worktree registered according to `git worktree list --porcelain` whose record carries the line `branch refs/heads/<temp-branch/>`">
                 It is *not* owned by this skill, so set

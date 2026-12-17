@@ -5,6 +5,10 @@ ChangeLog
 2.2.0 (2026-12-XX)
 ------------------
 
+-   BUGFIX [code]: No Foreign Run Inferred from the Temporary Integration Worktree
+    The skill `ase-task-integrate` no longer takes its own leftover temporary worktree as evidence
+    of another running integration.
+
 -   IMPROVEMENT [code, docs]: No Task Claims with an Outdated ASE Service
     The agents claim no task while the ASE service runs the code of before an update of ASE.
 
