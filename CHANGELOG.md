@@ -5,6 +5,9 @@ ChangeLog
 2.2.0 (2026-12-XX)
 ------------------
 
+-   FEATURE [code, docs]: Attachments of Task Plans via `ase_task_edit`
+    The MCP tool `ase_task_edit` adds and replaces single attachments of a task plan.
+
 -   FEATURE [code, docs]: Task Plan Editing by Text Replacement
     The new MCP tool `ase_task_edit` changes single places of a task plan by literal, exactly-once
     text replacements in its frontmatter and body, without passing the complete plan, and saves it

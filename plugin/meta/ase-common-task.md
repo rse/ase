@@ -89,6 +89,8 @@ Do not output anything else.
     <getopt-option-int-reuse-task/> is equal `true`
     *and* an `ase_task_save(id: '<ase-task-id/>', ...)` tool call
     exists earlier in the current session
+    *and* no `ase_task_edit(id: '<ase-task-id/>', ...)` tool call
+    follows the most recent such call
     *and* the `text` *argument* of the most recent such call carries
     no `Effort:` frontmatter key without <hash/> (a bare size like
     `Effort: M`, which the task store stamped or dropped on that save,
