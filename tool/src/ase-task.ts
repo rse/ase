@@ -265,6 +265,50 @@ export class Task {
         }
     }
 
+    /*  edit a task plan by the literal text replacements <edits> (see TaskFormat.editTaskPlan) in
+        a conditional save, where the task store applies its checks (like the status check),
+        "Modified:" is refreshed if the body changed, an unchanged plan is not saved, and only a
+        surely rejected save (HTTP 412) is retried on a freshly loaded plan, as the replacements
+        are not idempotent; returns the entity tag of the saved plan (as reported by the task
+        store, else of the plan as sent), and throws if no task exists  */
+    static async edit (log: Log, id: string, edits: TaskFormat.TaskEdit[]): Promise<string> {
+        if (edits.length === 0)
+            throw new Error("task: nothing to change (pass \"edits\")")
+        Task.validateId(id)
+        for (let attempt = 1; ; attempt++) {
+            try {
+                return await TaskStoreConnect.with(log, async (client) => {
+                    const plan = await client.load(id)
+                    if (plan === null)
+                        throw new Error(`task: no task "${id}"`)
+                    const etag   = Core.taskTag(plan)
+                    const edited = TaskFormat.editTaskPlan(id, plan, edits, client.lifecycle)
+                    const head   = (p: API.TaskPlan) => TaskFormat.formatTaskText({ ...p, attachment: [] })
+                    const same   = head(edited) === head(plan)
+                    if (edited.body !== plan.body)
+                        edited.header.Modified = DateTime.now().toFormat("yyyy-LL-dd HH:mm")
+                    plan.header = edited.header
+                    plan.body   = edited.body
+
+                    /*  bind the "Effort" key as the task store does, so the remembered plan
+                        carries the entity tag of the saved one  */
+                    TaskFormat.bindEffort(plan)
+                    if (same)
+                        return Task.remember(plan)
+                    const saved = await client.save(id, plan, etag)
+                    if (saved === undefined || saved === Core.taskTag(plan))
+                        Task.remember(plan)
+                    return saved ?? Core.taskTag(plan)
+                })
+            }
+            catch (err: unknown) {
+                if (!(err instanceof Core.Problem && err.status === 412) || attempt >= 5)
+                    throw err
+                await new Promise((resolve) => setTimeout(resolve, 100 * attempt))
+            }
+        }
+    }
+
     /*  delete a task by id; returns true if a task existed  */
     static async delete (log: Log, id: string): Promise<boolean> {
         Task.validateId(id)

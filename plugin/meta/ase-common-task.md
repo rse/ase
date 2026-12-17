@@ -5,7 +5,8 @@ Task Skill Common Steps
 <define name="task-plan-only">
 
 This skill is a *planning* skill: it changes *only* the task plan, and
-the plan *only* through the `ase_task_save` tool of the `ase` MCP server.
+the plan *only* through the `ase_task_save` and `ase_task_edit` tools of
+the `ase` MCP server.
 Even when an instruction is phrased as a direct request to change the
 project (e.g. "add option X to file Y"), treat it as a change to be
 *planned*, never as a change to be *performed*, and record it in the
@@ -94,6 +95,8 @@ Do not output anything else.
     see the plan format)
     *and* the `text` *output* of that call carries a `<task-plan-tag>`
     delimiter line, but no `NOTICE:` line about a merged change
+    *and* no `ase_task_edit(id: '<ase-task-id/>', ...)` tool call
+    exists after that call in the current session
 ">
     Set <text/> to the `text` *argument* of the most recent
     `ase_task_save(id: '<ase-task-id/>', ...)` tool call -- this is
@@ -263,11 +266,11 @@ this definition from its beginning, keeping <save-status/>, at most
 On any other refusal (e.g. because the plan was created meanwhile or got
 an invalid status transition), on a refusal without <arg2/>, or on a
 refusal of the third save attempt, output the error message and stop the
-skill. This
-`ase_task_save` MCP tool call is the *only* permitted way to persist the
-task plan -- you *MUST* *NEVER* write the plan file via `Write`/`Edit` or
-by executing a shell command. Do not output anything related to this MCP
-call except the following <template/>:
+skill. The `ase_task_save` and `ase_task_edit` MCP tools are the *only*
+permitted ways to persist the task plan -- you *MUST* *NEVER* write the
+plan file via `Write`/`Edit` or by executing a shell command. Do not
+output anything related to the `ase_task_save` call except the following
+<template/>:
 
 <template>
 ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ⌗ tag: **<short-tag/>**, ▶ status: **<save-status/>**

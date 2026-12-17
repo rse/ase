@@ -5,6 +5,11 @@ ChangeLog
 2.2.0 (2026-12-XX)
 ------------------
 
+-   FEATURE [code, docs]: Task Plan Editing by Text Replacement
+    The new MCP tool `ase_task_edit` changes single places of a task plan by literal, exactly-once
+    text replacements in its frontmatter and body, without passing the complete plan, and saves it
+    conditionally through the task store, retrying on a concurrent change.
+
 -   FEATURE [code, docs]: Interactive Chat with the Agent Tool
     The new command `ase chat` chats with the agent tool in a new, unnamed session, resp. in a named
     session, which is resumed, else created, and the new command `ase task chat` chats about a task
