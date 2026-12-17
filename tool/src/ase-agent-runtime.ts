@@ -13,6 +13,7 @@ import { Command }                  from "commander"
 import { execa }                    from "execa"
 import { DateTime }                 from "luxon"
 import which                        from "which"
+import { ofetch }                   from "ofetch"
 
 import type Log                     from "./ase-lib-log.js"
 import { Task }                     from "./ase-task.js"
@@ -77,6 +78,10 @@ type RunState = {
     dispatching: boolean
     notify:      () => void
 }
+
+/*  how long to wait before the next check of a service running outdated ASE code, and its report  */
+const OUTDATED_MS     = 30 * 1000
+const OUTDATED_REPORT = "ASE service runs outdated ASE code"
 
 /*  the generic agent: it observes the tasks, selects the dispatchable ones (see
     "select"), claims each one (see "claim") into a free worker slot, processes it
@@ -152,6 +157,13 @@ export abstract class Agent {
     private budget                                       = ""
     private oneShot                                      = false
     protected lifecycle: TaskFormat.TaskLifecycle | null = null
+
+    /*  the ASE service functions (taken at setup, see "setup") and project root the agent tool runs
+        against, whether this service runs outdated ASE code, and the timer of the next check of it  */
+    private service:     typeof import("./ase-service.js") | null = null
+    private serviceRoot                                  = ""
+    private staleService                                 = false
+    private recheck:     ReturnType<typeof setTimeout> | null = null
 
     /*  the Git workspace of the agent (see "AgentWorkspace"), created by "setup"  */
     private _workspace:  AgentWorkspace | null           = null
@@ -617,6 +629,13 @@ export abstract class Agent {
                 throw new Error(`agent: ${this.name} with "--repo" requires a non-local task store ` +
                     "(project uses a local \"ase:<path>\" one)")
         }
+
+        /*  the agent tool runs against the ASE service of the project root it runs in (while with
+            "--repo" the tasks without "worktree" value run in a temporary clone with a service of
+            its own, which is not checked), whose module is loaded right now, as one loaded later
+            can be of an ASE updated meanwhile and hence not fit the modules loaded before  */
+        this.service     = await import("./ase-service.js")
+        this.serviceRoot = root
         if (!/^\d+$/.test(opts.parallel) || Number.parseInt(opts.parallel, 10) < 1)
             throw new Error(`agent: invalid number of parallel workers "${opts.parallel}" (expected a positive integer)`)
         this.parallel = Number.parseInt(opts.parallel, 10)
@@ -648,6 +667,35 @@ export abstract class Agent {
         await this.init(opts)
     }
 
+    /*  whether the ASE service of the agent tool runs outdated ASE code (resp. reports no flag for it, as
+        one of older ASE code), where the service is looked up from the project root of the agent tool
+        (inside a synchronous section, as the lookup resolves it from the current directory)  */
+    private async serviceOutdated (): Promise<boolean> {
+        if (this.service === null)
+            return false
+        const { loadServiceContext, serviceAuth, SERVICE_HOST } = this.service
+        const here = process.cwd()
+        process.chdir(this.serviceRoot)
+        const ctx  = (() => {
+            try {
+                return loadServiceContext(this.log)
+            }
+            finally {
+                process.chdir(here)
+            }
+        })()
+        if (ctx.port === null)
+            return false
+        const res  = await ofetch.raw(`http://${SERVICE_HOST}:${ctx.port}/`, {
+            method:              "OPTIONS",
+            headers:             serviceAuth(ctx.token),
+            signal:              AbortSignal.timeout(2000),
+            ignoreResponseError: true
+        }).catch(() => null)
+        const data = res?._data as { ase?: boolean, projectId?: string, stale?: boolean } | null | undefined
+        return res?.status === 200 && data?.ase === true && data.projectId === ctx.projectId && data.stale !== false
+    }
+
     /*  claim all dispatchable tasks in natural id order (as reordered by "order") into free worker slots,
         reporting the waiting and the noticed tasks once per change of their reason resp. notice  */
     private async dispatch (state: RunState): Promise<void> {
@@ -665,7 +713,27 @@ export abstract class Agent {
                 await this.write("info", this.name, `task "${id}" waits for ${reason}`)
         state.waiting = selected.waiting
         tasks.sort((a, b) => TaskFormat.compareIds(a.id, b.id))
-        for (const task of await this.order(tasks)) {
+
+        /*  claim nothing while the ASE service the agent tool runs against runs outdated ASE code
+            (as the skills would call tools it does not provide, resp. differently), warning once and
+            checking again later by a single timer (a one-shot agent fails instead, as it would else
+            end as if no task were dispatchable), where a service not running is started on demand
+            by the agent tool  */
+        const ordered = await this.order(tasks)
+        const stale   = ordered.length > 0 && await this.serviceOutdated()
+        if (stale && !this.staleService)
+            await this.write("warning", this.name, `${OUTDATED_REPORT} -- claiming no task until it is restarted`)
+        this.staleService = stale
+        if (stale && this.oneShot)
+            throw new Error(`${OUTDATED_REPORT} (restart it with "ase service restart")`)
+        if (stale) {
+            this.recheck ??= setTimeout(() => {
+                this.recheck = null
+                this.wakeup?.()
+            }, OUTDATED_MS).unref()
+            return
+        }
+        for (const task of ordered) {
             if (slots.size >= this.parallel || abort.signal.aborted)
                 break
             let claimed: string | null = null
@@ -847,6 +915,8 @@ export abstract class Agent {
         }
         finally {
             clearTimeout(retry)
+            clearTimeout(this.recheck ?? undefined)
+            this.recheck = null
             unsubscribe()
             await this.presence?.stop()
             this.presence = null

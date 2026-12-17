@@ -5,6 +5,9 @@ ChangeLog
 2.2.0 (2026-12-XX)
 ------------------
 
+-   IMPROVEMENT [code, docs]: No Task Claims with an Outdated ASE Service
+    The agents claim no task while the ASE service runs the code of before an update of ASE.
+
 -   IMPROVEMENT [code, docs]: Refusal of Tool Calls to an Outdated ASE Service
     A service whose installed ASE code got rebuilt or updated since its start refuses all tool calls
     with an error asking for `ase service restart`, and its probes no longer keep it from idling
