@@ -70,6 +70,18 @@ A detached service stops itself after 30 minutes without any request,
 but never while a request is in flight, while it holds open AI usage
 windows, or while a detachable chat runs or is attached to.
 
+A service whose installed *ASE* was rebuilt or updated since it started
+runs outdated *ASE* code. It keeps answering the MCP handshake and the
+tool listing, but answers every tool call with an error, as the tools
+the skills call differ from its own. It is never restarted
+automatically, as this affects all agent sessions using it, so the user
+restarts it by `ase service restart`. Only `ase setup update` (see
+`ase-setup`(1)) stops the service of the current project, but not the
+services of other projects. Otherwise it stops by the idle
+timeout as above, where only its probes (e.g., of `ase-mcp`(1) and the
+agents, see `ase-agent`(1)) do not count as a request, and the next
+service started runs the current code.
+
 Without a *command*, the usage information is shown and the command
 exits with status `1`.
 

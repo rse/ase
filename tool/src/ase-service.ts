@@ -23,6 +23,7 @@ import lockfile                 from "proper-lockfile"
 
 import { McpServer }                     from "@modelcontextprotocol/sdk/server/mcp.js"
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js"
+import { ErrorCode }                     from "@modelcontextprotocol/sdk/types.js"
 
 import { ConfigMCP }                     from "./ase-config.js"
 import { Config }                        from "./ase-config-core.js"
@@ -32,6 +33,7 @@ import type Log                          from "./ase-lib-log.js"
 import { isLogLevel }                    from "./ase-lib-log.js"
 import type { LogLevel }                 from "./ase-lib-log.js"
 import { Daemon }                        from "./ase-lib-daemon-cli.js"
+import { buildStamp, buildStale, OUTDATED_MSG } from "./ase-lib-build.js"
 import { CompatMCP }                     from "./ase-util-compat.js"
 import { DiagramMCP }                    from "./ase-util-diagram.js"
 import { Task }                          from "./ase-task.js"
@@ -431,6 +433,10 @@ export default class ServiceCommand {
         server.listener.keepAliveTimeout = 65 * 1000
         server.listener.headersTimeout   = 66 * 1000
 
+        /*  stamp the code loaded, to tell whether the installed one is rebuilt since (for the clients
+            probing the service by "OPTIONS /", and the refusal of tool calls)  */
+        const built = buildStamp()
+
         /*  track start time and last activity  */
         const startTime  = Date.now()
         let lastActivity = Date.now()
@@ -441,13 +447,19 @@ export default class ServiceCommand {
         const allowedHosts = new Set([ `${HOST}:${ctx.port}`, `localhost:${ctx.port}` ])
         server.ext("onRequest", (request, h) => {
             inFlight++
-            lastActivity = Date.now()
+
+            /*  the probes of a service running outdated ASE code are no activity, so none keeps it  */
+            const app = request.app as { stale?: boolean }
+            app.stale = request.method === "options" && buildStale(built)
+            if (!app.stale)
+                lastActivity = Date.now()
 
             /*  undo the accounting on the raw response "close" only, as it is emitted exactly once
                 for every response, while "onPreResponse" is skipped on aborts and on "h.abandon"  */
             request.raw.res.once("close", () => {
                 inFlight--
-                lastActivity = Date.now()
+                if (!app.stale)
+                    lastActivity = Date.now()
             })
             const host = ((request.headers.host as string | undefined) ?? "").toLowerCase()
             if (!allowedHosts.has(host))
@@ -515,8 +527,9 @@ export default class ServiceCommand {
         server.route({
             method:  "OPTIONS",
             path:    "/",
-            handler: (_request, h) => {
-                return h.response({ ase: true, projectId: ctx.projectId }).code(200)
+            handler: (request, h) => {
+                const stale = (request.app as { stale?: boolean }).stale === true
+                return h.response({ ase: true, projectId: ctx.projectId, stale }).code(200)
             }
         })
 
@@ -552,6 +565,15 @@ export default class ServiceCommand {
                 debug level only, as it carries no diagnostic value  */
             const level = bMethod === "tools/call" ? "info" : "debug"
             this.log.write(level, `mcp: ${request.method.toUpperCase()} ${request.path}${bodyInfo}`)
+
+            /*  refuse a tool call while the installed ASE code is no more the one loaded (as the tools
+                the skills call differ from those of this service), while the MCP handshake and the tool
+                listing stay answered, so the agent tool keeps the service connected  */
+            if (bMethod === "tools/call" && buildStale(built)) {
+                const id = (body as { id?: unknown }).id
+                const error = { code: ErrorCode.InternalError, message: OUTDATED_MSG }
+                return h.response({ jsonrpc: "2.0", id, error }).code(200)
+            }
             const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
             const mcp       = ServiceCommand.buildMcpServer(this.log, ctx, startTime, usage)
             request.raw.res.on("close", () => {

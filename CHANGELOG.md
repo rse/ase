@@ -5,6 +5,11 @@ ChangeLog
 2.2.0 (2026-12-XX)
 ------------------
 
+-   IMPROVEMENT [code, docs]: Refusal of Tool Calls to an Outdated ASE Service
+    A service whose installed ASE code got rebuilt or updated since its start refuses all tool calls
+    with an error asking for `ase service restart`, and its probes no longer keep it from idling
+    out, while `ase mcp` announces a changed tool listing after every reconnect.
+
 -   FEATURE [code, docs]: Attachments of Task Plans via `ase_task_edit`
     The MCP tool `ase_task_edit` adds and replaces single attachments of a task plan.
 
