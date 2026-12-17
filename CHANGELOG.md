@@ -355,6 +355,11 @@ ChangeLog
     implies `--approach` and auto-chooses the recommended answers of the approach round only,
     without implying `--grill` like `--grill-auto` does.
 
+-   BUGFIX [code, docs]: Failed Sources of `ase util cve` Shown as Unknown
+    `ase util cve` lists the sources which could not be queried in the new record field `failed`
+    and shows a missing EPSS score resp. KEV entry of such a source as "unknown (source could not
+    be queried)" instead of the misleading "not scored" resp. "not listed" (issue #188).
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop

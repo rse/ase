@@ -37,7 +37,13 @@ KEV entry, weaknesses, impacts, affected products, packages, and
 platforms, solutions, workarounds, exploits, advisories, credits, and
 references. A source which cannot be queried does not fail the
 command, but is reported as a warning on standard error and in the
-`warnings` of the record. A `REJECTED` *cve-id* results in a record
+`warnings` of the record, and by its name (`CVE.org`, `NVD`, `EPSS`,
+`KEV`, `OSV`, or `GitHub`) in the `failed` list of the record. The
+EPSS score and KEV entry of such a failed source are shown as
+"unknown" instead of "not scored" resp. "not listed", unless NVD still
+provides the KEV entry. Behind a TLS-inspecting proxy, set
+`NODE_USE_SYSTEM_CA=1` to let the requests trust the system CA
+certificates. A `REJECTED` *cve-id* results in a record
 with its rejection reason. The *CISA KEV* catalog is cached for 6
 hours. This backs the MCP tool `ase_cve`.
 

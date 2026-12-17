@@ -63,6 +63,7 @@ export type CveRecord = {
     exploits:    string[]
     credits:     string[]
     references:  CveReference[]
+    failed:      string[]
     warnings:    string[]
 }
 
@@ -347,11 +348,14 @@ export const cve = async (cveId: string): Promise<CveRecord> => {
     if (!/^CVE-\d{4}-\d{4,}$/.test(id))
         throw new Error(`cve: invalid CVE id "${cveId}" (expected "CVE-YYYY-NNNN")`)
 
-    /*  query all sources in parallel, degrading each failed source to a warning  */
+    /*  query all sources in parallel, degrading each failed source to a warning
+        and remembering it, to distinguish it from a source without an entry  */
     const warnings: string[] = []
+    const failed:   string[] = []
     const query = async <T> (source: string, fn: () => Promise<T | null>): Promise<T | null> =>
         fn().catch((err: unknown) => {
             warnings.push(`${source}: ${err instanceof Error ? err.message : String(err)}`)
+            failed.push(source)
             return null
         })
     const [ org, nvd, epss, kevCatalog, osv, ghsa ] = await Promise.all([
@@ -396,7 +400,7 @@ export const cve = async (cveId: string): Promise<CveRecord> => {
         },
         scores: [], ssvc: [], epss: null, kev: null, weaknesses: [], impacts: [], products: [],
         platforms: [], packages: [], advisories: [], solutions: [], workarounds: [], exploits: [],
-        credits: [], references: [], warnings
+        credits: [], references: [], failed, warnings
     }
     const scores     = new Map<string, CveScore>()
     const weaknesses = new Map<string, CveWeakness>()
@@ -631,11 +635,12 @@ const renderMarkdown = (r: CveRecord): string => {
         ...r.scores.map((s) => `| ${s.version} | ${s.score.toFixed(1)} | ${s.severity} | \`${s.vector}\` | ${cell(s.sources.join(", "))} |`)
     ])
     const exploitation: string[] = []
+    const unknown = "unknown (source could not be queried)"
     if (r.epss !== null)
         exploitation.push(`-   **EPSS**: ${r.epss.score.toFixed(5)} probability of exploitation within 30 days ` +
             `(percentile ${r.epss.percentile.toFixed(5)}, scored ${r.epss.date})`)
     else
-        exploitation.push("-   **EPSS**: not scored")
+        exploitation.push(`-   **EPSS**: ${r.failed.includes("EPSS") ? unknown : "not scored"}`)
     if (r.kev !== null) {
         exploitation.push(`-   **CISA KEV**: known exploited, added ${r.kev.dateAdded}, due ${r.kev.dueDate}` +
             (r.kev.ransomware !== "" ? `, ransomware use: ${r.kev.ransomware}` : "") +
@@ -646,7 +651,7 @@ const renderMarkdown = (r: CveRecord): string => {
                 exploitation.push(`    -   ${label}: ${oneLine(value)}`)
     }
     else
-        exploitation.push("-   **CISA KEV**: not listed")
+        exploitation.push(`-   **CISA KEV**: ${r.failed.includes("KEV") ? unknown : "not listed"}`)
     for (const s of r.ssvc)
         exploitation.push(`-   **SSVC** (${s.source}, ${s.role} ${s.version}, ${day(s.timestamp)}): ` +
             `exploitation ${s.exploitation}, automatable ${s.automatable}, technical impact ${s.technicalImpact}`)
@@ -727,7 +732,10 @@ export class CveMCP {
                 "vulnerabilities catalog), OSV.dev, and the GitHub Advisory Database (affected and " +
                 "patched package versions), merged into one record. " +
                 "Returns the record as `text` in the `format` `md` (Markdown), `yaml`, or `json`. " +
-                "A source which cannot be queried is reported in the `warnings` of the record. " +
+                "A source which cannot be queried is reported in the `warnings` of the record, " +
+                "and its name (`CVE.org`, `NVD`, `EPSS`, `KEV`, `OSV`, or `GitHub`) in the `failed` " +
+                "list of the record, so a missing EPSS score or KEV entry of a failed source means " +
+                "unknown instead of not scored resp. not listed. " +
                 "An unknown or RESERVED CVE id results in an error. " +
                 "You MUST call this tool whenever details of a CVE are needed, instead of relying " +
                 "on your own knowledge, as vulnerability information changes frequently.",
