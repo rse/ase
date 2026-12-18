@@ -65,6 +65,16 @@ watch(tab, (shown) => {
         hideSketch()
 })
 
+/*  the frame URL of a sketch with the color theme of the page (by the query parameter "theme"
+    before its page fragment), unless the page follows the browser (as the sketch does then, too)  */
+const themedFrame = (frame: string): string => {
+    const theme = document.documentElement.dataset.theme
+    if (theme !== "light" && theme !== "dark")
+        return frame
+    const k = frame.indexOf("#")
+    return k < 0 ? `${frame}&theme=${theme}` : `${frame.slice(0, k)}&theme=${theme}${frame.slice(k)}`
+}
+
 /*  show the sketch of a task in place of the content of the tab of its pages (on its last page,
     else on a new empty page, selecting this tab), resp. hide it again, where a hidden sketch is
     shown again, and where a later toggle, another task shown (or none), the task plan editor
@@ -93,7 +103,7 @@ export const toggleSketch = async (id: string): Promise<void> => {
         actionError.value = `opening sketch of task "${id}" failed: ${res.error}`
         return
     }
-    sketch.value = { id, url: res.frame, tab: res.tab > 0 ? res.tab : tab.value, shown: true }
+    sketch.value = { id, url: themedFrame(res.frame), tab: res.tab > 0 ? res.tab : tab.value, shown: true }
     if (res.tab > 0 && res.tab !== tab.value) {
         await openTask(id, true)
         await selectTab(res.tab)
