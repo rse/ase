@@ -634,6 +634,7 @@ export default class ServiceCommand {
             other CLI commands; its rendering dependencies marked, MRCS, and ELK load on
             first request only, its board core dependencies at service startup)  */
         const { registerBoardRoutes } = await import("./ase-task-board-web-server.js")
+        const { sketchUpgrade, SKETCH_PREFIX } = await import("./ase-task-sketch-proxy.js")
         registerBoardRoutes(server, this.log, {
             token:   ctx.token,
             persist: ctx.auth === "persisted" && ctx.portPref === ctx.port,
@@ -644,7 +645,8 @@ export default class ServiceCommand {
             WebSocket handshakes, which the HTTP server passes by all extensions, are authenticated
             here like all other requests, and are accepted from no other page than one of the
             service itself (even without authentication), as a browser page may open a WebSocket
-            to any origin, and which are refused without authentication  */
+            to any origin, and which are refused without authentication, except those of the sketch
+            proxy, which checks its own capability (see "ase-task-sketch-proxy")  */
         server.listener.on("upgrade", (req, socket, head) => {
             socket.on("error", () => { socket.destroy() })
             const reject = (status: number, error: string) => {
@@ -662,6 +664,8 @@ export default class ServiceCommand {
                 else if (origin !== undefined
                     && !(origin.startsWith("http://") && allowedHosts.has(origin.slice(7).toLowerCase())))
                     reject(403, "invalid Origin header")
+                else if (url.pathname.startsWith(SKETCH_PREFIX))
+                    sketchUpgrade(this.log, req, socket, head)
                 else if (ctx.auth !== "none"
                     && !authorized(req.headers.authorization, url.searchParams.get("cap"), url.pathname, "get"))
                     reject(401, "missing or invalid bearer token of the ASE service")

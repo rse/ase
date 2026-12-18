@@ -210,7 +210,9 @@ deliberately agnostic of them:
   marker from the stored attachment of the same `Type` (preferably also
   of the same `Created`), failing if there is none. `attachments: "full"`
   returns the complete payloads, and `ase_task_attachment` the payload of
-  a single attachment by its `Type`.
+  a single attachment by its `Type` (that of an `image/*` attachment
+  rasterized as PNG image, with the verbatim texts of an SVG, unless
+  `raw`).
 
 - **Conditional saving**: the `tag` option of `ase_task_load` returns the
   entity tag of the loaded plan, which the `base` option of `ase_task_save`

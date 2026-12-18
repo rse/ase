@@ -11,7 +11,7 @@ import { useStdin, measureElement }           from "ink"
 import type { DOMElement }                    from "ink"
 
 import type Log                               from "./ase-lib-log.js"
-import { TaskConflict, BoardState, requestNames, requestPrompt, dataLoad } from "./ase-task-board-core.js"
+import { TaskConflict, BoardState, requestNames, requestPrompt, dataLoad, attachmentGroups } from "./ase-task-board-core.js"
 import type { Board, SurfaceView, AgentsState } from "./ase-task-board-core.js"
 import type { BoardClient }                   from "./ase-task-board-client.js"
 import * as TaskFormat                        from "./ase-task-format.js"
@@ -350,12 +350,13 @@ export const useDialogContent = (ctx: {
         const { id, parts } = plan
         if (parts === undefined || parts === null || parts instanceof Error)
             return
-        const tab = Math.min(dialogTab, parts.atts.length)
-        if (tab === 0 || parts.atts[tab - 1].file === undefined)
+        const groups = attachmentGroups(parts.atts)
+        const tab    = Math.min(dialogTab, groups.length)
+        if (tab === 0 || groups[tab - 1].length !== 1 || parts.atts[groups[tab - 1][0]].file === undefined)
             return
         const key = `${id}:${tab}`
         let live = true
-        const load = client.attachment(id, tab - 1)
+        const load = client.attachment(id, groups[tab - 1][0])
         const run  = files.has(key) ? load : track({ text: "loading attachment of task", id }, load)
         run.then((content) =>
             content ?? new Error("no such attachment content")

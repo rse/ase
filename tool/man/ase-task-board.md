@@ -256,7 +256,8 @@ fits into the part of the page left by the on-screen keyboard while
 a text field (like the task plan editor) has the focus. The task graph
 and the agent graph are panned by one finger and zoomed by two fingers.
 
-In the task dialog of the web board, `e` (or `✎`) edits the task plan
+In the task dialog of the web board, `e` (or `✎` right of the tabs,
+on the task plan tab, then `✕` for leaving the editor) edits the task plan
 in a Markdown editor (in the task lanes and task graph views, `e` opens the
 selected task directly for editing): `Ctrl`/`⌘`+`S` saves it, but only
 if the plan was not changed meanwhile (else it offers to overwrite or
@@ -379,6 +380,44 @@ plan) and the chat pane, as does a click into them; `Alt`+`X` and
 reports the mouse) scrolls the scrollback of the chat pane. The buttons
 of the button bar never take the focus. The panes show no inline
 images.
+
+### Task Sketch
+
+`s` (or, in the web board, the button `▢` in the header of the task
+dialog, absent while the task plan is edited or the chat has the focus,
+resp. `✎` right of the tabs on the sketch tab, then `✕` for leaving it)
+shows the *task sketch* of a task: a drawing board for sketches of the
+task. All pages of the sketch share one tab `▶ sketch` of the task
+dialog, which shows them one below the other, each with its fields
+(like `Desc: #<n>`). `s` selects this tab and shows the sketch on its
+last page, else, for a task without sketch pages, on an empty page added
+to the sketch, whose attachment is removed again if the page is still
+blank once the sketch is closed resp. opened the next time.
+
+The terminal board opens the sketch in the default browser (the notice
+names its URL, also if no browser could be opened), while the web board
+shows it in place of the page previews of this tab, with the task
+dialog widened to nearly the entire window, until it is closed by `▢`,
+`✕`, another tab, or by `ESC` resp. `s` as long as the sketch itself does
+not have the keys (which it takes by a click into it).
+
+The task sketch requires the tool `sketchbook` of *SketchBook* (with
+support for `sketchbook open --json` and `sketchbook create`) on the
+host of the *ASE* service and a Git working copy, else `s` is refused
+with a notice naming the reason. The sketches are kept below
+`.sketchbook/` of the project. The web board reaches the sketch through
+a proxy below the path `/sketchbook/` of the *ASE* service, so the
+*SketchBook* service may listen on any address and needs no further
+configuration. The sketch stays pinned to the book of the task, i.e.,
+it offers no way to the dashboard of *SketchBook*.
+
+The drawn pages of a sketch are attached to the task as SVG images,
+one attachment per page, the next time the sketch is opened (in the web
+board also once it is closed), shown in the tabs of the task dialog and
+available to the agents working on it. Blank pages (except a just added
+one) and pages beyond 512 KiB in total are not attached. A sketch
+belongs to the working copy it was drawn in, so drawing the same task
+in two of them makes the last attached one replace the other.
 
 ### Task Stats View
 
@@ -729,6 +768,8 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 - `↑`/`↓`: Scroll the content.
 - `PgUp`/`PgDn`: Scroll the content by one page.
 - `e`: Edit the task plan.
+- `s`: Show the sketch of the task (web board: resp. hide it again).
+  See **Task Sketch**.
 - `#`: Clear the diff of the last change of the task plan.
 - `Alt`+`X`: Suspend the chat while it has the keys. See **Task Chat**.
 - `X`: Place the shown chat beside resp. below the task plan. See **Task Chat**.

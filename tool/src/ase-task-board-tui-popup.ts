@@ -177,7 +177,7 @@ export const planDiffLines = (before: PlanParts, after: PlanParts, id: string, w
 /*  the lines of a task plan attachment for the read dialog: its embedded
     data or its (lazily loaded) file content, rendered as Markdown for a
     Markdown type, syntax-highlighted for a YAML or JSON type, colored per
-    line for a diff, as a placeholder if binary, and else verbatim  */
+    line for a diff, as a placeholder if binary or an image, and else verbatim  */
 export const attachmentLines = (att: TaskAttachment, content: Buffer | Error | undefined, width: number): DialogLine[] => {
     const markdown = /^text\/markdown\b/i.test(att.type.trim())
     const out      = headerLines(([
@@ -198,6 +198,10 @@ export const attachmentLines = (att: TaskAttachment, content: Buffer | Error | u
         if (text.includes("\0"))
             return [ ...out, { text: `(binary content: ${sanitize(att.type)}, ${content.length} bytes)`, color: palette.dim } ]
     }
+
+    /*  an image (like the SVG pages of a task sketch) is shown as a placeholder, as the panes show no images  */
+    if (/^image\//i.test(att.type.trim()))
+        return [ ...out, { text: `(image content: ${sanitize(att.type)}, ${Buffer.byteLength(text)} bytes)`, color: palette.dim } ]
     if (markdown)
         return [ ...out, ...markdownLines(text, width) ]
 
@@ -328,6 +332,7 @@ export const dialogChrome = (foot: number): number => 9 + foot
 export const dialogHints = (o: { diffed: boolean, chat: boolean, viewer: boolean }): string[] => [
     ...(o.diffed ? [ "#: clear diff" ] : []),
     "←/→/⇤/⇥: switch tab", "↑/↓/⇈/⇊: scroll", "e: edit", "E: edit by prompt", "R: request by prompt", "x: chat",
+    "s: sketch",
     ...(o.chat ? [ "X: place chat", "+/-/0: resize plan", "⌥Y: switch focus" ] : []),
     "T: transition", "A: assign", "D: delete", "M: toggle mouse", "?: hide key hints",
     o.viewer ? "q: quit" : "⏎/ESC: close"

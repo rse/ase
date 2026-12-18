@@ -5,6 +5,16 @@ ChangeLog
 2.2.0 (2026-12-XX)
 ------------------
 
+-   FEATURE [code, docs]: Task Sketch in the Task Boards
+    The task dialog of both task boards opens a *SketchBook* drawing board per task via `s` on its
+    last page (or a new empty one), whose drawn pages are attached as SVG attachments shown in one
+    tab, where the web board shows the board there in its widened task dialog through a proxy below
+    the path `/sketchbook/` of the ASE service.
+
+-   IMPROVEMENT [code, docs]: Image Attachments Seen Instead of Read
+    `ase_task_attachment` returns an `image/*` attachment (like a sketch page) rasterized as image
+    with the verbatim texts of an SVG (its markup only with `raw`), and skills look at sketch pages.
+
 -   CLEANUP [docs]: Flyer Images Renamed
     The README images `docs/presentation-N.png` are renamed to `docs/flyer-N.png`.
 

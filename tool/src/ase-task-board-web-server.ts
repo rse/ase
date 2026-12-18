@@ -19,7 +19,7 @@ import { userId }                from "./ase-service-otel-common.js"
 import { Config }                from "./ase-config-core.js"
 import { configSchema, webColorDefaults, webColorNames } from "./ase-config-schema.js"
 import { paletteColors }         from "./ase-task-board-tui-style.js"
-import { buildBoard, boardToWire, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents } from "./ase-task-board-core.js"
+import { buildBoard, boardToWire, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, attachmentGroups, sketchTab, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents } from "./ase-task-board-core.js"
 import { diffHunks, diffMarkdown, diffMarksToHTML } from "./ase-task-board-diff.js"
 import { layoutGraph, drawGraphSVG } from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, drawFlowSVG } from "./ase-task-board-flow.js"
@@ -36,6 +36,8 @@ import type { PtySpec }          from "./ase-pty-process.js"
 import { PTY_KEY_RE }            from "./ase-pty-server.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
 import { chatKey, chatTaskStart, chatBoardChatStart, validateSessionName } from "./ase-chat-core.js"
+import { sketchOpen, sketchAttach, sketchCreate, sketchPageOf } from "./ase-task-sketch.js"
+import { sketchFrame, sketchRequest, SKETCH_PREFIX } from "./ase-task-sketch-proxy.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
 import pkg                       from "../package.json" with { type: "json" }
 
@@ -231,17 +233,24 @@ const chatGround = (log: Log): "tinted" | "neutral" => {
     return cfg.get("board.web.chat.ground") === "neutral" ? "neutral" : "tinted"
 }
 
-/*  render a standalone document (styled by the client stylesheet) out of key/value
-    fields (optionally marked as added or removed), separated by a line from the content  */
-const fieldsDocument = (fields: [ string, string, string? ][], content: string): string => {
-    const rows = fields.map(([ k, v, mark ]) =>
-        `<tr${mark !== undefined ? ` class="${mark}"` : ""}><td class="k">${escapeHTML(k)}</td><td>${escapeHTML(v)}</td></tr>`).join("")
-    return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +
-        "<link rel=\"stylesheet\" href=\"/task-board/colors.css\">" +
-        "<link rel=\"stylesheet\" href=\"/task-board/ase-task-board-web-client.css\"></head><body class=\"plan\"><article>" +
-        (rows !== "" ? `<table class="fields">${rows}</table><hr class="fields">` : "") + content +
-        "</article></body></html>"
-}
+/*  a part of a document: key/value fields (optionally marked as added or removed) and a content  */
+type Part = { fields: [ string, string, string? ][], content: string }
+const part = (fields: [ string, string, string? ][], content: string): Part => ({ fields, content })
+
+/*  render a standalone document (styled by the client stylesheet) out of parts, each with its
+    fields separated by a line from its content  */
+const partsDocument = (parts: Part[]): string =>
+    "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +
+    "<link rel=\"stylesheet\" href=\"/task-board/colors.css\">" +
+    "<link rel=\"stylesheet\" href=\"/task-board/ase-task-board-web-client.css\"></head><body class=\"plan\"><article>" +
+    parts.map(({ fields, content }) => {
+        const rows = fields.map(([ k, v, mark ]) =>
+            `<tr${mark !== undefined ? ` class="${mark}"` : ""}><td class="k">${escapeHTML(k)}</td><td>${escapeHTML(v)}</td></tr>`).join("")
+        return (rows !== "" ? `<table class="fields">${rows}</table><hr class="fields">` : "") + content
+    }).join("") +
+    "</article></body></html>"
+const fieldsDocument = (fields: [ string, string, string? ][], content: string): string =>
+    partsDocument([ part(fields, content) ])
 
 /*  render a task plan as a standalone document: frontmatter fields and the numbered plan sections  */
 const taskDocument = async (keys: Map<string, string>, body: string): Promise<string> =>
@@ -263,13 +272,21 @@ const diffDocument = async (before: PlanText, after: PlanText): Promise<string> 
         ...added.map(([ k, v ]): [ string, string, string ] => [ k, v, "add" ])
     ]), await renderPlan(diffMarkdown(before.body, after.body)))
 
-/*  render a task plan attachment as a standalone document: its fields and its content, with
+/*  render the attachments of an attachment tab of a task plan (see "attachmentGroups", e.g. all the
+    pages of a sketch) as a standalone document, one after another  */
+const attachmentDocument = async (log: Log, auth: BoardAuth, id: string, tab: number): Promise<string | null> => {
+    const atts  = await Task.attachments(log, id)
+    const group = attachmentGroups(atts)[tab]
+    if (group === undefined)
+        return null
+    return partsDocument(await Promise.all(group.map((n) => attachmentPart(log, auth, id, n, atts[n]))))
+}
+
+/*  render a task plan attachment as a part of a document: its fields and its content, with
     images embedded, Markdown rendered, YAML or JSON data syntax-highlighted, a diff colored per
     line, binary content as a placeholder, and else verbatim text  */
-const attachmentDocument = async (log: Log, auth: BoardAuth, id: string, n: number): Promise<string | null> => {
-    const att = (await Task.attachments(log, id))[n]
-    if (att === undefined)
-        return null
+const attachmentPart = async (log: Log, auth: BoardAuth, id: string, n: number,
+    att: { type: string, desc: string, created?: string, modified?: string, data?: string }): Promise<Part> => {
     const fields = ([
         [ "Type", att.type ], [ "Desc", att.desc ], [ "Created", att.created ?? "" ], [ "Modified", att.modified ?? "" ]
     ] as [ string, string ][]).filter(([ , v ]) => v !== "")
@@ -281,13 +298,13 @@ const attachmentDocument = async (log: Log, auth: BoardAuth, id: string, n: numb
         its scripts and never loads its external resources, marked
         to fit the tab width, as it may lack an intrinsic size)  */
     if (type.startsWith("image/"))
-        return fieldsDocument(fields, `<div class="embedding"><img${type === "image/svg+xml" ? " class=\"svg\"" : ""} ` +
+        return part(fields, `<div class="embedding"><img${type === "image/svg+xml" ? " class=\"svg\"" : ""} ` +
             `src="${url}" alt="${escapeHTML(att.desc || att.type)}"></div>`)
     let text = att.data
     if (text === undefined) {
         const a = await Task.attachmentContent(log, id, n)
         if (a === null)
-            return fieldsDocument(fields, "<p class=\"warn\">no such attachment content</p>")
+            return part(fields, "<p class=\"warn\">no such attachment content</p>")
         try {
             text = new TextDecoder("utf-8", { fatal: true }).decode(a.content)
         }
@@ -295,26 +312,26 @@ const attachmentDocument = async (log: Log, auth: BoardAuth, id: string, n: numb
             text = "\0"
         }
         if (text.includes("\0"))
-            return fieldsDocument(fields, `<p class="mute">(binary content: ${escapeHTML(att.type)}, ${a.content.length} bytes, ` +
+            return part(fields, `<p class="mute">(binary content: ${escapeHTML(att.type)}, ${a.content.length} bytes, ` +
                 `<a href="${url}" target="_blank" rel="noopener">download</a>)</p>`)
     }
     if (type === "text/markdown")
-        return fieldsDocument(fields, await renderPlan(text, true))
+        return part(fields, await renderPlan(text, true))
     if (isDiff(att.type)) {
         const lines = text.split(/\r?\n/)
         const tones = diffTones(lines)
-        return fieldsDocument(fields, "<pre class=\"textart diff\"><code>" +
+        return part(fields, "<pre class=\"textart diff\"><code>" +
             lines.map((line, i) => `<span class="${tones[i]}">${escapeHTML(line)}</span>`).join("\n") + "</code></pre>")
     }
     const lang = dataLang(att.type)
     if (lang !== null) {
         await dataLoad()
-        return fieldsDocument(fields, "<pre class=\"textart data\"><code>" +
+        return part(fields, "<pre class=\"textart data\"><code>" +
             dataSpans(text, lang).map((spans) => spans.map((span) =>
                 span.tone === "str" || span.tone === "text" ? escapeHTML(span.text) :
                     `<span class="${span.tone}">${escapeHTML(span.text)}</span>`).join("")).join("\n") + "</code></pre>")
     }
-    return fieldsDocument(fields, `<pre class="textart"><code>${escapeHTML(text)}</code></pre>`)
+    return part(fields, `<pre class="textart"><code>${escapeHTML(text)}</code></pre>`)
 }
 
 /*  serialize the board for the browser  */
@@ -772,7 +789,8 @@ const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): voi
             }))
     })
 
-    /*  one attachment of a task plan, rendered as a document for its tab of the task dialog  */
+    /*  the attachments of an attachment tab of a task plan (with "n" counted from 0, see
+        "attachmentGroups"), rendered as a document for this tab of the task dialog  */
     server.route({
         method:  "GET",
         path:    "/task-board/api/task/{id}/attachment/{n}/doc",
@@ -976,6 +994,58 @@ const registerUpdateRoutes = (server: Hapi.Server, log: Log): void => {
                     err.reason === "missing" ? 404 : 409
                 return h.response({ error: err instanceof Error ? err.message : String(err) }).code(code)
             }
+            return h.response({ ok: true })
+        })
+    })
+}
+
+/*  register the sketch routes of the web board: open the sketch of a task with "sketchbook" on its
+    last attached page, else a new empty page, answering the editor URL, its "frame" path through
+    the sketch proxy, its page, and the tab of all sketch pages (0 if none, see "sketchTab"),
+    after attaching the sketch pages first (a failure only warns), and attach these pages (as the
+    web board does on closing the sketch), each with 404 for a missing task and 500 on failures  */
+const registerSketchRoutes = (server: Hapi.Server, log: Log): void => {
+    server.route({
+        method:  "POST",
+        path:    "/task-board/api/task/{id}/sketch",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: guarded(async (request, h) => {
+            const id = String(request.params.id)
+            if (!TaskFormat.TASK_ID_RE.test(id))
+                return h.response({ error: `invalid task id "${id}"` }).code(400)
+            if (await Task.parts(log, id) === null)
+                return h.response({ error: `no task "${id}"` }).code(404)
+            await sketchAttach(log, id).catch((err: unknown) => {
+                log.write("warning", err instanceof Error ? err.message : String(err))
+            })
+            const last = Math.max(0, ...(await Task.attachments(log, id)).map((att) => sketchPageOf(att.type) ?? 0))
+            const page = last > 0 ? last : await sketchCreate(log, id)
+            const url  = await sketchOpen(log, id, page)
+            const tab  = sketchTab(await Task.attachments(log, id))
+            return h.response({ url, frame: sketchFrame(url), page, tab })
+        })
+    })
+
+    /*  pass the requests below the path prefix of the sketch proxy on to the SketchBook service,
+        bypassing the routing and the authentication (as the requests of the frame cannot carry the
+        token), where the sketch proxy checks its own capability (see "ase-task-sketch-proxy")  */
+    server.ext("onRequest", (request, h) => {
+        if (!request.path.startsWith(SKETCH_PREFIX))
+            return h.continue
+        sketchRequest(log, request.raw.req, request.raw.res)
+        return h.abandon
+    })
+    server.route({
+        method:  "POST",
+        path:    "/task-board/api/task/{id}/sketch/attach",
+        options: { payload: { parse: true, allow: "application/json" } },
+        handler: guarded(async (request, h) => {
+            const id = String(request.params.id)
+            if (!TaskFormat.TASK_ID_RE.test(id))
+                return h.response({ error: `invalid task id "${id}"` }).code(400)
+            if (await Task.parts(log, id) === null)
+                return h.response({ error: `no task "${id}"` }).code(404)
+            await sketchAttach(log, id)
             return h.response({ ok: true })
         })
     })
@@ -1202,6 +1272,7 @@ export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAu
     registerLoginRoutes(server, auth)
     registerViewRoutes(server, log, auth)
     registerUpdateRoutes(server, log)
+    registerSketchRoutes(server, log)
     registerStreamRoutes(server, log, pty)
     registerChatRoutes(server, log, auth, pty)
 }

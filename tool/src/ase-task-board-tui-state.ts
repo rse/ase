@@ -5,11 +5,12 @@
 */
 
 import React                                  from "react"
+import open                                   from "open"
 import { useApp, useWindowSize }              from "ink"
 
 import type Log                               from "./ase-lib-log.js"
 import {
-    BoardState, byCreation, toneOf, busyAgents, agentsDigest, assignable, viewOrder
+    BoardState, byCreation, toneOf, busyAgents, agentsDigest, assignable, viewOrder, attachmentGroups
 }                                             from "./ase-task-board-core.js"
 import type { Board, Surface, SurfaceFlag, SurfaceList, SurfaceView, StoreState, AgentsState, ChatLayout } from "./ase-task-board-core.js"
 import type { BoardClient, BoardModel, BoardChats } from "./ase-task-board-client.js"
@@ -591,6 +592,24 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             setNotice(`${confirm.id !== "" ? `editing task "${confirm.id}"` : "creating task"} cancelled (draft kept)`)
     }
 
+    /*  open the sketch of a task in the default browser (naming its URL, as the browser may not open),
+        on its last page (else on a new empty page), selecting the tab of its pages  */
+    const startSketch = (id: string) => {
+        const opened = client.sketchOpen(id).then(async ({ url, tab }) => {
+            if (tab > 0)
+                setDialog((d) => d?.id === id ? { ...d, tab } : d)
+            await open(url).catch(() => {
+                throw new Error(`cannot open browser, please visit ${url}`)
+            })
+            return url
+        })
+        track({ text: "opening sketch of task", id }, opened).then((url) => {
+            setNotice(`sketch of task "${id}" opened in the browser (${url})`)
+        }).catch((err: unknown) => {
+            setNotice(`opening sketch of task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
+
     /*  open the chat pane of a task in its read dialog (resp. suspend the chat of an open one)  */
     const startChat = (id: string) => {
         if (panes.chat?.target.task === id) {
@@ -755,13 +774,14 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const dialogParts = dialog !== null && plan?.id === dialog.id ? plan.parts : undefined
     const tabLabels   = dialogTabs(dialogParts)
     const dialogSel   = Math.min(dialogTab, tabLabels.length - 1)
-    const dialogAtt   = dialogSel > 0 && dialogParts !== undefined && dialogParts !== null && !(dialogParts instanceof Error) ?
-        dialogParts.atts[dialogSel - 1] : undefined
+    const dialogAtts  = dialogSel > 0 && dialogParts !== undefined && dialogParts !== null && !(dialogParts instanceof Error) ?
+        attachmentGroups(dialogParts.atts)[dialogSel - 1]?.map((n) => dialogParts.atts[n]) : undefined
     const planDiff    = React.useMemo(() => plan?.before !== undefined ?
         planDiffLines(plan.before, plan.parts, plan.id, dialogTxtW) : null, [ plan, dialogTxtW ])
     const dialogDiff  = planDiff !== null && dialogSel === 0 && plan?.id === dialog?.id
-    const dialogLines = dialog === null ? [] : dialogAtt !== undefined ?
-        attachmentLines(dialogAtt, files.get(`${dialog.id}:${dialogSel}`), dialogTxtW) :
+    const dialogLines = dialog === null ? [] : dialogAtts !== undefined ?
+        dialogAtts.flatMap((att, k) => [ ...(k > 0 ? [ { text: "" } ] : []),
+            ...attachmentLines(att, files.get(`${dialog.id}:${dialogSel}`), dialogTxtW) ]) :
         dialogDiff ? planDiff : planLines(dialogParts, dialog.id, dialogTxtW)
     const dialogMax   = Math.max(0, dialogLines.length - dialogBodyH)
 
@@ -882,7 +902,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, online, store, busy, busyTick,
         agents, working, cycleView, viewMenu, setViewMenu, viewMenuViews, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,
-        toggle, toggleFlag, setHeights, startEdit, startChat, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
+        toggle, toggleFlag, setHeights, startEdit, startChat, startSketch, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
         startAssign, assignTo, drop,
         chats, chatsEnabled, chatShown, chatsGeo, showBoardChat, selectBoardChat, toggleBoardChat, focusBoardChat,
         newChat, setNewChat, startNewChat, cancelNewChat, submitNewChat

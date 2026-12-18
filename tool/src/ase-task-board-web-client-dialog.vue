@@ -7,15 +7,15 @@
 <!--  the task dialog: the rendered task plan and its attachments, or the task plan editor  -->
 <template>
     <div v-show="task !== null" id="scrim" @click.self="leaveEdit(true)">
-        <div v-if="task !== null" id="dlg" :class="{ full: watched !== null, wide: beside }">
+        <div v-if="task !== null" id="dlg" :class="{ full: watched !== null, wide: beside, sketching }">
             <!--  the header: task group (if any, and not for an epic), task id (behind "≡", and of an epic also behind "♛"),
                   and title on the left, right after it lane group and lane, and the buttons on the right  -->
             <div class="dhd">
                 <h1 :class="`tone-${task.tone}`"><TaskTitle :id="task.id" :epic="task.epic" :title="task.title" /></h1>
                 <span v-if="editing?.id !== ''" class="where"><span class="val">{{ task.group }}</span> ▷ <span class="val">{{ task.status }}</span></span>
                 <span class="dgap"></span>
-                <button v-if="editing === null" class="dbtn" title="edit (e)" @mousedown.prevent @click="startEdit(false)">✎</button>
                 <button v-if="chatTask !== task.id" class="dbtn" title="show chat (x)" @mousedown.prevent @click="toggleChat(task.id)">❯</button>
+                <button v-if="editing === null && !chatFocused" class="dbtn" :title="sketching ? 'hide sketch (s)' : 'show sketch (s)'" @mousedown.prevent @click="toggleSketch(task.id)">▢</button>
                 <button v-if="watched === null" class="dbtn" title="close (ESC)" @mousedown.prevent @click="leaveEdit(true)">✕</button>
             </div>
 
@@ -38,14 +38,18 @@
                   (if shown, with its own bar of buttons), behind a bar resizing both  -->
             <div class="dbody" :class="{ beside }">
                 <div class="dmain" :style="chatTask === task.id ? { flex: `0 0 ${share * 100}%` } : {}">
-                    <!--  the tabs: the task plan, followed by its attachments, with a
-                          scroll arrow on each side where further tabs are hidden  -->
+                    <!--  the tabs: the task plan, followed by its attachments, with a scroll arrow on each
+                          side where further tabs are hidden, and on the right the button editing the
+                          task plan resp. showing the sketch on their tabs (and leaving them again)  -->
                     <div class="dtabs">
-                        <button class="tarr" :style="{ visibility: tabScroll.less ? 'visible' : 'hidden' }" @mousedown.prevent @click="selectTab(tab - 1)">◁</button>
-                        <div ref="tabsEl" class="tlist" @scroll="updateTabScroll">
-                            <button v-for="(label, i) in task.tabs" :key="i" class="tab" :class="{ sel: i === tab }" @mousedown.prevent @click="selectTab(i)">{{ label }}</button>
+                        <div class="tscroll">
+                            <button class="tarr" :style="{ visibility: tabScroll.less ? 'visible' : 'hidden' }" @mousedown.prevent @click="selectTab(tab - 1)">◁</button>
+                            <div ref="tabsEl" class="tlist" @scroll="updateTabScroll">
+                                <button v-for="(label, i) in task.tabs" :key="i" class="tab" :class="{ sel: i === tab }" @mousedown.prevent @click="selectTab(i)">{{ label }}</button>
+                            </div>
+                            <button class="tarr" :style="{ visibility: tabScroll.more ? 'visible' : 'hidden' }" @mousedown.prevent @click="selectTab(tab + 1)">▷</button>
                         </div>
-                        <button class="tarr" :style="{ visibility: tabScroll.more ? 'visible' : 'hidden' }" @mousedown.prevent @click="selectTab(tab + 1)">▷</button>
+                        <button class="dbtn" :disabled="tabEdit.disabled" :title="tabEdit.title" @mousedown.prevent @click="tabEditClick">{{ tabEdit.icon }}</button>
                     </div>
 
                     <!--  the notice of the task plan editor: a restorable draft, a confirmation
@@ -73,13 +77,16 @@
                           (resp. absent in the task viewer), like in the footer of the terminal board  -->
                     <div v-if="actionNote !== null || actionError !== null" class="dnote">{{ actionError !== null ? `⚠ ${actionError}` : actionNote }}</div>
 
-                    <iframe v-show="editing === null" id="plan" ref="planEl" title="task plan"
+                    <iframe v-show="editing === null && !sketching" id="plan" ref="planEl" title="task plan"
                         sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"
                         :srcdoc="planDoc" @load="restorePlanScroll"></iframe>
                     <div v-show="editing !== null" id="editor" ref="editorEl"></div>
 
+                    <!--  the place of the shown sketch, which its frame (outside of the task dialog) covers  -->
+                    <div v-if="sketching" id="sketchslot" ref="sketchSlot"></div>
+
                     <!--  the position within the document of the selected tab  -->
-                    <div v-if="editing === null && planPos !== null" class="dpos">[ {{ planPos }} ]</div>
+                    <div v-if="editing === null && !sketching && planPos !== null" class="dpos">[ {{ planPos }} ]</div>
                 </div>
                 <div v-if="chatTask === task.id" class="dsplit" title="resize chat" @pointerdown="splitDown"></div>
                 <Chat v-if="chatTask === task.id" :key="task.id" :target="taskChat(task.id)" />
@@ -100,6 +107,22 @@
             </div>
         </div>
     </div>
+
+    <!--  the sketch of the task: covering the place of the content of the (then widened) task dialog
+          (once the service answered the URL of its editor), but not within it, so its frame stays
+          mounted, hidden by "visibility" (as it must go on running), while the task dialog goes
+          away or the tab changes, where its frame, a foreign application (through the sketch proxy below the
+          origin of the service, see "ase-task-sketch-proxy"), is confined by the sandbox and the
+          permissions to what the editor needs: "allow-scripts" and "allow-same-origin" for its
+          scripts and for its origin (its session cookie, storage, and WebSocket),
+          "allow-downloads" for its exports (images and PDFs), "allow-popups" and
+          "allow-popups-to-escape-sandbox" for the hyperlinks of its elements (as tabs outside of
+          the sandbox), "clipboard-read" and "clipboard-write" for its clipboard (copy and paste),
+          and "allow-modals" for its confirmations (window.confirm, window.alert)  -->
+    <div v-if="sketch !== null" id="sketch" :class="{ off: !sketching }" :style="slotBox">
+        <iframe title="sketch" :src="sketch.url" allow="clipboard-read; clipboard-write"
+            sandbox="allow-scripts allow-same-origin allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox"></iframe>
+    </div>
 </template>
 
 <script setup lang="ts">
@@ -114,6 +137,7 @@ import {
     editorEl, startEdit, saveEdit, stopEdit, leaveEdit, discardEdit, restoreDraft, dropDraft, revealEdit
 } from "./ase-task-board-web-client-editor"
 import { chatTask, chatFocused, toggleChat, taskChat } from "./ase-task-board-web-client-chat"
+import { sketch, toggleSketch } from "./ase-task-board-web-client-sketch"
 import { vHintBreaks, onHintDown, onHintClick, hintOrder, hintDividers, pressOf, type Hint } from "./ase-task-board-web-client-control"
 
 /*  the document of the selected tab, themed only when it changes, as a theme
@@ -122,6 +146,46 @@ const planDoc = computed(() => themed(tab.value === 0 ? (taskDiff.value ?? task.
 
 /*  whether the chat is shown beside the task plan (in a wide task dialog)  */
 const beside = computed(() => chatTask.value === task.value?.id && surface.value.beside)
+
+/*  whether the sketch of the task is shown (in the content of the widened task dialog), and the box
+    of its place there, which the frame of the sketch follows (on its resizes and the window ones)  */
+const sketching  = computed(() => sketch.value?.shown === true && sketch.value.id === task.value?.id)
+const sketchSlot = ref<HTMLElement | null>(null)
+const slotBox    = ref<Record<string, string>>({})
+const placeSketch = () => {
+    const r = sketchSlot.value?.getBoundingClientRect()
+    if (r !== undefined)
+        slotBox.value = { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` }
+}
+const slotObserver = new ResizeObserver(placeSketch)
+
+/*  the button of the tab bar: on the task plan tab editing the plan, on the tab of the pages of the
+    sketch showing the sketch, and while one of them is active leaving it again (the plan editor
+    resp. the sketch, back to the page previews), else disabled  */
+const sketchTabbed = computed(() => /^\d+ ▶ sketch(?: |$)/.test(task.value?.tabs[tab.value] ?? ""))
+const tabEdit = computed(() =>
+    editing.value !== null ? { icon: "✕", title: "leave editor (ESC)", disabled: false } :
+        sketching.value ? { icon: "✕", title: "hide sketch (s)", disabled: false } :
+            tab.value === 0 ? { icon: "✎", title: "edit (e)", disabled: false } :
+                sketchTabbed.value ? { icon: "✎", title: "show sketch (s)", disabled: false } :
+                    { icon: "✎", title: "", disabled: true })
+const tabEditClick = () => {
+    if (task.value === null)
+        return
+    if (editing.value !== null)
+        leaveEdit(false)
+    else if (sketching.value || sketchTabbed.value)
+        toggleSketch(task.value.id)
+    else if (tab.value === 0)
+        startEdit(false)
+}
+watch(sketchSlot, (el) => {
+    slotObserver.disconnect()
+    if (el !== null) {
+        slotObserver.observe(el)
+        placeSketch()
+    }
+})
 
 /*  the key hints of the footer, as lines of key caps (alternating with their separators) and actions (see the
     key hints of the board), and whether the hint how to show the hidden ones again is shown instead of them  */
@@ -154,6 +218,7 @@ const hintLines = computed<Hint[][]>(() => {
         { keys: [ "R" ],                       action: "requests by prompt" }
     ], [
         { keys: [ "x" ],                       action: "chats", finger: true },
+        { keys: [ "s" ],                       action: "sketches", finger: true },
         ...(chatTask.value === task.value?.id ? [
             { keys: [ "X" ],                   action: "places chat", finger: true },
             { keys: [ "+", "/", "-", "/", "0" ], action: "resizes plan", finger: true },
@@ -243,10 +308,13 @@ watch(task, (t) => {
 onMounted(() => {
     document.addEventListener("focusin",  onFocusIn)
     document.addEventListener("focusout", onFocusOut)
+    window.addEventListener("resize", placeSketch)
 })
 onBeforeUnmount(() => {
     document.removeEventListener("focusin",  onFocusIn)
     document.removeEventListener("focusout", onFocusOut)
+    window.removeEventListener("resize", placeSketch)
+    slotObserver.disconnect()
     stopViewport()
 })
 
@@ -292,12 +360,14 @@ const bindKeys = () => {
 }
 
 /*  zoom the embedded image of an attachment tab with the mouse wheel, keeping
-    the point under the pointer in place, and pan it by dragging, as in the graph  */
+    the point under the pointer in place, and pan it by dragging, as in the graph
+    (not for several images, like the pages of a sketch, as the wheel scrolls them)  */
 const bindImageZoom = () => {
     const doc  = planEl.value?.contentDocument
-    const img  = doc?.querySelector<HTMLImageElement>(".embedding img")
+    const imgs = doc?.querySelectorAll<HTMLImageElement>(".embedding img")
+    const img  = imgs?.length === 1 ? imgs[0] : undefined
     const view = doc?.scrollingElement
-    if (img === null || img === undefined || view === null || view === undefined)
+    if (img === undefined || view === null || view === undefined)
         return
     let scale = 1
     let base  = 0

@@ -187,8 +187,9 @@ refinement, unless the <instruction/> explicitly asks for it. Their
 you *MUST* keep *verbatim*, as `ase_task_save` restores them. Only if
 the <instruction/> requires reading or changing the payload of an
 attachment, fetch it via the `ase_task_attachment(id:
-"<ase-task-id/>", type: "<type/>")` tool of the `ase` MCP server (with
-<type/> being the value of its `Type` key), and replace its marker with
+"<ase-task-id/>", type: "<type/>", raw: true)` tool of the `ase` MCP
+server (with <type/> being the value of its `Type` key, and with `raw`
+returning even an `image/*` payload verbatim), and replace its marker with
 the *complete* changed payload as a `|4+` (or `|4-`) literal block
 scalar according to the plan <format/>. *Remember* every attachment block whose content the
 applied <instruction/> changed as *touched*, so its `Modified` key is

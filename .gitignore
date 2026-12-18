@@ -6,6 +6,7 @@ node_modules/
 .ase/sessions
 .ase/task
 .ase/worktree
+.sketchbook
 .env
 .DS_Store
 .playwright-mcp

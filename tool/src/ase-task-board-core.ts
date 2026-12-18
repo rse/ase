@@ -28,7 +28,8 @@ import type { RelaySpec }        from "./ase-agent-relay-client.js"
 import type { AgentPresence }    from "./ase-agent-relay-core.js"
 import type { AgentUsage }       from "./ase-agent-relay-core.js"
 import type { AgentPrompt }      from "./ase-agent-relay-core.js"
-import { editOf }                from "./ase-task-request.js"
+import { editOf, typeParam }     from "./ase-task-request.js"
+import { sketchPageOf }          from "./ase-task-sketch.js"
 import type { EditState }        from "./ase-task-request.js"
 
 /*  the kind of a lifecycle state: the initial state, a terminal (finished) state, or else a regular one  */
@@ -488,20 +489,50 @@ export const groupLabel = (card: Card): string =>
 export const isDiff = (type: string): boolean =>
     /^text\/x-diff\s*(?:;|$)/i.test(type.trim())
 
-/*  the tab labels of a task view: the task plan, followed by its attachments
-    with the "kind" parameter of their type (if any) behind a filled arrow,
-    a "(stale)" marker for a change set snapshot older than the "Modified"
-    timestamp of the plan (as it was captured for an earlier plan), and their
-    description (if any, with full commit ids abbreviated to 7 hex digits and
-    cut after 30 characters) behind a hollow arrow (all made safe for the terminal)  */
+/*  the "kind" parameter of an attachment type (empty if none), and the page of the page of a
+    sketch (an SVG of kind "sketch"), or null for any other attachment type  */
+const typeKind   = (type: string): string => typeParam(type, "kind")
+const sketchPage = (type: string): number | null => sketchPageOf(type)
+
+/*  the attachments of the attachment tabs of a task view (as indices into its attachments): each
+    attachment in a tab of its own, except the pages of a sketch, which share the one tab at the
+    place of the first of them, in the order of their pages  */
+export const attachmentGroups = (atts: { type: string }[]): number[][] => {
+    const groups: number[][] = []
+    let   sketch: number[] | null = null
+    atts.forEach((att, i) => {
+        if (sketchPage(att.type) === null)
+            groups.push([ i ])
+        else if (sketch === null) {
+            sketch = [ i ]
+            groups.push(sketch)
+        }
+        else
+            sketch.push(i)
+    })
+    for (const group of groups)
+        group.sort((a, b) => (sketchPage(atts[a].type) ?? 0) - (sketchPage(atts[b].type) ?? 0))
+    return groups
+}
+
+/*  the tab of the pages of a sketch among the tabs of a task view (0 if none)  */
+export const sketchTab = (atts: { type: string }[]): number =>
+    attachmentGroups(atts).findIndex((group) => sketchPage(atts[group[0]].type) !== null) + 1
+
+/*  the tab labels of a task view: the task plan, followed by its attachments (see "attachmentGroups")
+    with the "kind" parameter of their type (if any) behind a filled arrow, a "(stale)" marker for
+    a change set snapshot older than the "Modified" timestamp of the plan (as it was captured for
+    an earlier plan), and their description (if any, with full commit ids abbreviated to 7 hex
+    digits, those of the pages of a sketch joined, and cut after 30 characters) behind a hollow
+    arrow (all made safe for the terminal)  */
 export const attachmentTabs = (atts: { type: string, desc: string, modified?: string }[], modified = ""): string[] => {
     const safe = (s: string) => s.replace(/\t/g, " ").replace(/\p{Cc}/gu, "").trim()
     return [
         "0 ▶ plan",
-        ...atts.map((att, i) => {
-            const m     = /;\s*kind\s*=\s*(?:"([^"]*)"|([^;\s]+))/i.exec(att.type)
-            const kind  = safe(m !== null ? (m[1] ?? m[2]) : "")
-            const desc  = safe(att.desc).replace(/\b([0-9a-f]{7})(?:[0-9a-f]{33}|[0-9a-f]{57})\b/g, "$1")
+        ...attachmentGroups(atts).map((group, i) => {
+            const att   = atts[group[0]]
+            const kind  = safe(typeKind(att.type))
+            const desc  = safe(group.map((k) => atts[k].desc).join(" ")).replace(/\b([0-9a-f]{7})(?:[0-9a-f]{33}|[0-9a-f]{57})\b/g, "$1")
             const text  = desc.length > 30 ? desc.slice(0, 30) + "…" : desc
             const stale = isDiff(att.type) && kind === "changeset" && modified !== "" && (att.modified ?? "") < modified
             return `${i + 1}` + (kind !== "" ? ` ▶ ${kind}` : "") + (stale ? " (stale)" : "") + (text !== "" ? ` ▷ ${text}` : "")

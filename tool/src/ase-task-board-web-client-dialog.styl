@@ -346,6 +346,27 @@
     color: var(--c-signal)
     white-space: pre-line
 
+/*  the sketch of a task: above the task dialog (as the scrim, but later in the page), covering the
+    place of its content (positioned along it, see "placeSketch" of the task dialog), hidden (but
+    still running, to save) while it is closed for a moment, where the task dialog is widened
+    (leaving a small border) while it is shown, and its place takes the one of the tab document  */
+#sketch
+    position: fixed
+    z-index: 10
+    display: flex
+    background: var(--c-paper)
+    &.off
+        visibility: hidden
+    iframe
+        flex: 1
+        min-width: 0
+        border: 0
+#dlg.sketching:not(.full)
+    width: unquote("calc(100vw - 16px)")
+#sketchslot
+    flex: 1
+    min-height: 0
+
 /*  the task dialog: horizontally centered, of a fixed height (in dynamic viewport units, as Safari counts its
     bars in "vh"), with its rows stacked, where the height and top follow the visual viewport while the on-screen
     keyboard is shown (see "followViewport" of the task dialog), as it changes neither "vh" nor "dvh"  */
@@ -571,16 +592,23 @@
     the selected one in signal color, the others in accent color
     (outside the task dialog, too, as the button bar of a chat)  */
 .dtabs
-    position: relative
     display: flex
     align-items: center
-    gap: 6px
+    gap: 20px
     padding: 4px 20px
     background: var(--c-ground)
     border-bottom: 1px solid var(--c-fill)
 
-    /*  the scroll arrows sit in the side paddings, so the tabs start
-        in the same left column as the other rows of the dialog  */
+    /*  the tabs with their scroll arrows (left of the button of the tab bar)  */
+    .tscroll
+        position: relative
+        flex: 1
+        min-width: 0
+        display: flex
+        align-items: center
+
+    /*  the scroll arrows sit in the side padding resp. the gap to the button, so the
+        tabs start in the same left column as the other rows of the dialog  */
     .tarr
         position: absolute
         top: 50%
@@ -592,9 +620,9 @@
         color: var(--c-mute)
         font-size: 0.875rem
         &:first-child
-            left: 5px
+            left: -15px
         &:last-child
-            right: 5px
+            right: -15px
     .tlist
         flex: 1
         min-width: 0
@@ -634,9 +662,12 @@
     line-height: 1.2
     cursor: pointer
     color: var(--c-text)
-    &:hover
+    &:hover:not(:disabled)
         border-color: var(--c-signal)
         color: var(--c-signal)
+    &:disabled
+        opacity: 0.35
+        cursor: default
 
 /*  on touch devices: the key hints of the task dialog as buttons (see the key hints of the footer, and while
     nothing is left of them, without their bar), the larger icon buttons and popup buttons, and the popups
@@ -833,6 +864,10 @@ body.plan
                 color: var(--c-mute)
                 &::after
                     content: ":"
+
+    /*  the fields of a further attachment of a tab (like the next page of a sketch)  */
+    .embedding + table.fields
+        margin-top: 1.6rem
     .diagram
         overflow-x: auto
         margin: 0 0 0.8em

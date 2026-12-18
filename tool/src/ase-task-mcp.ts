@@ -28,6 +28,24 @@ const mcpError = (err: unknown) => {
 const mcpText = (text: string) =>
     ({ content: [ { type: "text" as const, text } ] })
 
+/*  the texts of an SVG document: the content of its "text" elements (without nested markup,
+    with entities decoded, and whitespace collapsed), one per line, in document order  */
+const SVG_ENTITIES: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: "\"", apos: "'" }
+const svgTexts = (svg: string): string[] => {
+    const entity = (_all: string, hex?: string, dec?: string, name?: string): string => {
+        if (hex !== undefined)
+            return String.fromCodePoint(parseInt(hex, 16))
+        else if (dec !== undefined)
+            return String.fromCodePoint(parseInt(dec, 10))
+        return SVG_ENTITIES[name!.toLowerCase()]!
+    }
+    return [ ...svg.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g) ]
+        .map((m) => m[1]!.replace(/<[^>]*>/g, "")
+            .replace(/&(?:#x([0-9a-f]+)|#(\d+)|(lt|gt|amp|quot|apos));/gi, entity)
+            .replace(/\s+/g, " ").trim())
+        .filter((text) => text !== "")
+}
+
 /*  render a task id scheme warning as a trailing notice line of an MCP tool result
     (not as "WARNING:", as callers treat such a result as a failed operation)  */
 const notice = (warning: string): string =>
@@ -327,20 +345,51 @@ export class TaskMCP {
                 "Get the complete payload (`Data`) of an attachment of the persisted task `id` by its exact `type` " +
                 "(the value of its `Type` key, like `text/x-diff; charset=utf-8; kind=\"draft\"`), " +
                 "e.g. to process a payload elided by `ase_task_load`. If several attachments carry this `Type`, " +
-                "the last one is taken. Returns the payload verbatim as `text`, or a `WARNING:` " +
-                "if no such attachment with an embedded payload exists.",
+                "the last one is taken. Returns the payload verbatim as `text`, except for an image type " +
+                "(`image/*`, like the sketch pages), whose payload is returned rasterized as PNG image content " +
+                "(preceded by the verbatim texts of an SVG), unless `raw` is true, " +
+                "or a `WARNING:` if no such attachment with an embedded payload exists.",
             inputSchema: {
                 id: z.string()
                     .describe("task identifier (allowed characters: A-Z, a-z, 0-9, '#', '_', '-')"),
                 type: z.string()
-                    .describe("exact value of the `Type` key of the attachment")
+                    .describe("exact value of the `Type` key of the attachment"),
+                raw: z.boolean().default(false)
+                    .describe("return the payload of an image type verbatim instead of rasterized (default: false)")
             }
         }, async (args) => {
             try {
                 const attachment = (await Task.attachments(this.log, args.id)).findLast((a) => a.type === args.type)
-                const text = attachment?.data !== undefined ? attachment.data :
-                    `WARNING: no attachment of type "${args.type}" with an embedded payload in task "${args.id}"`
-                return mcpText(text)
+                if (attachment?.data === undefined)
+                    return mcpText(`WARNING: no attachment of type "${args.type}" with an embedded payload in task "${args.id}"`)
+                if (args.raw || !/^image\//i.test(args.type.trim()))
+                    return mcpText(attachment.data)
+
+                /*  rasterize an image (on a white background, as sketches and diagrams assume
+                    one, and bounded in size), so it can be seen instead of read as markup, where the
+                    texts of an SVG are given verbatim, too (so none is misread), and fall back to
+                    the verbatim payload if it cannot be rasterized  */
+                const { Rasterize } = await import("./ase-util-rasterize.js")
+                try {
+                    const input = Rasterize.decode(attachment.data)
+                    const image = await Rasterize.renderIsolated(input.svg, {
+                        scale: 1, width: 0, height: 0, density: 1, background: "#ffffff",
+                        font: [], smart: false, maximum: 1600
+                    })
+                    const texts = input.info !== null ? [] : svgTexts(input.svg)
+                    const head  = `[Image: ${args.type}, ${image.width}x${image.height}]` +
+                        (texts.length > 0 ? `\n[Texts:]\n${texts.join("\n")}` : "")
+                    return {
+                        content: [
+                            { type: "text" as const, text: head },
+                            { type: "image" as const, data: Buffer.from(image.png).toString("base64"), mimeType: "image/png" }
+                        ]
+                    }
+                }
+                catch (err: unknown) {
+                    const reason = err instanceof Error ? err.message : String(err)
+                    return mcpText(`[Image: ${args.type}, not rasterizable: ${reason}]\n${attachment.data}`)
+                }
             }
             catch (err: unknown) {
                 return mcpError(err)
