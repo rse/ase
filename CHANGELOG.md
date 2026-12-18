@@ -5,6 +5,11 @@ ChangeLog
 2.2.0 (2026-12-XX)
 ------------------
 
+-   IMPROVEMENT [docs]: Widened Target Audience
+    README and website address Requirements Engineers, Software Architects, and Software Developers,
+    with a new role overview of their main skills and entry points and a reworded "Fit Check",
+    and the package and plugin manifests carry matching keywords.
+
 -   IMPROVEMENT [code, docs]: Plain Prompt Wording of the Skills
     The skills and shared meta files state their dialog, tenet, output, and sub-agent rules in
     plain wording instead of stacked emphasis, and the stale-draft hints name the removal of the

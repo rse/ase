@@ -49,8 +49,9 @@ export const fitFor: Fit[] = [
     },
     {
         icon:  DraftingCompass,
-        title: "You are an experienced developer or architect",
-        body:  "You can tell a good result from a plausible one. <b>ASE</b> raises the " +
+        title: "You are an experienced software engineer",
+        body:  "Whether you specify, design, or develop, you can tell a good result from a " +
+               "plausible one. <b>ASE</b> raises the " +
                "<i>ceiling</i> of what you produce; it does not raise the <i>floor</i> of what you know."
     },
     {
@@ -68,15 +69,17 @@ export const fitFor: Fit[] = [
     },
     {
         icon:  SquareTerminal,
-        title: "You like the Unix command-line style",
+        title: "You prefer explicit commands over nudging a chat",
         body:  "<b>ASE</b> skills are explicit commands with Unix-style options, like " +
-               "<code>/ase-task-edit --approach --next IMPLEMENT</code> — not a chat you nudge until it complies."
+               "<code>/ase-task-edit --approach --next IMPLEMENT</code>, reachable from the terminal " +
+               "as well as from the task chat of the browser-based task board."
     },
     {
         icon:  Cpu,
-        title: "You run Claude Code CLI with a strong LLM",
+        title: "You run a mainstream agent harness with a strong LLM",
         body:  "<b>ASE</b> is primarily developed against <b>Anthropic Claude Code CLI</b> plus " +
-               "<b>Claude Opus</b> or <b>Claude Fable</b>, and needs that class of instruction-following."
+               "<b>Claude Opus</b> or <b>Claude Fable</b>, with <b>GitHub Copilot CLI</b> and " +
+               "<b>OpenAI Codex CLI</b> as secondary targets, and needs that class of instruction-following."
     }
 ]
 
@@ -89,15 +92,16 @@ export const fitAgainst: Fit[] = [
     },
     {
         icon:  Sprout,
-        title: "You are new to software development",
+        title: "You are new to software engineering",
         body:  "<b>ASE</b> assumes you can spot a plausible but wrong result and reject it. " +
                "It amplifies existing expertise, but it neither teaches the craft nor replaces it."
     },
     {
         icon:  Briefcase,
-        title: "You do consulting or management",
-        body:  "<b>ASE</b> primarily targets the recurring tasks of <i>Software Engineering</i> " +
-               "and <i>Software Architecture</i>, although various skills are also useful outside this scope."
+        title: "You do management or operations",
+        body:  "<b>ASE</b> primarily targets the recurring tasks of <i>Requirements Engineering</i>, " +
+               "<i>Software Architecture</i>, and <i>Software Development</i>, although various skills " +
+               "are also useful outside this scope."
     },
     {
         icon:  PiggyBank,

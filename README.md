@@ -27,7 +27,9 @@ tool [GitHub Copilot CLI](https://github.com/features/copilot/cli) or
 underlying Model-Context-Protocol (MCP) service and a Command-Line Interface
 (CLI) with a task store, task boards, and autonomous agents, incorporating
 reasonable methodology and automation aspects, to support the recurring
-tasks of a *Software Developer* and *Software Architect*.
+tasks along the Software Engineering lifecycle: the specification work of a
+*Requirements Engineer*, the design and decision work of a *Software Architect*,
+and the implementation and integration work of a *Software Developer*.
 
 **ASE** is primarily motivated by the following statement of its primary
 author, [*Dr. Ralf S. Engelschall*](https://ase.tools/#author):
@@ -41,6 +43,17 @@ author, [*Dr. Ralf S. Engelschall*](https://ase.tools/#author):
 ![ASE](docs/presentation-1.png)
 ![ASE](docs/presentation-2.png)
 ![ASE](docs/presentation-3.png)
+
+Roles
+-----
+
+**ASE** supports the following roles with their main skills and typical entry points:
+
+| Role | Main Skills | Entry Points |
+| ---- | ----------- | ------------ |
+| *Requirements Engineer* | `ase-spec-edit`, `ase-spec-lint`, `ase-spec-activate`, `ase-sync-import`, `ase-sync-reconcile`, `ase-sync-export`, `ase-task-edit`, `ase-task-grill`, `ase-task-dissect`, `ase-task-estimate`, `ase-docs-distill`, `ase-docs-proofread`, `ase-docs-refine`, `ase-meta-brainstorm` | browser-based task board with its task chat, terminal |
+| *Software Architect* | `ase-arch-analyze`, `ase-arch-discover`, `ase-meta-evaluate`, `ase-meta-diaboli`, `ase-meta-steelman`, `ase-meta-quorum`, `ase-task-research`, `ase-code-insight`, `ase-code-explain`, `ase-code-triage`, `ase-repo-review` | terminal, browser-based task board |
+| *Software Developer* | `ase-code-edit`, `ase-code-analyze`, `ase-code-lint`, `ase-task-implement`, `ase-task-prove`, `ase-task-integrate`, `ase-repo-stage`, `ase-repo-commit`, `ase-repo-merge`, `ase-repo-resolve`, `ase-repo-dissect` | terminal, autonomous agents |
 
 Notices
 -------

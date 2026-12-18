@@ -6,13 +6,14 @@
 */
 
 /*  "Usage" section: a text/terminal pair laid out as a two-column row,
-    mirroring the highlights rows, followed by the full skill catalog panel
-    and the top-level CLI commands, whose names open the shared man-page
-    modal on click.  */
+    mirroring the highlights rows, followed by the main skills per target role,
+    the full skill catalog panel, and the top-level CLI commands, whose names
+    open the shared man-page modal on click.  */
 
 import GlowSide              from "./Widget-Glow-Side.astro"
 import Terminal              from "./Widget-Terminal.astro"
 import Annotation            from "./Widget-Annotation.astro"
+import SectionRoles          from "./Section-Roles.astro"
 import { skillPrefixGroups } from "../data/skills.ts"
 import { manColumns }        from "../data/manpages.ts"
 import { site }              from "../data/site.ts"
@@ -108,6 +109,8 @@ columns[columns.length - 1].push(...skillPrefixGroups.filter((group) => !placed.
             </div>
         </div>
     </div>
+
+    <SectionRoles/>
 
     <header id="deepdive" class="mt-24 ase-section-head" data-reveal>
         <GlowSide variant="text" side="right" />

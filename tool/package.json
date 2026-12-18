@@ -2,7 +2,7 @@
     "name":                                 "@rse/ase",
     "description":                          "Agentic Software Engineering (ASE)",
     "publishConfig":                        { "access": "public" },
-    "keywords":                             [ "agentic", "ai", "coding", "tool", "cli", "software", "engineering" ],
+    "keywords":                             [ "agentic", "ai", "coding", "tool", "cli", "software", "engineering", "requirements", "specification", "architecture" ],
     "homepage":                             "https://ase.tools",
     "repository":                           { "url": "git+https://github.com/rse/ase.git", "type": "git" },
     "bugs":                                 { "url": "https://github.com/rse/ase/issues" },

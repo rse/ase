@@ -1,0 +1,71 @@
+---
+/*
+**  Agentic Software Engineering (ASE)
+**  Copyright (c) 2025-2026 Dr. Ralf S. Engelschall <rse@engelschall.com>
+**  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
+*/
+
+/*  "Roles" part of the "Usage" section: the target roles of ASE, one framed
+    card per role, each with its focus, its typical entry points, and its main
+    skills, where every skill opens its manual page through the global
+    `data-help-id` trigger of `Modal-Help.astro`. It renders no own <section>,
+    as it is embedded into `Section-Usage.astro` before the skill catalog.  */
+
+import GlowSide   from "./Widget-Glow-Side.astro"
+import Annotation from "./Widget-Annotation.astro"
+import { roles }  from "../data/roles.ts"
+---
+<header id="roles" class="mt-24 ase-section-head" data-reveal>
+    <GlowSide variant="text" side="left" />
+    <h2 class="ase-h2 relative inline-block">
+        <Annotation flat class="right-0 translate-x-1/4">
+            The roles of the<br/>
+            early phases are<br/>
+            in the focus!
+        </Annotation>
+        Skills for Your <span class="text-accent">Role</span>
+    </h2>
+    <p class="ase-lead ase-justify">
+        <b>ASE</b> supports the recurring tasks along the Software Engineering
+        lifecycle &mdash; from requirements and specification, through architecture
+        and design, to implementation and integration. Find your role and its
+        main skills below.
+    </p>
+</header>
+
+<div class="mt-12 grid gap-2 lg:grid-cols-3">
+    {roles.map((role) => {
+        /*  bind to a capitalized name so the expression below is
+            recognized as a component and not as an HTML element  */
+        const Icon = role.icon
+        return (
+            <div class="flex flex-col overflow-hidden rounded-xl border border-border-strong shadow-xl" data-reveal>
+                <h3 class="flex items-center gap-2 border-b border-border/60 bg-accent/10 px-4 py-2 text-lg font-semibold text-accent">
+                    <Icon class="h-5 w-5 shrink-0" stroke-width={0.75}/>
+                    {role.title}
+                </h3>
+                <div class="flex flex-1 flex-col gap-3 p-4 text-sm">
+                    <p class="text-foreground ase-justify" set:html={role.body}/>
+                    <p class="text-foreground-secondary">
+                        <b class="text-accent uppercase">Entry Points</b>:<br/>
+                        <span set:html={role.entry}/>
+                    </p>
+                    <div class="text-foreground-secondary">
+                        <b class="text-accent uppercase">Main Skills</b>:
+                        <ul class="mt-1 space-y-0.5 leading-none">
+                            {role.skills.map((id) => {
+                                const idx    = id.lastIndexOf("-")
+                                const prefix = id.slice(0, idx + 1)
+                                const name   = id.slice(idx + 1)
+                                return (
+                                    <li>{prefix}<button type="button" class="cursor-grab text-accent transition-colors hover:text-white" data-help-id={id}><b>{name}</b></button></li>
+                                )
+                            })}
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        )
+    })}
+</div>
+
