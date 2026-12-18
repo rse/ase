@@ -190,8 +190,8 @@ to <getopt-option-count/>; if <getopt-option-count/> is *non-numeric* or
     (rank: <rank-N/>/10): <statement-N/><evidence-N/>` (where <aspect-N/>
     is a short 1-3 word summary of <statement-N/>, <rank-N/> is the
     determined rank on the Likert scale, and <statement-N/> is a
-    single-sentence statement of not more than 40 words), and then output
-    the following <template/>:
+    concise single-sentence statement), and then output the following
+    <template/>:
 
     <template>
     ⧉ **ASE**: **PRO-THESIS**: <prothesis-N/>
@@ -222,7 +222,7 @@ to <getopt-option-count/>; if <getopt-option-count/> is *non-numeric* or
         while honestly bounding where it holds. The fortification reinforces
         the position by sharpening it.
 
-    ...then derive a strong single-sentence (not more than 40 words)
+    ...then derive a strong, concise single-sentence
     fortification of the <thesis/> and all found <prothesis-N/> - the
     strongest defensible form of the thesis - store it in <fortification/>,
     and then finally output the following <template/>:

@@ -131,10 +131,8 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
 
     1.  <if condition="<query/> is empty">
 
-        1.  In the following, you *MUST* *NOT* use your built-in
-            <user-dialog-tool/> tool! Instead, you *MUST* just show a
-            custom dialog according to the expanded `custom-dialog`
-            definition. You *MUST* closely follow this definition. Its
+        1.  Show the custom dialog of the expanded `custom-dialog`
+            definition (not the built-in <user-dialog-tool/> tool). Its
             only answer option is the fixed `STOP SKILL`, so the user
             normally answers with the edit query in *one* free-text
             reply:
@@ -395,10 +393,8 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
             questions of the round and continue with item 4 below.
             </if>
             <else>
-            In the following, you *MUST* *NOT* use your built-in
-            <user-dialog-tool/> tool! Instead, you *MUST* just show a
-            custom dialog according to the expanded `custom-dialog`
-            definition. You *MUST* closely follow this definition. The
+            Show the custom dialog of the expanded `custom-dialog`
+            definition (not the built-in <user-dialog-tool/> tool). The
             dialog below carries the three fixed answer options
             `AUTO GRILLING`, `SKIP GRILLING`, and `STOP SKILL`,
             dispatched as follows:
@@ -479,11 +475,10 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
         `Read` tool to read the file `meta/ase-tenets-<kind/>.md`, with
         <kind/> being <task-kind/> in lower case and with its file path
         formed by joining <ase-plugin-root/> and the file name with
-        exactly *one* `/` separator. You *MUST* then first forget all
-        previous internalized tenets and then freshly internalize and
-        strictly honor the **GENERIC TENETS** and the **<task-kind/>
-        TENETS** of the **ASE Tenets** in the following creation and
-        updating of code. Do not output anything.
+        exactly *one* `/` separator. Then apply the **GENERIC TENETS**
+        and the **<task-kind/> TENETS** of the **ASE Tenets** (in place
+        of any tenets read earlier in the session) in the following
+        creation and updating of code. Do not output anything.
 
     2.  Apply the edit by modifying the affected *artifacts* with a
         corresponding, complete *change set*, honoring *only*

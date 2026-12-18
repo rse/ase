@@ -405,9 +405,9 @@ than the user asked for.
 
         </else>
 
-    5.  You *MUST* *NOT* output any further additional explanations or
-        summaries at the end of this skill processing, except for the
-        following final <template/>:
+    5.  Output no further explanations or summaries at the end of this
+        skill processing, only the following final <template/> and the
+        closing hint of substep 6:
 
         <template>
         ⧉ **ASE**: **SHORTEN FINISHED**

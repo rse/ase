@@ -63,12 +63,10 @@ below.
     <expand name="grill-auto" arg1="<approach-status/>"></expand>
     </if>
     <else>
-    In the following, you *MUST* *NOT* use your built-in
-    <user-dialog-tool/> tool! Instead, you *MUST* just show a custom
-    dialog according to the expanded `custom-dialog` definition. You
-    *MUST* closely follow this definition. Its only answer options are
-    the two fixed ones, so the user normally answers all aspects in
-    *one* free-text reply:
+    Show the custom dialog of the expanded `custom-dialog`
+    definition (not the built-in <user-dialog-tool/> tool). Its only
+    answer options are the two fixed ones, so the user normally answers
+    all aspects in *one* free-text reply:
 
     <expand name="custom-dialog" arg1="--other">
         <round-id/>: What is your (combined) answer to all (or a subset) of the above questions? (keywords or `nX` short responses are sufficient)

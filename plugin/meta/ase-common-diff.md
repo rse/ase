@@ -74,10 +74,8 @@ reassigns (like `<description/>, <old-text/>, and <new-text/>`).
 
 <if condition="<getopt-option-auto/> is not equal `true`">
 
-In the following, you *MUST* *NOT* use your built-in
-<user-dialog-tool/> tool! Instead, you *MUST* just show a
-custom dialog according to the expanded `custom-dialog`
-definition. You *MUST* closely follow this definition:
+Show the custom dialog of the expanded `custom-dialog`
+definition (not the built-in <user-dialog-tool/> tool):
 
 <expand name="custom-dialog" arg1="--other">
     <arg2/>: How would you like to proceed with this proposed <arg1/>?

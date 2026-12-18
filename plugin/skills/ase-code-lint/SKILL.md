@@ -608,10 +608,8 @@ related to a set of code quality aspects.
 
         6.  <if condition="<getopt-option-auto/> is not equal `true`">
 
-            In the following, you *MUST* *NOT* use your built-in
-            <user-dialog-tool/> tool! Instead, you *MUST* just show a
-            custom dialog according to the expanded `custom-dialog`
-            definition. You *MUST* closely follow this definition:
+            Show the custom dialog of the expanded `custom-dialog`
+            definition (not the built-in <user-dialog-tool/> tool):
 
             <expand name="custom-dialog" arg1="--other">
                 CORRECTION: How would you like to proceed with this proposed correction?
@@ -705,9 +703,9 @@ related to a set of code quality aspects.
 
         </if>
 
-    5.  You *MUST* *NOT* output any further additional explanations or
-        summaries at the end of this skill processing, except for the
-        result of substep 4 and the following final <template/>:
+    5.  Output no further explanations or summaries at the end of this
+        skill processing, only the result of substep 4, the following
+        final <template/>, and the closing hints of substep 6:
 
         <template>
         ⧉ **ASE**: **LINT FINISHED**

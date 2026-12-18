@@ -204,11 +204,9 @@ dropped change *never* is.
         on it interactively. For this, first show the hunk (its *ours*,
         *base*, and *theirs* sections, or the stage summary for a
         non-content conflict), the determined intents of both sides,
-        and the reason why it is unresolvable. Then, in the following,
-        you *MUST* *NOT* use your built-in <user-dialog-tool/> tool!
-        Instead, you *MUST* just show a custom dialog according to the
-        expanded `custom-dialog` definition. You *MUST* closely follow
-        this definition:
+        and the reason why it is unresolvable. Then show the custom
+        dialog of the expanded `custom-dialog` definition (not the
+        built-in <user-dialog-tool/> tool):
 
         <expand name="custom-dialog" arg1="--other">
             Conflict: How shall the conflict be resolved? (free-text: describe the manual resolution)

@@ -167,10 +167,8 @@ Do not output anything, except for the dialog and template below.
     reported resp. the worktree is reused later): *skip* all remaining
     sub-steps of this definition.
 
-3.  In the following, you *MUST* *NOT* use your built-in
-    <user-dialog-tool/> tool! Instead, you *MUST* just show a custom
-    dialog according to the expanded `custom-dialog` definition. You
-    *MUST* closely follow this definition:
+3.  Show the custom dialog of the expanded `custom-dialog`
+    definition (not the built-in <user-dialog-tool/> tool):
 
     <expand name="custom-dialog" arg1="--no-other">
         Worktree Ambiguity: Is `<getopt-option-worktree/>` the name of a *new* worktree or the first word of the query?

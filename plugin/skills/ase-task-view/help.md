@@ -26,8 +26,9 @@ and renders the plan in full, without any truncation or summarization.
 An implementation draft attachment whose `Modified:` key is absent or
 older than the `Modified:` key of the plan frontmatter is *stale*, as
 the plan changed after the draft was created. Such a draft is reported
-with a warning after the rendering, together with a hint that
-`ase-task-implement --draft` has to be run again, as
+with a warning after the rendering, together with a hint that the
+stale draft has to be removed and the `[x]` and `[/]` checkboxes of
+the plan reset before `ase-task-implement --draft` is run again, as
 `ase-task-prove --draft` and `ase-task-integrate --draft` refuse a
 stale draft.
 

@@ -5,6 +5,11 @@ ChangeLog
 2.2.0 (2026-12-XX)
 ------------------
 
+-   IMPROVEMENT [code, docs]: Plain Prompt Wording of the Skills
+    The skills and shared meta files state their dialog, tenet, output, and sub-agent rules in
+    plain wording instead of stacked emphasis, and the stale-draft hints name the removal of the
+    draft and the reset of the plan checkboxes before re-running `ase-task-implement`.
+
 -   BUGFIX [code]: No Foreign Run Inferred from the Temporary Integration Worktree
     The skill `ase-task-integrate` no longer takes its own leftover temporary worktree as evidence
     of another running integration.

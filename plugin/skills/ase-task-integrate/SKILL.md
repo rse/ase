@@ -268,7 +268,7 @@ Procedure
                 </template>
 
                 <ase-tpl-hint level="minimal">
-                Run `/ase-task-implement --changeset <task-changeset/>` again or remove the attachment.
+                Remove the attachment and reset the `[x]` and `[/]` checkboxes of the plan, then run `/ase-task-implement --changeset <task-changeset/>` again.
                 </ase-tpl-hint>
                 </if>
 

@@ -153,7 +153,7 @@ Procedure
 
         <if condition="the implementation draft attachment block was reported as *stale* above">
         <ase-tpl-hint level="minimal">
-        Run `/ase-task-implement --draft` again to re-create the implementation draft for the changed plan, as `/ase-task-prove --draft` and `/ase-task-integrate --draft` refuse a stale draft.
+        Remove the stale draft attachment and reset the `[x]` and `[/]` checkboxes of the plan, then run `/ase-task-implement --draft` again to re-create the draft, as `/ase-task-prove --draft` and `/ase-task-integrate --draft` refuse a stale draft.
         </ase-tpl-hint>
         </if>
         </if>

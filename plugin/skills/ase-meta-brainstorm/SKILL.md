@@ -139,10 +139,10 @@ Honor the following tenets throughout the brainstorming:
 
     Notice: you are intentionally constrained to just
     0..<getopt-option-max-clarify/> unknowns, as too much upfront intent
-    clarification kills the brainstorming of ideas later. So, you *MUST*
-    reduce the clarifications of the unknowns to the absolute minimum in
-    general and cap them at <getopt-option-max-clarify/>! If <m/> is 0,
-    skip the following iteration cycle entirely.
+    clarification kills the brainstorming of ideas later. So, keep the
+    clarifications of the unknowns to the minimum and never exceed
+    <getopt-option-max-clarify/>. If <m/> is 0, skip the following
+    iteration cycle entirely.
 
     For each essential unknown to clarify, derive a short 1-3 word facet
     <facet-M/> upfront, but formulate its question <question-M/> only at
@@ -169,10 +169,8 @@ Honor the following tenets throughout the brainstorming:
             context, the grounding facts <ground-facts/> (if any, preferred
             over your world knowledge), and your world knowledge.
 
-        3.  In the following, you *MUST* *NOT* use your built-in
-            <user-dialog-tool/> tool! Instead, you *MUST* just show a
-            custom dialog according to the expanded `custom-dialog`
-            definition. You *MUST* closely follow this definition.
+        3.  Show the custom dialog of the expanded `custom-dialog`
+            definition (not the built-in <user-dialog-tool/> tool).
 
             For this interactive dialog, use header <facet-M/> and
             question <question-M/>, and let the user select the
@@ -251,10 +249,8 @@ Honor the following tenets throughout the brainstorming:
         intake dialog: skip the following sub-steps 2 and 3 and continue
         directly with the next step.
 
-    2.  In the following, you *MUST* *NOT* use your built-in
-        <user-dialog-tool/> tool! Instead, you *MUST* just show a
-        custom dialog according to the expanded `custom-dialog`
-        definition. You *MUST* closely follow this definition.
+    2.  Show the custom dialog of the expanded `custom-dialog`
+        definition (not the built-in <user-dialog-tool/> tool).
 
         <expand name="custom-dialog" arg1="--other">
             Intent: Is this intent correct and complete? Confirm it, or type a correction.
@@ -306,9 +302,8 @@ Honor the following tenets throughout the brainstorming:
 
     Store each candidate idea in <idea-N/> with the format
     `**<idea-name-N/>**: <idea-statement-N/>` (where <idea-name-N/> is a
-    short 1-4 word summary and <idea-statement-N/> is a single-sentence
-    statement of not more than 40 words), and output the following
-    <template/>:
+    short 1-4 word summary and <idea-statement-N/> is a concise
+    single-sentence statement), and output the following <template/>:
 
     <template>
     ⧉ **ASE**: **IDEA <N/>**: <idea-N/>
@@ -334,8 +329,8 @@ Honor the following tenets throughout the brainstorming:
         of the intent <intent/>.
 
         For each cluster and its contained retained ideas, output the
-        following <template/> (<cluster-summary-C/> is a single-sentence
-        statement of not more than 40 words):
+        following <template/> (<cluster-summary-C/> is a concise
+        single-sentence statement):
 
         <template>
         ⧉ **ASE**: **IDEA CLUSTER <C/>/<c/>**: <cluster-C/> - <cluster-summary-C/>,
@@ -375,8 +370,8 @@ Honor the following tenets throughout the brainstorming:
         Store each distilled option in <option-N/> with the format
         `**<option-name-N/>** (rank: <option-rank-N/>/10, cluster:
         <option-cluster-N/>): <option-statement-N/>` (where the statement is
-        a single sentence of not more than 40 words capturing the direction
-        and its primary trade-off), and output the following <template/>:
+        a concise single sentence capturing the direction and its primary
+        trade-off), and output the following <template/>:
 
         <template>
         ⧉ **ASE**: **DISTILLED IDEA**: <option-N/>

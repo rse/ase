@@ -155,10 +155,10 @@ interface quality, quality attributes, and architecture governance.
 
     </if>
 
-    Investigate the code from an *architectural* perspective. If the
-    code base is large, you *MUST* use the `Agent` tool (not inline
-    work) to create multiple sub-agents to split the investigation
-    task into appropriate chunks.
+    Investigate the code from an *architectural* perspective. Use
+    sub-agents (`Agent` tool) only for sizeable, independent parts of
+    a large code base (like unrelated modules), not for work a handful
+    of reads covers, as each sub-agent re-reads its context.
 
     *Determine* the *target programming language* and the *declared
     architecture style* (if any) - e.g., Layered, Hexagonal

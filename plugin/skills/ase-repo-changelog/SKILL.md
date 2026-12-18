@@ -131,8 +131,8 @@ Processing
     </else>
     </else>
 
-    You *MUST* *NOT* output anything, except the result with the
-    following <template/>:
+    Output just the result with the following
+    <template/>:
 
     <template>
     ⧉ **ASE**: **CHANGELOG FILE:** `<filename/>`, **FORMAT:** `<format/>`, **SECTION:** `<version/>` (<state/>)
@@ -146,8 +146,8 @@ Processing
 
 2.  <step id="STEP 2: Determine artifact changes">
 
-    You *MUST* *NOT* output anything, except introduce the current
-    operation with an output based on the following <template/>:
+    Introduce the current operation with just the following
+    <template/>:
 
     <template>
     ⧉ **ASE**: **DETERMINE ARTIFACT CHANGES:**
@@ -245,8 +245,8 @@ Processing
 
 3.  <step id="STEP 3: Complete ChangeLog entries">
 
-    You *MUST* *NOT* output anything, except introduce the current
-    operation with an output based on the following <template/>:
+    Introduce the current operation with just the following
+    <template/>:
 
     <template>
     ⧉ **ASE**: **COMPLETE ENTRIES:**
@@ -294,8 +294,8 @@ Processing
 
 4.  <step id="STEP 4: Consolidate and sort ChangeLog entries">
 
-    You *MUST* *NOT* output anything, except introduce the current
-    operation with an output based on the following <template/>:
+    Introduce the current operation with just the following
+    <template/>:
 
     <template>
     ⧉ **ASE**: **CONSOLIDATE ENTRIES:**
@@ -326,8 +326,8 @@ Processing
 
 5.  <step id="STEP 5: Write modified ChangeLog entries">
 
-    You *MUST* *NOT* output anything, except introduce the current
-    operation with an output based on the following <template/>:
+    Introduce the current operation with just the following
+    <template/>:
 
     <template>
     ⧉ **ASE**: **UPDATING CHANGELOG:**

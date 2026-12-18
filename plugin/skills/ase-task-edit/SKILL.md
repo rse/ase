@@ -140,10 +140,9 @@ Unless already done earlier in the current skill run, use the `Read`
 tool to read the file `meta/ase-tenets-<kind/>.md`, with <kind/> being
 <task-kind/> in lower case and with its file path formed by joining
 <ase-plugin-root/> and the file name with exactly *one* `/` separator.
-You *MUST* then first forget all previous internalized tenets and then
-freshly internalize and strictly honor the **GENERIC TENETS** and the
-**<task-kind/> TENETS** of the **ASE Tenets** in the following
-refinement of the plan. Do not output anything.
+Then apply the **GENERIC TENETS** and the **<task-kind/> TENETS** of
+the **ASE Tenets** (in place of any tenets read earlier in the session)
+in the following refinement of the plan. Do not output anything.
 
 <if condition="<task-kind/> is equal `SPECIFYING`">
 <expand name="task-spec-format"/>
@@ -246,11 +245,10 @@ or `crafting` for the <task-kind/> `SPECIFYING`, `RESOLVING`,
 earlier in the current skill run, use the `Read` tool to read the file
 `meta/ase-tenets-<kind/>.md`, with <kind/> being <task-kind/> in lower
 case and with its file path formed by joining <ase-plugin-root/> and
-the file name with exactly *one* `/` separator. You *MUST* then first
-forget all previous internalized tenets and then freshly internalize
-and strictly honor the **GENERIC TENETS** and the **<task-kind/>
-TENETS** of the **ASE Tenets** in the following composition of the
-plan. Do not output anything.
+the file name with exactly *one* `/` separator. Then apply the
+**GENERIC TENETS** and the **<task-kind/> TENETS** of the **ASE
+Tenets** (in place of any tenets read earlier in the session) in the
+following composition of the plan. Do not output anything.
 
 <if condition="<task-kind/> is equal `SPECIFYING`">
 <expand name="task-spec-format"/>
@@ -622,10 +620,8 @@ Set <args></args> (set args to empty).
 
         -   If <getopt-option-plan/> is equal to `none`:
 
-            In the following, you *MUST* *NOT* use your built-in
-            <user-dialog-tool/> tool! Instead, you *MUST* just show a
-            custom dialog according to the expanded `custom-dialog`
-            definition. You *MUST* closely follow this definition:
+            Show the custom dialog of the expanded `custom-dialog`
+            definition (not the built-in <user-dialog-tool/> tool):
 
             <expand name="custom-dialog" arg1="--other">
                 Previous Plan: Should the previous plan content be overwritten, refined, or preserved?
@@ -863,7 +859,7 @@ Set <args></args> (set args to empty).
         </template>
 
         <ase-tpl-hint level="minimal">
-        Run `/ase-task-implement --draft` again to re-create the implementation draft for the changed plan, as `/ase-task-prove --draft` and `/ase-task-integrate --draft` refuse a stale draft.
+        Remove the stale draft attachment and reset the `[x]` and `[/]` checkboxes of the plan, then run `/ase-task-implement --draft` again to re-create the draft, as `/ase-task-prove --draft` and `/ase-task-integrate --draft` refuse a stale draft.
         </ase-tpl-hint>
         </if>
 
@@ -941,10 +937,8 @@ Set <args></args> (set args to empty).
 
         -   If <getopt-option-next/> is equal to `none` and <getopt-option-interactive/> is not `true`:
 
-            In the following, you *MUST* *NOT* use your built-in
-            <user-dialog-tool/> tool! Instead, you *MUST* just show a
-            custom dialog according to the expanded `custom-dialog`
-            definition. You *MUST* closely follow this definition:
+            Show the custom dialog of the expanded `custom-dialog`
+            definition (not the built-in <user-dialog-tool/> tool):
 
             <expand name="custom-dialog" arg1="--other">
                 Next Step: How would you like to proceed with the plan?

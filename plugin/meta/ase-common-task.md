@@ -326,10 +326,8 @@ except the following <template/>:
 
 -   Else, i.e. <getopt-option-next/> was *originally* equal to `none`:
 
-    In the following, you *MUST* *NOT* use your built-in
-    <user-dialog-tool/> tool! Instead, you *MUST* just show a
-    custom dialog according to the expanded `custom-dialog`
-    definition. You *MUST* closely follow this definition:
+    Show the custom dialog of the expanded `custom-dialog`
+    definition (not the built-in <user-dialog-tool/> tool):
 
     <expand name="custom-dialog" arg1="--other">
         <content/>

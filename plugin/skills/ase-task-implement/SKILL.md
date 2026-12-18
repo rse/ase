@@ -574,12 +574,10 @@ Procedure
 
         <if condition="<task-content/> does NOT contain a `##  VERIFICATION (WHEN)` section heading">
         The task plan deliberately *omits* the `##  VERIFICATION (WHEN)`
-        section. You *MUST* therefore *strictly skip* the entire
-        verification phase after modifying the source files: do *NOT*
-        run any build, do *NOT* run any tests, do *NOT* run any linter,
-        do *NOT* run any type-checker, do *NOT* execute the modified
-        program, and do *NOT* otherwise verify the change set in any
-        way.
+        section, so skip the entire verification phase after modifying
+        the source files: run no build, test, linter, or type-checker,
+        do not execute the modified program, and do not otherwise verify
+        the change set.
         </if>
 
     3.  <if condition="<getopt-option-review/> is equal `true`">

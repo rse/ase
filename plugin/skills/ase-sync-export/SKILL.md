@@ -7,7 +7,7 @@ description: >
     user wants to "export", "render", or "materialize" the specification.
 user-invocable: true
 disable-model-invocation: false
-effort: xhigh
+effort: medium
 ---
 
 @${CLAUDE_SKILL_DIR}/../../meta/ase-control.md

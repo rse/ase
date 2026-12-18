@@ -151,10 +151,8 @@ the *sole* index <skill-ref/> is resolved against:
             Set <truncation></truncation> (set to empty)
         </else>
 
-        In the following, you *MUST* *NOT* use your built-in
-        <user-dialog-tool/> tool! Instead, you *MUST* just show a custom
-        dialog according to the expanded `custom-dialog` definition. You
-        *MUST* closely follow this definition.
+        Show the custom dialog of the expanded `custom-dialog`
+        definition (not the built-in <user-dialog-tool/> tool).
 
         Let the user select the intended skill by raising a question
         with the following custom dialog, where each answer line

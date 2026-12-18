@@ -166,8 +166,8 @@ to <getopt-option-count/>; if <getopt-option-count/> is *non-numeric* or
     (rank: <rank-N/>/10): <statement-N/><evidence-N/>` (where <aspect-N/>
     is a short 1-3 word summary of <statement-N/>, <rank-N/> is the
     determined rank on the Likert scale, and <statement-N/> is a
-    single-sentence statement of not more than 40 words), and then output
-    the following <template/>:
+    concise single-sentence statement), and then output the following
+    <template/>:
 
     <template>
     ⧉ **ASE**: **ANTITHESIS**: <antithesis-N/>
@@ -197,7 +197,7 @@ to <getopt-option-count/>; if <getopt-option-count/> is *non-numeric* or
         preserves what was true in both while discarding what was false. The
         synthesis transcends the conflict by reframing it.
 
-    ...finally derive a strong single-sentence (not more than 40 words)
+    ...finally derive a strong, concise single-sentence
     synthesis of the <thesis/> and all found <antithesis-N/>, store it
     in <synthesis/>, and then finally output the following <template/>:
 

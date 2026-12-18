@@ -35,9 +35,10 @@ code, and *explain* it in a *brief*, *standardized*, and *concise* way.
 <flow>
 
 1.  <step id="STEP 1: Investigate Code Base">
-    Investigate the code. If the code base is large, you *MUST* use
-    the `Agent` tool (not inline work) to create multiple sub-agents to
-    split the investigation task into appropriate chunks.
+    Investigate the code. Use sub-agents (`Agent` tool) only for
+    sizeable, independent parts of a large code base (like unrelated
+    modules), not for work a handful of reads covers, as each
+    sub-agent re-reads its context.
     </step>
 
 2.  <step id="STEP 2: WHAT and WHY">

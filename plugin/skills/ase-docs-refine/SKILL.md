@@ -277,9 +277,9 @@ reduction*, not refinement, and belongs to the `ase-docs-shorten` skill.
 
         </if>
 
-    5.  You *MUST* *NOT* output any further additional explanations or
-        summaries at the end of this skill processing, except for the
-        result of substep 4 and the following final <template/>:
+    5.  Output no further explanations or summaries at the end of this
+        skill processing, only the result of substep 4, the following
+        final <template/>, and the closing hint of substep 6:
 
         <template>
         ⧉ **ASE**: **REFINE FINISHED**

@@ -154,8 +154,8 @@ Processing
     Set <found>none</found>.
     </else>
 
-    You *MUST* *NOT* output anything, except the result with the
-    following <template/>:
+    Output just the result with the following
+    <template/>:
 
     <template>
     ⧉ **ASE**: **AGENTS FILE:** `<filename/>` (<state/>), **SECTIONS:** <found/>, **FOCUS:** <sections/>
@@ -165,8 +165,8 @@ Processing
 
 2.  <step id="STEP 2: Inventory repository">
 
-    You *MUST* *NOT* output anything, except introduce the current
-    operation with an output based on the following <template/>:
+    Introduce the current operation with just the following
+    <template/>:
 
     <template>
     ⧉ **ASE**: **INVENTORY REPOSITORY:**
@@ -243,8 +243,8 @@ Processing
 
 3.  <step id="STEP 3: Verify facts">
 
-    You *MUST* *NOT* output anything, except introduce the current
-    operation with an output based on the following <template/>:
+    Introduce the current operation with just the following
+    <template/>:
 
     <template>
     ⧉ **ASE**: **VERIFY FACTS:**
@@ -276,8 +276,8 @@ Processing
 
 4.  <step id="STEP 4: Compose managed sections">
 
-    You *MUST* *NOT* output anything, except introduce the current
-    operation with an output based on the following <template/>:
+    Introduce the current operation with just the following
+    <template/>:
 
     <template>
     ⧉ **ASE**: **COMPOSE SECTIONS:**
@@ -324,8 +324,8 @@ Processing
 
 5.  <step id="STEP 5: Write agent guidance file">
 
-    You *MUST* *NOT* output anything, except introduce the current
-    operation with an output based on the following <template/>:
+    Introduce the current operation with just the following
+    <template/>:
 
     <template>
     ⧉ **ASE**: **UPDATING AGENTS FILE:**
