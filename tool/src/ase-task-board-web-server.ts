@@ -302,7 +302,8 @@ const attachmentPart = async (log: Log, auth: BoardAuth, id: string, n: number,
     if (type.startsWith("image/")) {
         const content = att.data ?? (await Task.attachmentContent(log, id, n))?.content ?? ""
         const version = crypto.createHash("sha256").update(content).digest("hex").slice(0, 16)
-        return part(fields, `<div class="embedding"><img${type === "image/svg+xml" ? " class=\"svg\"" : ""} ` +
+        const classes = [ ...(type === "image/svg+xml" ? [ "svg" ] : []), ...(sketchPageOf(att.type) !== null ? [ "sketch" ] : []) ]
+        return part(fields, `<div class="embedding"><img${classes.length > 0 ? ` class="${classes.join(" ")}"` : ""} ` +
             `src="${url}&amp;v=${version}" alt="${escapeHTML(att.desc || att.type)}"></div>`)
     }
     let text = att.data

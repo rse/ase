@@ -109,6 +109,11 @@ dark-theme()
         --xychart-color-5: #2dd4bf
         --xychart-color-7: #4ade80
 
+    /*  a sketch page as its editor Excalidraw shows it in its dark theme: with inverted
+        lightness, but kept hues (see "THEME_FILTER" of Excalidraw)  */
+    img.sketch
+        filter: invert(93%) hue-rotate(180deg)
+
 /*  the color theme (see "board.web.theme"): "dark" always, "auto"
     whenever the operating system or browser prefers a dark one  */
 :root[data-theme="dark"]

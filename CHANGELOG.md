@@ -8,8 +8,8 @@ ChangeLog
 -   FEATURE [code, docs]: Task Sketch in the Task Boards
     The task dialog of both task boards opens a *SketchBook* drawing board per task via `s` on its
     last page (or a new empty one), whose drawn pages are attached as SVG attachments shown in one
-    tab, where the web board shows the board there, in its own color theme, in its widened task
-    dialog through a proxy (based on `httpxy`) below the path `/sketchbook/` of the ASE service.
+    tab (in a dark theme inverted like in the editor), where the web board shows the board there,
+    in its own color theme, in its widened task dialog through a proxy below `/sketchbook/`.
 
 -   IMPROVEMENT [code, docs]: Image Attachments Seen Instead of Read
     `ase_task_attachment` returns an `image/*` attachment (like a sketch page) rasterized as image
