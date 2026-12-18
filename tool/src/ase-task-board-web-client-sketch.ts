@@ -10,9 +10,9 @@ import { ref, watch }                      from "vue"
 import { api, task, tab, editing, actionError, openTask, selectTab } from "./ase-task-board-web-client-model"
 import { chatFocused }                     from "./ase-task-board-web-client-chat"
 
-/*  the time in milliseconds a hidden sketch stays mounted, as its editor saves a drawn page only
-    after an inactivity of 1 second, plus the time to render and upload it (and never once its
-    frame is gone)  */
+/*  the time in milliseconds a hidden sketch stays mounted at most, until its editor saved a drawn
+    page on request (see "flushSketch"), as it saves on its own only after an inactivity of
+    1 second, plus the time to render and upload it (and never once its frame is gone)  */
 const SKETCH_KEEP_MS = 5000
 
 /*  the sketch in the content of the task dialog: its task, the URL of its editor through the sketch
@@ -34,10 +34,35 @@ const attachSketch = async (id: string): Promise<void> => {
         actionError.value = `attaching sketch of task "${id}" failed: ${res.error}`
 }
 
-/*  hide the sketch (giving the keys back to the board page), attach its already saved pages to its
-    task right away, and unmount it once its editor had the time to save, unless it was shown again
-    meanwhile, and attach its pages again, where "leaving" resolves right after unmounting, as a
-    request may hang  */
+/*  ask the editor of the mounted sketch to save its pending page right away (by the request "flush"
+    of an embedded SketchBook), resolving with its failure (or null) once it replied, resp. with
+    null after SKETCH_KEEP_MS (as an editor without this request never replies)  */
+let flushSeq = 0
+const flushSketch = (): Promise<string | null> => new Promise((resolve) => {
+    const win = document.querySelector<HTMLIFrameElement>("#sketch iframe")?.contentWindow ?? null
+    if (win === null) {
+        resolve(null)
+        return
+    }
+    const id = `flush-${++flushSeq}`
+    const done = (failure: string | null) => {
+        window.removeEventListener("message", onMessage)
+        clearTimeout(timer)
+        resolve(failure)
+    }
+    const onMessage = (ev: MessageEvent) => {
+        const msg = ev.data as { sketchbook?: unknown, type?: unknown, id?: unknown, ok?: unknown, message?: unknown } | null
+        if (ev.source === win && msg?.sketchbook === 1 && msg.type === "flushed" && msg.id === id)
+            done(msg.ok === true ? null : String(msg.message ?? "unknown failure"))
+    }
+    const timer = setTimeout(() => { done(null) }, SKETCH_KEEP_MS)
+    window.addEventListener("message", onMessage)
+    win.postMessage({ sketchbook: 1, type: "flush", id }, window.location.origin)
+})
+
+/*  hide the sketch (giving the keys back to the board page), and unmount it once its editor saved
+    (reporting a failure), unless it was shown again meanwhile, and attach its pages to its task,
+    where "leaving" resolves right after unmounting, as a request may hang  */
 const hideSketch = (): void => {
     const hidden = sketch.value
     if (hidden === null)
@@ -45,15 +70,15 @@ const hideSketch = (): void => {
     hidden.shown = false
     if (document.activeElement instanceof HTMLIFrameElement)
         document.activeElement.blur()
-    attachSketch(hidden.id)
     const seq = ++hideSeq
-    leaving = new Promise((resolve) => setTimeout(() => {
+    leaving = flushSketch().then((failure) => {
+        if (failure !== null)
+            actionError.value = `saving sketch of task "${hidden.id}" failed: ${failure}`
         if (seq === hideSeq && sketch.value === hidden && !hidden.shown) {
             sketch.value = null
             attachSketch(hidden.id)
         }
-        resolve()
-    }, SKETCH_KEEP_MS))
+    })
 }
 watch(() => task.value?.id, (shown) => {
     sketchSeq++
