@@ -5,6 +5,9 @@ ChangeLog
 2.2.0 (2026-12-XX)
 ------------------
 
+-   CLEANUP [docs]: Flyer Images Renamed
+    The README images `docs/presentation-N.png` are renamed to `docs/flyer-N.png`.
+
 -   IMPROVEMENT [docs]: Widened Target Audience
     README and website address Requirements Engineers, Software Architects, and Software Developers,
     with a new role overview of their main skills and entry points and a reworded "Fit Check",

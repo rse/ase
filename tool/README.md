@@ -27,7 +27,7 @@ tasks of a *Software Developer* and *Software Architect*.
 
 ![ASE](https://github.com/rse/ase/blob/master/pages/public/assets/typing-demo.gif)
 
-![ASE](https://github.com/rse/ase/blob/master/docs/presentation-1.png)
-![ASE](https://github.com/rse/ase/blob/master/docs/presentation-2.png)
-![ASE](https://github.com/rse/ase/blob/master/docs/presentation-3.png)
+![ASE](https://github.com/rse/ase/blob/master/docs/flyer-1.png)
+![ASE](https://github.com/rse/ase/blob/master/docs/flyer-2.png)
+![ASE](https://github.com/rse/ase/blob/master/docs/flyer-3.png)
 
