@@ -28,6 +28,10 @@ ChangeLog
     plain wording instead of stacked emphasis, and the stale-draft hints name the removal of the
     draft and the reset of the plan checkboxes before re-running `ase-task-implement`.
 
+-   BUGFIX [code]: Changed Image Attachments Shown Immediately
+    The web board shows a changed image attachment (like a sketch page after leaving the sketch)
+    right away in its still selected tab, instead of its stale cached image.
+
 -   BUGFIX [code]: No Foreign Run Inferred from the Temporary Integration Worktree
     The skill `ase-task-integrate` no longer takes its own leftover temporary worktree as evidence
     of another running integration.

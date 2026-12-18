@@ -34,9 +34,10 @@ const attachSketch = async (id: string): Promise<void> => {
         actionError.value = `attaching sketch of task "${id}" failed: ${res.error}`
 }
 
-/*  hide the sketch (giving the keys back to the board page), and unmount it once its editor had
-    the time to save, unless it was shown again meanwhile, and attach its pages to its task, where
-    "leaving" resolves right after unmounting, as a request may hang  */
+/*  hide the sketch (giving the keys back to the board page), attach its already saved pages to its
+    task right away, and unmount it once its editor had the time to save, unless it was shown again
+    meanwhile, and attach its pages again, where "leaving" resolves right after unmounting, as a
+    request may hang  */
 const hideSketch = (): void => {
     const hidden = sketch.value
     if (hidden === null)
@@ -44,6 +45,7 @@ const hideSketch = (): void => {
     hidden.shown = false
     if (document.activeElement instanceof HTMLIFrameElement)
         document.activeElement.blur()
+    attachSketch(hidden.id)
     const seq = ++hideSeq
     leaving = new Promise((resolve) => setTimeout(() => {
         if (seq === hideSeq && sketch.value === hidden && !hidden.shown) {

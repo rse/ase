@@ -296,10 +296,15 @@ const attachmentPart = async (log: Log, auth: BoardAuth, id: string, n: number,
 
     /*  embed images (including SVG, as an image context never runs
         its scripts and never loads its external resources, marked
-        to fit the tab width, as it may lack an intrinsic size)  */
-    if (type.startsWith("image/"))
+        to fit the tab width, as it may lack an intrinsic size), with
+        a digest of their content in the URL, as the browser otherwise
+        keeps showing a changed image (like a sketch page) from its cache  */
+    if (type.startsWith("image/")) {
+        const content = att.data ?? (await Task.attachmentContent(log, id, n))?.content ?? ""
+        const version = crypto.createHash("sha256").update(content).digest("hex").slice(0, 16)
         return part(fields, `<div class="embedding"><img${type === "image/svg+xml" ? " class=\"svg\"" : ""} ` +
-            `src="${url}" alt="${escapeHTML(att.desc || att.type)}"></div>`)
+            `src="${url}&amp;v=${version}" alt="${escapeHTML(att.desc || att.type)}"></div>`)
+    }
     let text = att.data
     if (text === undefined) {
         const a = await Task.attachmentContent(log, id, n)
