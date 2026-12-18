@@ -12,8 +12,10 @@
 
 import * as crypto      from "node:crypto"
 import * as http        from "node:http"
-import * as https       from "node:https"
+import type * as net    from "node:net"
 import type * as stream from "node:stream"
+
+import { ProxyServer }  from "httpxy"
 
 import type Log         from "./ase-lib-log.js"
 
@@ -25,8 +27,10 @@ const HOP = new Set([ "connection", "keep-alive", "proxy-authenticate", "proxy-a
     "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade" ])
 const CAP = crypto.randomBytes(24).toString("hex")
 
-/*  the base URL of the SketchBook service (once a sketch was opened)  */
+/*  the base URL of the SketchBook service (once a sketch was opened), and the proxy of all
+    requests to it (once a request arrived, with the target given per request)  */
 let upstream: URL | null = null
+let proxy:    ProxyServer | null = null
 
 /*  the outcome of checking a request: its target URL at the SketchBook service, or its refusal  */
 type Checked = { to: URL } | { status: number, error: string }
@@ -51,70 +55,33 @@ const check = (req: http.IncomingMessage): Checked => {
     return { to }
 }
 
-/*  the headers of a request to the SketchBook service: without the hop-by-hop ones, the
-    credentials, and the foreign cookies, with its host, and with its origin for one of the
-    service (as SketchBook accepts its own pages only)  */
-const requestHeaders = (req: http.IncomingMessage, to: URL): http.OutgoingHttpHeaders => {
-    const headers: http.OutgoingHttpHeaders = {}
-    for (const [ name, value ] of Object.entries(req.headers))
-        if (!HOP.has(name) && name !== "authorization" && name !== "cookie" && name !== "referer" && value !== undefined)
-            headers[name] = value
+/*  filter the headers of a request to the SketchBook service (whose host the proxy sets): without
+    the hop-by-hop ones (except those of a WebSocket handshake), the credentials, and the foreign
+    cookies, and with its origin for one of the service (as SketchBook accepts its own pages only)  */
+const filterRequest = (out: http.ClientRequest, req: http.IncomingMessage, ws: boolean): void => {
+    for (const name of out.getHeaderNames())
+        if ((HOP.has(name) && !(ws && (name === "connection" || name === "upgrade")))
+            || name === "authorization" || name === "cookie" || name === "referer")
+            out.removeHeader(name)
     const cookies = (req.headers.cookie ?? "").split(/;\s*/).filter((pair) => pair.startsWith("sketchbook-"))
     if (cookies.length > 0)
-        headers.cookie = cookies.join("; ")
-    headers.host = to.host
-    if (req.headers.origin !== undefined)
-        headers.origin = to.origin
-    return headers
+        out.setHeader("cookie", cookies.join("; "))
+    if (req.headers.origin !== undefined && upstream !== null)
+        out.setHeader("origin", upstream.origin)
 }
 
-/*  the headers of a response of the SketchBook service: without the hop-by-hop ones, framable
-    by the pages of the service only, and with its redirects kept within the proxy  */
-const responseHeaders = (res: http.IncomingMessage): http.OutgoingHttpHeaders => {
-    const headers: http.OutgoingHttpHeaders = {}
-    for (const [ name, value ] of Object.entries(res.headers))
-        if (!HOP.has(name) && value !== undefined)
-            headers[name] = value
+/*  filter the headers of a response of the SketchBook service (before the proxy passes them on):
+    without the hop-by-hop ones, framable by the pages of the service only, and with its redirects
+    kept within the proxy  */
+const filterResponse = (res: http.IncomingMessage): void => {
+    res.headers = Object.fromEntries(Object.entries(res.headers).filter(([ name ]) => !HOP.has(name)))
     const csp = String(res.headers["content-security-policy"] ?? "").split(";").map((directive) => directive.trim())
         .filter((directive) => directive !== "" && !/^frame-ancestors\b/i.test(directive))
-    headers["content-security-policy"] = [ ...csp, "frame-ancestors 'self'" ].join("; ")
+    res.headers["content-security-policy"] = [ ...csp, "frame-ancestors 'self'" ].join("; ")
     const location = res.headers.location !== undefined && upstream !== null ?
         URL.parse(res.headers.location, upstream) : null
     if (location !== null && upstream !== null && location.href.startsWith(upstream.href))
-        headers.location = `${SKETCH_PREFIX}${CAP}/${location.href.slice(upstream.href.length)}`
-    return headers
-}
-
-/*  send the request of a target to the SketchBook service  */
-const send = (to: URL, options: http.RequestOptions): http.ClientRequest =>
-    (to.protocol === "https:" ? https : http).request(to, options)
-
-/*  pass a request below the path prefix on to the SketchBook service, streaming both bodies  */
-export const sketchRequest = (log: Log, req: http.IncomingMessage, res: http.ServerResponse): void => {
-    const checked = check(req)
-    if ("error" in checked) {
-        res.writeHead(checked.status, { "Content-Type": "application/json" }).end(JSON.stringify({ error: checked.error }))
-        return
-    }
-    const out = send(checked.to, { method: req.method, headers: requestHeaders(req, checked.to) })
-    out.on("response", (up) => {
-        res.writeHead(up.statusCode ?? 502, responseHeaders(up))
-        up.on("error", () => { res.destroy() })
-        up.pipe(res)
-    })
-    out.on("error", (err) => {
-        log.write("warning", `sketch: proxy: request to SketchBook service failed: ${err.message}`)
-        if (!res.headersSent)
-            res.writeHead(502, { "Content-Type": "application/json" })
-                .end(JSON.stringify({ error: "SketchBook service not reachable" }))
-        else
-            res.destroy()
-    })
-    res.on("close", () => {
-        if (!res.writableFinished)
-            out.destroy()
-    })
-    req.pipe(out)
+        res.headers.location = `${SKETCH_PREFIX}${CAP}/${location.href.slice(upstream.href.length)}`
 }
 
 /*  refuse a WebSocket handshake on its raw socket  */
@@ -126,40 +93,54 @@ const refuse = (socket: stream.Duplex, status: number, error: string): void => {
         "Connection: close\r\n\r\n" + body)
 }
 
+/*  the proxy of all requests to the SketchBook service (created on first use), which answers its
+    failures with 502, as long as nothing was sent yet, and otherwise aborts the connection  */
+const proxyOf = (log: Log): ProxyServer => {
+    if (proxy !== null)
+        return proxy
+    proxy = new ProxyServer({ changeOrigin: true, ignorePath: true })
+    proxy.on("proxyReq",   (out, req) => { filterRequest(out, req, false) })
+    proxy.on("proxyReqWs", (out, req) => { filterRequest(out, req, true) })
+    proxy.on("proxyRes",   (res) => { filterResponse(res) })
+    proxy.on("error", (err, _req, res) => {
+        log.write("warning", `sketch: proxy: forwarding to SketchBook service failed: ${err.message}`)
+        if (res instanceof http.ServerResponse) {
+            if (!res.headersSent)
+                res.writeHead(502, { "Content-Type": "application/json" })
+                    .end(JSON.stringify({ error: "SketchBook service not reachable" }))
+            else
+                res.destroy()
+        }
+        else if (res !== undefined && !res.destroyed) {
+            if (res.bytesWritten === 0)
+                refuse(res, 502, "SketchBook service not reachable")
+            else
+                res.destroy()
+        }
+    })
+    return proxy
+}
+
+/*  pass a request below the path prefix on to the SketchBook service, streaming both bodies
+    (where the proxy handles all failures)  */
+export const sketchRequest = (log: Log, req: http.IncomingMessage, res: http.ServerResponse): void => {
+    const checked = check(req)
+    if ("error" in checked) {
+        res.writeHead(checked.status, { "Content-Type": "application/json" }).end(JSON.stringify({ error: checked.error }))
+        return
+    }
+    proxyOf(log).web(req, res, { target: checked.to }).catch(() => {})
+}
+
 /*  pass a WebSocket handshake below the path prefix on to the SketchBook service and, once it
-    switched protocols, connect both sockets (without parsing any frames)  */
+    switched protocols, connect both sockets (where the proxy handles all failures)  */
 export const sketchUpgrade = (log: Log, req: http.IncomingMessage, socket: stream.Duplex, head: Buffer): void => {
     const checked = check(req)
     if ("error" in checked) {
         refuse(socket, checked.status, checked.error)
         return
     }
-    const headers = { ...requestHeaders(req, checked.to), connection: "Upgrade", upgrade: req.headers.upgrade ?? "websocket" }
-    const out     = send(checked.to, { method: "GET", headers })
-    out.on("upgrade", (up, upSocket, upHead) => {
-        upSocket.on("error", () => { upSocket.destroy() })
-        upSocket.on("close", () => { socket.destroy() })
-        socket.on("close", () => { upSocket.destroy() })
-        const lines = [ `HTTP/1.1 101 ${up.statusMessage ?? "Switching Protocols"}` ]
-        for (let i = 0; i < up.rawHeaders.length; i += 2)
-            lines.push(`${up.rawHeaders[i]}: ${up.rawHeaders[i + 1]}`)
-        socket.write(`${lines.join("\r\n")}\r\n\r\n`)
-        if (upHead.length > 0)
-            socket.write(upHead)
-        if (head.length > 0)
-            upSocket.write(head)
-        upSocket.pipe(socket)
-        socket.pipe(upSocket)
-    })
-    out.on("response", (up) => {
-        up.resume()
-        refuse(socket, up.statusCode ?? 502, "WebSocket refused by SketchBook service")
-    })
-    out.on("error", (err) => {
-        log.write("warning", `sketch: proxy: WebSocket to SketchBook service failed: ${err.message}`)
-        refuse(socket, 502, "SketchBook service not reachable")
-    })
-    out.end()
+    proxyOf(log).ws(req, socket as net.Socket, { target: checked.to }, head).catch(() => {})
 }
 
 /*  map the editor URL of a SketchBook service onto the proxy, as a path of the service, with
