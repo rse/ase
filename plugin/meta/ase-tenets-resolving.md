@@ -26,8 +26,8 @@ you *MUST* honor the following so-called **RESOLVING TENETS**:
     root cause analysis, analogy, abstraction, or divide & conquer.
 
 -   **Code Adequacy**:
-    As little increase in overall source code complexity as possible, as
-    much new problem resolution source code as necessary.
+    Increase the overall source code complexity as little as possible,
+    but add as much problem resolution source code as necessary.
 
 -   **Origin Proximity**:
     When a fix adds error handling, place it along *Practical Relevance*:
