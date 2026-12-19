@@ -135,6 +135,10 @@ export const register: Register = (on, options) => {
         else the image rendering shows the text art of the images  */
     let probed = Promise.resolve(true)
 
+    /*  settle whether the terminal renders fullscreen, as its drawings tell
+        (for a terminal showing inline images under the fullscreen rendering only)  */
+    let layout: (fullscreen: boolean) => void = () => {}
+
     /*  whether the session runs in the interactive terminal (where the task band
         exists), and the task band kept with the conversation raised ahead of it  */
     let terminal = false
@@ -148,19 +152,32 @@ export const register: Register = (on, options) => {
         resp. the absence of the others tells the skills to provide no details
         resp. to render ASCII diagrams instead, poll the prompt for pasted
         images only where the terminal can show their thumbnails as inline images,
-        and tell the turn adjusting whether a person is at the prompt  */
+        and tell the turn adjusting whether a person is at the prompt, where a
+        terminal showing inline images under the fullscreen rendering only waits
+        for a drawing telling the rendering (without holding the event)  */
     on("session.start", async ($, e, next) => {
         if (e.isInteractive && e.surface === "terminal") {
+            const fullscreen = new Promise<boolean>((resolve) => {
+                layout = resolve
+                $.clock.after(10 * 1000, () => resolve(false))
+            })
             probed = graphics({
-                tmux:        await $.env.get("TMUX"),
-                sty:         await $.env.get("STY"),
-                term:        await $.env.get("TERM"),
-                termProgram: await $.env.get("TERM_PROGRAM"),
-                kitty:       await $.env.get("KITTY_WINDOW_ID"),
-                ghostty:     await $.env.get("GHOSTTY_RESOURCES_DIR"),
-                forced:      await $.env.get("CLAUDE_CODE_FORCE_TERMINAL_IMAGES")
+                tmux:               await $.env.get("TMUX"),
+                sty:                await $.env.get("STY"),
+                term:               await $.env.get("TERM"),
+                termProgram:        await $.env.get("TERM_PROGRAM"),
+                termProgramVersion: await $.env.get("TERM_PROGRAM_VERSION"),
+                lcTerminal:         await $.env.get("LC_TERMINAL"),
+                lcTerminalVersion:  await $.env.get("LC_TERMINAL_VERSION"),
+                kitty:              await $.env.get("KITTY_WINDOW_ID"),
+                ghostty:            await $.env.get("GHOSTTY_RESOURCES_DIR"),
+                remote:             (await $.env.get("SSH_CONNECTION")) ?? (await $.env.get("SSH_TTY"))
+                    ?? (await $.env.get("WSL_DISTRO_NAME")),
+                os:                 await $.env.get("OS"),
+                forced:             await $.env.get("CLAUDE_CODE_FORCE_TERMINAL_IMAGES")
             }, async () => (await $.process.run([ "tmux", "display", "-p",
-                "#{allow-passthrough}\t#{client_termtype}\t#{client_termname}" ])).stdout)
+                "#{allow-passthrough}\t#{client_termtype}\t#{client_termname}\t#{focus-events}" ])).stdout)
+                .then((support) => support === "fullscreen" ? fullscreen : support === "always")
             await $.tool.register(TOOL)
             await $.tool.register(DETAILS)
             await $.tool.register(IMAGE)
@@ -169,7 +186,9 @@ export const register: Register = (on, options) => {
                 task.restore(kept, banding($)).catch(() => {
                     /*  ignore a task band which cannot be restored  */
                 })
-            if (await probed) {
+            probed.then(async (shown) => {
+                if (!shown)
+                    return
                 await $.tool.register(DIAGRAM)
                 thumb.start({
                     every:      (ms, fn) => $.clock.every(ms, fn),
@@ -185,7 +204,9 @@ export const register: Register = (on, options) => {
                     bytes:      async (file) => (await $.fs.read(file, { as: "bytes" })).base64,
                     blit:       (args) => $.ui.blit(args)
                 })
-            }
+            }).catch(() => {
+                /*  ignore inline images which cannot be set up  */
+            })
         }
         adjust.session(e.isInteractive)
         await $.command.register(CACHE)
@@ -597,6 +618,8 @@ export const register: Register = (on, options) => {
         const drawn = await next(e)
         const ui    = $.ui.resolve(e)
         image.track(e.viewport)
+        if (e.viewport?.isFullscreen !== undefined)
+            layout(e.viewport.isFullscreen)
         return shown()?.render(e, ui) ?? manual.render(e, ui) ?? task.render(e, ui)
             ?? thumb.render(e, ui, hint.render(e, ui) ?? cache.render(e, ui, drawn, controller($)) ?? drawn, {
                 sleep: (ms) => $.clock.sleep(ms),

@@ -37,6 +37,11 @@ ChangeLog
     export -f svg --json` (SketchBook 1.0.0), pinned by `--project-dir`, instead of the book files,
     and hence no longer requires a Git working copy.
 
+-   IMPROVEMENT [code, docs]: Inline Images in iTerm2 and WezTerm
+    Inline images, diagrams, and thumbnails are also shown in iTerm2 3.5+ (also inside tmux)
+    and a local WezTerm, under the fullscreen rendering of Claude Code, and inside tmux only
+    with its option `focus-events` not switched off, as Claude Code needs it.
+
 -   IMPROVEMENT [code]: Additional and Sharpened Tenets
     Added the tenets Least Astonishment, Document the WHAT and WHY, Acyclic Dependencies,
     Business/Technology Separation, Encapsulated Complexity, Dependency Reuse, Boundary Defense,

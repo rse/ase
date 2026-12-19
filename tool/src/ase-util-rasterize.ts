@@ -101,6 +101,7 @@ type TmuxInfo = {
     cellHeight:  number
     sixel:       boolean
     passthrough: boolean
+    focusEvents: boolean
     termType:    string
     termName:    string
     env:         Record<string, string>
@@ -113,8 +114,8 @@ const tmux = (): TmuxInfo | null => {
     if (process.env.TMUX) {
         try {
             const format = "#{client_cell_width}\t#{client_cell_height}\t#{client_termfeatures}\t" +
-                "#{allow-passthrough}\t#{client_termtype}\t#{client_termname}"
-            const [ cw, ch, features, passthrough, termType, termName ] =
+                "#{allow-passthrough}\t#{client_termtype}\t#{client_termname}\t#{focus-events}"
+            const [ cw, ch, features, passthrough, termType, termName, focus ] =
                 execFileSync("tmux", [ "display", "-p", format ], { encoding: "utf8" }).replace(/\n$/, "").split("\t")
             const env: Record<string, string> = {}
             for (const line of execFileSync("tmux", [ "show-environment" ], { encoding: "utf8" }).split("\n")) {
@@ -127,6 +128,7 @@ const tmux = (): TmuxInfo | null => {
                 cellHeight:  Number(ch) || 0,
                 sixel:       (features ?? "").split(",").includes("sixel"),
                 passthrough: passthrough === "on" || passthrough === "all",
+                focusEvents: focus !== "off" && focus !== "0",
                 termType:    termType ?? "",
                 termName:    termName ?? "",
                 env
@@ -151,6 +153,23 @@ const tmuxKittyPlaceholders = (info: TmuxInfo): boolean => {
         || !!(process.env.KITTY_WINDOW_ID || process.env.GHOSTTY_RESOURCES_DIR)
         || !!(info.env.KITTY_WINDOW_ID || info.env.GHOSTTY_RESOURCES_DIR)
         || known.test(info.env.TERM_PROGRAM ?? "")
+}
+
+/*  check whether a terminal is iTerm2 3.5 or later  */
+const iterm2 = (name: string | undefined, version: string | undefined): boolean => {
+    const m = /^(\d+)\.(\d+)/.exec(version ?? "")
+    return /^iTerm(?:2|\.app)$/.test(name ?? "") && m !== null
+        && (Number(m[1]) > 3 || (Number(m[1]) === 3 && Number(m[2]) >= 5))
+}
+
+/*  check whether the outer terminal of tmux is iTerm2 3.5 or later, preferring
+    its live "XTVERSION" answer over the variables of the pane and session  */
+const tmuxITerm2 = (info: TmuxInfo): boolean => {
+    const version = /^iTerm2 (\S+)/.exec(info.termType)
+    if (info.termType !== "")
+        return version !== null && iterm2("iTerm2", version[1])
+    return iterm2(process.env.LC_TERMINAL, process.env.LC_TERMINAL_VERSION)
+        || iterm2(info.env.LC_TERMINAL, info.env.LC_TERMINAL_VERSION)
 }
 
 /*  pixel size of a terminal character cell: as reported by tmux, else
@@ -672,21 +691,26 @@ export class Rasterize {
     }
 
     /*  check whether the agent tool can show inline images, which it draws only into
-        terminals with the Unicode placeholders of the Kitty Graphics Protocol (Kitty
-        and Ghostty), directly or through a tmux passing the terminal graphics through,
-        resp. into any terminal for a non-empty "CLAUDE_CODE_FORCE_TERMINAL_IMAGES"  */
+        Kitty and Ghostty, and (under its fullscreen rendering only, which the ASE
+        function hooks module checks) into iTerm2 3.5+ and a local WezTerm, all but
+        WezTerm also through a tmux passing the terminal graphics and focus events
+        through, resp. into any terminal for a non-empty "CLAUDE_CODE_FORCE_TERMINAL_IMAGES"  */
     static detectInlineImages (): boolean {
         if (process.env.CLAUDE_CODE_FORCE_TERMINAL_IMAGES)
             return true
         const info = tmux()
         if (info !== null)
-            return info.passthrough && tmuxKittyPlaceholders(info)
+            return info.passthrough && info.focusEvents && (tmuxKittyPlaceholders(info) || tmuxITerm2(info))
         else if (insideTmux())
             return false
         else
             return !!(process.env.KITTY_WINDOW_ID || process.env.GHOSTTY_RESOURCES_DIR)
                 || /^xterm-(?:kitty|ghostty)$/.test(process.env.TERM ?? "")
                 || /^(?:kitty|ghostty)$/i.test(process.env.TERM_PROGRAM ?? "")
+                || iterm2(process.env.TERM_PROGRAM, process.env.TERM_PROGRAM_VERSION)
+                || iterm2(process.env.LC_TERMINAL, process.env.LC_TERMINAL_VERSION)
+                || (process.env.TERM_PROGRAM === "WezTerm" && process.platform !== "win32"
+                    && !process.env.SSH_CONNECTION && !process.env.SSH_TTY && !process.env.WSL_DISTRO_NAME)
     }
 
     /*  ensure that tmux passes the terminal graphics through to the outer terminal  */

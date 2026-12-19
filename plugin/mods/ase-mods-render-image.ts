@@ -105,8 +105,9 @@ const RESEND        = [ 250, 1000 ]
 const TITLE         = "[ ⧉ ASE: Inline Image Rendering ]"
 
 /*  the hint drawn in place of an image the terminal does not draw  */
-const HINT          = "inline image not drawn by this terminal (use Kitty or Ghostty, inside tmux with " +
-    "\"allow-passthrough\" and \"focus-events\" on, or another terminal with CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1)"
+const HINT          = "inline image not drawn by this terminal (use Kitty or Ghostty, or iTerm2 3.5+ or WezTerm " +
+    "in fullscreen rendering, all but WezTerm also inside tmux with \"allow-passthrough\" and \"focus-events\" on, " +
+    "or another terminal with CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1)"
 
 /*  the event of drawing the row of a tool call  */
 export type ImageRender = Frozen<MatchedEvent<"ui.render", { component: "ToolUse", surface: "terminal" }>>
@@ -133,30 +134,49 @@ type Shown = { width: number } & ({ error: string } |
 
 /*  the variables of the terminal environment probed for inline images  */
 export type Terminal = { tmux?: string, sty?: string, term?: string, termProgram?: string,
-    kitty?: string, ghostty?: string, forced?: string }
+    termProgramVersion?: string, lcTerminal?: string, lcTerminalVersion?: string,
+    kitty?: string, ghostty?: string, remote?: string, os?: string, forced?: string }
+
+/*  the inline images of a terminal: always, only under the fullscreen rendering, or never  */
+export type Graphics = "always" | "fullscreen" | "never"
+
+/*  check whether a terminal is iTerm2 3.5 or later  */
+const iterm2 = (name: string | undefined, version: string | undefined): boolean => {
+    const m = /^(\d+)\.(\d+)/.exec(version ?? "")
+    return /^iTerm(?:2|\.app)$/.test(name ?? "") && m !== null
+        && (Number(m[1]) > 3 || (Number(m[1]) === 3 && Number(m[2]) >= 5))
+}
 
 /*  check whether the terminal can show inline images, as the session-start hook
-    probes for "<ase-diagram-probe/>": only Kitty and Ghostty (with the Unicode
-    placeholders of the Kitty Graphics Protocol), directly or through a local
-    tmux passing the terminal graphics through, where "query" yields the option
-    "allow-passthrough" of tmux and the "XTVERSION" answer and the "TERM" of its
-    outer terminal (tab-separated), resp. any terminal for a non-empty
-    "CLAUDE_CODE_FORCE_TERMINAL_IMAGES" (as Claude Code then draws images, too)  */
-export const graphics = async (env: Terminal, query: () => Promise<string>): Promise<boolean> => {
+    probes for "<ase-diagram-probe/>": Kitty and Ghostty always, iTerm2 3.5+ and
+    WezTerm (local only) under the fullscreen rendering only, all but WezTerm also
+    through a local tmux passing the terminal graphics and focus events through,
+    where "query" yields the options "allow-passthrough" and "focus-events" of tmux
+    and the "XTVERSION" answer and the "TERM" of its outer terminal (tab-separated),
+    resp. any terminal for a non-empty "CLAUDE_CODE_FORCE_TERMINAL_IMAGES"  */
+export const graphics = async (env: Terminal, query: () => Promise<string>): Promise<Graphics> => {
     if (env.forced)
-        return true
+        return "always"
     const outer = !!(env.kitty || env.ghostty)
+    const known = /^(?:kitty|ghostty)\b/i
     if (env.tmux) {
-        const [ passthrough, termType, termName ] = (await query().catch(() => "")).replace(/\n$/, "").split("\t")
-        if (passthrough !== "on" && passthrough !== "all")
-            return false
-        const known = /^(?:kitty|ghostty)\b/i
-        return termType ? known.test(termType) : /^xterm-(?:kitty|ghostty)$/.test(termName ?? "") || outer
+        const [ passthrough, termType, termName, focus ] = (await query().catch(() => "")).replace(/\n$/, "").split("\t")
+        if ((passthrough !== "on" && passthrough !== "all") || focus === "off" || focus === "0")
+            return "never"
+        const version = /^iTerm2 (\S+)/.exec(termType ?? "")
+        if (termType)
+            return known.test(termType) ? "always" : version !== null && iterm2("iTerm2", version[1]) ? "fullscreen" : "never"
+        return /^xterm-(?:kitty|ghostty)$/.test(termName ?? "") || outer ? "always" :
+            iterm2(env.lcTerminal, env.lcTerminalVersion) ? "fullscreen" : "never"
     }
     else if (/^tmux\b/.test(env.term ?? "") || (/^screen\b/.test(env.term ?? "") && !env.sty))
-        return false
-    return outer || /^xterm-(?:kitty|ghostty)$/.test(env.term ?? "")
-        || /^(?:kitty|ghostty)$/i.test(env.termProgram ?? "")
+        return "never"
+    else if (outer || /^xterm-(?:kitty|ghostty)$/.test(env.term ?? "") || known.test(env.termProgram ?? ""))
+        return "always"
+    else if (iterm2(env.termProgram, env.termProgramVersion) || iterm2(env.lcTerminal, env.lcTerminalVersion)
+        || (env.termProgram === "WezTerm" && !env.remote && env.os !== "Windows_NT"))
+        return "fullscreen"
+    return "never"
 }
 
 /*  convert a line of the text art of "ase_rasterize" (half blocks with

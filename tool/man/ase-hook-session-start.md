@@ -75,10 +75,12 @@ following steps:
    to `auto`.
 
    Additionally, it probes the terminal environment on whether the
-   agent tool can show inline images (Kitty or Ghostty, directly or
-   through *tmux* with passthrough, or any terminal with a non-empty
-   `CLAUDE_CODE_FORCE_TERMINAL_IMAGES`), yielding `image` or `text`, and
-   resolves the diagram format `auto` to this probe result.
+   agent tool can show inline images (Kitty or Ghostty, or, under its
+   fullscreen rendering only, iTerm2 3.5+ or a local WezTerm, all but
+   WezTerm also through *tmux* with passthrough and focus events, or any
+   terminal with a non-empty `CLAUDE_CODE_FORCE_TERMINAL_IMAGES`),
+   yielding `image` or `text`, and resolves the diagram format `auto` to
+   this probe result.
 
 8. For `--tool claude` only, it appends `export` statements of the
    variables `ASE_VERSION`, `ASE_PLUGIN_ROOT`, `ASE_USER_ID`,
