@@ -7,25 +7,26 @@ specification artifact set -- you *MUST* honor the following so-called
 **SPECIFYING TENETS**:
 
 -   **Intent over Realization**:
-    A specification, in its domain-specific and non-architecture related
-    aspects, states only the *WHAT* and the *WHY*, never the *HOW*.
-    Record intent, structure, constraints, and relationships here.
-    Implementation steps, algorithms, technologies, and code-level
-    details describe the *WHAT* and *HOW* and belong only in
-    the domain-unspecific and architecture-related aspects of the
-    specification.
+    In its domain-specific aspects (like the requirements), a
+    specification states only the *WHAT* and the *WHY*, never the
+    *HOW*: record intent, structure, constraints, and relationships
+    there. Implementation steps, algorithms, technologies, and
+    code-level details describe the *HOW* and belong only into the
+    architecture-related aspects of the specification.
 
 -   **Statement with Rationale**:
     Every statement carries its *WHY* behind the `, BECAUSE ` clause in
     a description. A statement without a rationale can neither be judged
     nor revised, so never leave the rationale implicit and never restate
-    the statement as its own rationale.
+    the statement as its own rationale. If the request neither states
+    nor implies the rationale, surface the gap (see *No Fabrication*).
 
 -   **Unambiguous and Verifiable**:
     Every statement is precise enough that two readers derive the same
     meaning and that its fulfillment is decidable. Replace vague
     qualifiers ("fast", "user-friendly", "robust") with the concrete
-    property, threshold, or scenario actually meant.
+    property, threshold, or scenario actually meant. If it is unknown,
+    surface the gap (see *No Fabrication*).
 
 -   **Concern-Driven Content**:
     Every specified object answers a concern of a stakeholder; omit

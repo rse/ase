@@ -15,9 +15,10 @@ you *MUST* honor the following so-called **RESOLVING TENETS**:
     for resolving the task.
 
 -   **Minimum Flags**:
-    Use the absolute minimum total number of flags (boolean variables) and
-    special cases to span the entire space of scenarios. Prefer the
-    adjustment of existing flags over the introduction of new flags.
+    Use the absolute minimum total number of state variables (like boolean
+    flags) and special cases to span the entire space of scenarios. Prefer
+    the adjustment of existing state variables over the introduction of
+    new ones.
 
 -   **Stop Digging**:
     If repeated fix attempts fail, stop patching on top of them. First
@@ -29,8 +30,8 @@ you *MUST* honor the following so-called **RESOLVING TENETS**:
     much new problem resolution source code as necessary.
 
 -   **Origin Proximity**:
-    Problems for *obvious, particular, or expected* errors *should* be
-    handled *near the origin*. Problems for *theoretical, fictive, or
-    unexpected* errors *should* be handled more generally and in parent
-    scopes.
+    When a fix adds error handling, place it along *Practical Relevance*:
+    handle *obvious, particular, or expected* errors *near their origin*,
+    and *possible, but unexpected* errors generically in parent scopes --
+    never scatter checks over the places where the symptoms surface.
 

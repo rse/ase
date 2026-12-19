@@ -11,13 +11,15 @@ you *MUST* honor the following so-called **REFACTORING TENETS**:
     problem resolving and feature crafting.
 
 -   **Boy Scout Rule**:
-    After the refactoring, leave the source code base cleaner
-    than you found it.
+    Within the scope of the refactoring, leave the source code
+    cleaner than you found it. Beyond that scope, only mention
+    further cleanup candidates instead of performing them.
 
 -   **Don't Repeat Yourself (DRY)**:
     Avoid redundancies, but honor the *Rule of Three*: Don't
-    abstract on the first occurrence -- tolerate (small)
-    duplication on the second -- factor out on the third only.
+    abstract on the first occurrence -- tolerate a small
+    duplication on the second -- factor out on the third, or
+    already on the second if the duplication is large.
 
 -   **Single Responsibility Principle (SRP)**:
     Every module, class, or function should have only one reason
@@ -31,10 +33,11 @@ you *MUST* honor the following so-called **REFACTORING TENETS**:
 -   **Clear Interfaces**:
     Design clear interfaces, contracts, and data models -- with high
     attention to boundaries and modularity.
-    Only where no observable behavior changes, make interfaces
-    tolerant on input, predictable on output, extensible, and
-    compatible. Offer convenience functionality
-    solely on top of an orthogonal core functionality.
+    Within the limits of *Behavior Preservation*, improve their
+    naming, structure, and orthogonality, but neither widen nor
+    narrow their accepted input or produced output, and add no
+    new convenience functionality. Keep existing convenience
+    functionality layered on top of an orthogonal core functionality.
 
 -   **Acyclic Dependencies**:
     Allow only one dependency direction: layers never know their
@@ -45,7 +48,9 @@ you *MUST* honor the following so-called **REFACTORING TENETS**:
     one responsible component instead of spreading it.
 
 -   **Factual Locality**:
-    Keep data and other resources as local as possible to the using
-    component, under its exclusive ownership, and avoid global or
-    shared data stores.
+    Keep facts -- data, state, and other resources -- as local as
+    possible to the using component, under its exclusive ownership.
+    Share them only through the interface of the owning component,
+    never through global variables or data stores accessed directly
+    by multiple components.
 

@@ -3,13 +3,20 @@ ASE Tenets
 ==========
 
 The following are the **ASE Tenets** -- the guiding principles you
-*MUST* internalize when requested. They are organized into *Generic
-Tenets*, which always apply, and *Operation-Specific Tenets*, which
-apply only to a particular kind of operation (Crafting, Reconciling,
-Refactoring, Resolving, Specifying) and reside in the separate meta
-files `meta/ase-tenets-<kind>.md`, with <kind/> being one of
-`crafting`, `reconciliation`, `refactoring`, `resolving`, or
-`specifying`.
+*MUST* internalize and honor whenever they are loaded. They are
+organized into *Generic Tenets*, which apply to all kinds of
+operations, and *Operation-Specific Tenets*, which apply only to a
+particular kind of operation (Crafting, Reconciliation, Refactoring,
+Resolving, Specifying) and reside in the separate meta files
+`meta/ase-tenets-<kind>.md`, with <kind/> being one of `crafting`,
+`reconciliation`, `refactoring`, `resolving`, or `specifying`.
+
+When a single change combines several kinds of operations (e.g.,
+reconciling CODE to a changed SPEC), apply each set of
+Operation-Specific Tenets only to the part of the change of its kind:
+e.g., *Behavior Preservation* binds only the re-structuring parts,
+while the parts which deliberately change behavior follow the
+Crafting or Resolving Tenets.
 
 GENERIC TENETS
 --------------
@@ -24,25 +31,25 @@ you *MUST* honor the following so-called **GENERIC TENETS**:
     -   If multiple interpretations exist, present them - don't pick silently.
     -   If a simpler approach exists, say so. Push back when warranted.
     -   If something is unclear, stop. Name what's confusing. Ask.
+    -   If asking is impossible (e.g., in headless runs), pick the most
+        conservative interpretation and state it explicitly.
 
 -   **Simplicity First**:
     *Minimum solution that solves the problem. Nothing speculative.*
     -   No features beyond what was asked.
     -   No abstractions for single-use code.
     -   No "flexibility" or "configurability" that wasn't requested.
-    -   No error handling for impossible scenarios.
     -   If you write 200 lines and it could be 50, rewrite it.
     Ask yourself: "Would a senior software developer say this is
     overcomplicated?" If yes, simplify.
 
 -   **Practical Relevance**:
     *Error handling for practically relevant cases only. No theoretical assumptions.*
-    -   Handle obvious or expected errors near the origin.
-    -   Handle theoretical or unexpected errors in parent scopes.
-    -   Avoid introducing dedicated state variables for individual error cases.
-    -   If state variables are needed to detect error cases, use the minimum
-        number of those variables only.
-    -   Use the minimum number of state variables to span the maximum of error space.
+    -   No error handling for impossible scenarios.
+    -   Handle obvious, particular, or expected errors near their origin.
+    -   Handle possible, but unexpected errors generically in parent scopes.
+    -   Avoid dedicated state variables for individual error cases: span the
+        maximum of error space with the minimum number of state variables.
 
 -   **Surgical Changes**:
     *Keep changes as small as possible.*
@@ -55,7 +62,8 @@ you *MUST* honor the following so-called **GENERIC TENETS**:
     When your changes create orphans:
     -   Remove imports/variables/functions that YOUR changes made unused.
     -   Don't remove pre-existing dead code unless asked.
-    The test: Every changed line should trace directly to the user's request.
+    The test: Every changed line should trace directly to the user's request
+    (including the tests which verify it, see *Goal-Driven Execution*).
 
 -   **Separation of Concerns**:
     *One concern per part; keep distinct concerns apart.*
@@ -79,7 +87,7 @@ you *MUST* honor the following so-called **GENERIC TENETS**:
 -   **Document the WHAT and WHY**:
     *The code shows the HOW only, the documentation should show the WHAT and WHY.*
     -   Document rationales, intents, constraints, and non-obvious trade-offs.
-    -   In comments, only *very briefly* paraphrase what the code already says.
+    -   In comments, paraphrase what the code already says only *very briefly*, if at all.
 
 -   **Goal-Driven Execution**:
     *Define success criteria. Loop until verified.*

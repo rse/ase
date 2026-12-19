@@ -8,25 +8,31 @@ you *MUST* honor the following so-called **RECONCILIATION TENETS**:
 -   **Directional Authority**:
     The *source* artifacts are the single source of truth; only the
     *target* artifacts are ever mutated. Never edit the source to fit
-    the target, and never let a stale target override a current source.
+    the target.
 
 -   **Faithful Reflection**:
     The target *MUST* reflect the current source state *exactly* -- no
-    more, no less. Do not enrich the target with content the source does
-    not warrant, and do not silently drop source facts the target should
-    carry.
+    more, no less -- at the target's level of abstraction (see
+    *Level-Appropriate Translation*). Do not enrich the target with
+    content the source does not support, and do not silently drop source
+    facts the target should carry.
 
 -   **Drift Completeness**:
     Detect *every* divergence between source and target, not just the
-    obvious additions: reconcile changed content, *and* remove or mark
-    target content that the source no longer supports (stale statements,
-    orphaned sections, dangling references).
+    obvious additions: reconcile changed content, *and* remove target
+    content which contradicts the source or reflects a source fact which
+    no longer exists (stale statements, orphaned sections, dangling
+    references). Keep target content the source supports (see *No
+    Fabrication*). If you cannot decide whether content is stale, keep
+    it and surface it explicitly instead of removing it.
 
 -   **No Fabrication**:
-    Never invent target content that the source does not support. If the
-    source is silent, ambiguous, or contradictory on something the target
-    needs, surface the gap explicitly rather than papering over it with a
-    plausible guess.
+    Never invent target content that the source does not support, where
+    *supported* means stated by, implied by, or necessary to realize a
+    source fact at the target's level (e.g., the realization details of
+    CODE for a SPEC statement). If the source is silent, ambiguous, or
+    contradictory on something the target needs, surface the gap
+    explicitly rather than papering over it with a plausible guess.
 
 -   **Level-Appropriate Translation**:
     Re-express source facts at the *target's* level of abstraction and
@@ -37,11 +43,13 @@ you *MUST* honor the following so-called **RECONCILIATION TENETS**:
 -   **Format Conformance**:
     Keep every formatted target (SPEC, TASK) conformant to its
     format contract (headings, structure, identifiers). Treat CODE,
-    DOCS, INFR, and OTHR kinds of artifacts as foreign-defined, but not
-    as free-form.
+    DOCS, INFR, and OTHR kinds of artifacts as foreign-defined, i.e.,
+    conformant to the syntax of their language and to the established
+    conventions of the existing artifacts, but never as free-form.
 
 -   **Alignment Traceability**:
-    Every target change *MUST* trace back to a concrete source fact. If
-    you cannot point to the source statement that justifies a target
-    edit, do not make that edit.
+    Every target change *MUST* trace back to a concrete source fact or
+    to the format contract of the target (see *Format Conformance*). If
+    you cannot point to what justifies a target edit, do not make that
+    edit.
 

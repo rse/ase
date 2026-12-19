@@ -43,6 +43,11 @@ ChangeLog
     Stop Digging, and Concern-Driven Content, and sharpened Clear Interfaces, Factual Locality,
     and Minimum Flags.
 
+-   BUGFIX [code]: Contradiction-Free Tenets
+    Resolved the contradictions and ambiguities among the tenets (Boy Scout Rule vs. Surgical
+    Changes, interfaces vs. Behavior Preservation and YAGNI, rationales vs. No Fabrication, and
+    the reconciliation of target-only content), and added a rule for operations of mixed kinds.
+
 -   IMPROVEMENT [code, docs]: Image Attachments Seen Instead of Read
     `ase_task_attachment` returns an `image/*` attachment (like a sketch page) rasterized as image
     with the verbatim texts of an SVG (its markup only with `raw`), and skills look at sketch pages.

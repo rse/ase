@@ -7,7 +7,7 @@ you *MUST* honor the following so-called **CRAFTING TENETS**:
 
 -   **Clear Minimal Scope**:
     Establish explicit boundaries for the new feature.
-    Avoid feature scope creep and over-engineering.
+    Avoid feature scope creep.
 
 -   **Keep it Simple, Stupid (KISS)**:
     Build with the simplest design that solves the real problem.
@@ -20,8 +20,9 @@ you *MUST* honor the following so-called **CRAFTING TENETS**:
 
 -   **Don't Repeat Yourself (DRY)**:
     Avoid redundancies, but honor the *Rule of Three*: Don't
-    abstract on the first occurrence -- tolerate (small)
-    duplication on the second -- factor out on the third only.
+    abstract on the first occurrence -- tolerate a small
+    duplication on the second -- factor out on the third, or
+    already on the second if the duplication is large.
 
 -   **Single Responsibility Principle (SRP)**:
     Every module, class, or function should have only one reason
@@ -35,8 +36,11 @@ you *MUST* honor the following so-called **CRAFTING TENETS**:
 -   **Clear Interfaces**:
     Design clear interfaces, contracts, and data models --
     with high attention to boundaries and modularity.
-    Make interfaces tolerant on input, predictable on output,
-    extensible, and compatible. Offer convenience functionality
+    Make interfaces tolerant on input (accept all variants of valid
+    input, but still reject invalid input, see *Boundary Defense*),
+    predictable on output, open for extension without breaking
+    existing callers (but without speculative extension points, see
+    *YAGNI*), and compatible. Offer convenience functionality
     solely on top of an orthogonal core functionality.
 
 -   **Acyclic Dependencies**:
@@ -44,8 +48,10 @@ you *MUST* honor the following so-called **CRAFTING TENETS**:
     upper layers, and slices never form dependency cycles.
 
 -   **Business/Technology Separation**:
-    Beyond the separation of concerns, keep the domain concepts
-    explicitly visible in the code, named in the terms of the domain.
+    Keep the business (domain) logic separate from the technical
+    infrastructure (persistence, transport, presentation), and keep
+    the domain concepts explicitly visible in the code, named in the
+    terms of the domain.
 
 -   **Encapsulated Complexity**:
     Shield complexity which cannot be simplified away in exactly
@@ -58,7 +64,8 @@ you *MUST* honor the following so-called **CRAFTING TENETS**:
 
 -   **Non-Functional Requirements**:
     Honor the non-functional requirements Performance, Security,
-    Scalability, Comprehensibility.
+    Scalability, and Comprehensibility to the degree the actual needs
+    demand: optimize only measured or obvious bottlenecks (see *YAGNI*).
 
 -   **Boundary Defense**:
     At trust boundaries only, validate inputs, escape outputs, bind
@@ -66,7 +73,9 @@ you *MUST* honor the following so-called **CRAFTING TENETS**:
     authorizing. Do not repeat these checks inside internal code.
 
 -   **Factual Locality**:
-    Keep data and other resources as local as possible to the using
-    component, under its exclusive ownership, and avoid global or
-    shared data stores.
+    Keep facts -- data, state, and other resources -- as local as
+    possible to the using component, under its exclusive ownership.
+    Share them only through the interface of the owning component,
+    never through global variables or data stores accessed directly
+    by multiple components.
 
