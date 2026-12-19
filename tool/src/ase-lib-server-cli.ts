@@ -446,7 +446,7 @@ export abstract class ServerCommand<C extends ServerContext, O extends ServerSta
             port = await Daemon.allocatePort()
         }
         let token = opts.token ?? process.env[this.env("TOKEN")] ?? ctx.token
-        if (token === undefined || token === null || token === "")
+        if (token === null || token === "")
             token = crypto.randomBytes(24).toString("hex")
         const cors = opts.cors.length > 0 ? opts.cors : this.configuredCors(ctx.cfg)
 

@@ -247,7 +247,7 @@ const DA_QUERY     = /\x1b\[(>?)0?c/g
     background (light blue, resp. white for "board.web.chat.ground" "neutral") dimmed a little
     further by CHAT_BG_DIM  */
 const CHAT_BG_DIM = 0.75
-const CHAT_COLORS = (dark: boolean): string => {
+const chatPalette = (dark: boolean): string => {
     const c = (hex: string): string => dark ? hexOf(darken(rgbOf(hex))) : hex
     const d = (hex: string): string => {
         const { r, g, b } = rgbOf(hex)
@@ -279,7 +279,7 @@ const CHAT_COLORS = (dark: boolean): string => {
 `
 }
 const chatTheme = (emulator: typeof import("restty"), dark: boolean): GhosttyTheme => {
-    const theme = emulator.parseGhosttyTheme(CHAT_COLORS(dark))
+    const theme = emulator.parseGhosttyTheme(chatPalette(dark))
     for (let i = 16; i < 256; i++)
         theme.colors.palette[i] ??= xterm(i)
     return theme

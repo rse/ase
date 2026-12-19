@@ -7,7 +7,7 @@
 import type React                             from "react"
 import { Box, Text }                          from "ink"
 
-import type { TaskParts, TaskAttachment }    from "./ase-task-board-client.js"
+import type { TaskParts, TaskAttachment }     from "./ase-task-board-client.js"
 import { cardLabel, groupLabel, attachmentTabs, isDiff, diffTones, dataLang, dataSpans, clampLines, viewLabels } from "./ase-task-board-core.js"
 import type { Card, SurfaceView }             from "./ase-task-board-core.js"
 import { diffHunks, changedWords }            from "./ase-task-board-diff.js"
@@ -269,7 +269,7 @@ const logTime = (ms: number): string => {
 
 /*  the rows of the recent processing log of an agent in the detail view of the agents view,
     broken onto a width: per line its full timestamp as a "...: " prefix (in normal color), the id of
-    its task (if any, to be rendered inversely, as " <id> ", followed by a space), its level as a
+    its task (if any, to be rendered inversely, as " ≡ <id> ", followed by a space), its level as a
     "[...]: " prefix, and its message (level and message in accent color,
     resp. in signal color for warnings and errors), with its continuation rows indented behind the
     timestamp prefix only (starting below the task id, to save rows), where the task id and the level
@@ -450,8 +450,8 @@ export const refSegs = (pred: string[], succ: string[], tint: (id: string) => st
     return segs
 }
 
-/*  the texts of the confirmation popup of a task deletion, resp. of restoring the draft of a task
-    plan: its question (around the task id), its two buttons, and its key hints  */
+/*  the texts of the confirmation popup of a task deletion, of a file deletion, resp. of restoring
+    the draft of a task plan: its question (around the task id), its two buttons, and its key hints  */
 const confirmTexts = (kind: Confirm["kind"]) => kind === "delete" ? {
     before: "Delete task ", after: "?", yes: " delete ", no: " cancel ",
     hint:   "y: delete · n/ESC: cancel · ←/→/⇥: select · ⏎/SPACE: press"

@@ -26,8 +26,9 @@
 *ASE*. The service is bound to `127.0.0.1` on the preferred port
 `project.service.port`, if configured and available, else on a random
 port out of the range `42000`..`44000`, which is persisted in
-`.ase/service.yaml` of the project, and logs into `.ase/service.log`. It is identified by the id
-of the project (`project.id`, else derived from the project root), so a
+`.ase/service.yaml` of the project, and logs into `.ase/service.log`.
+It is identified by the id of the project (`project.id`, else derived
+from the project root), so a
 port answered by the service of another project counts as a *foreign*
 service.
 
@@ -75,9 +76,10 @@ runs outdated *ASE* code. It keeps answering the MCP handshake and the
 tool listing, but answers every tool call with an error, as the tools
 the skills call differ from its own. It is never restarted
 automatically, as this affects all agent sessions using it, so the user
-restarts it by `ase service restart`. Only `ase setup update` (see
-`ase-setup`(1)) stops the service of the current project, but not the
-services of other projects. Otherwise it stops by the idle
+restarts it by `ase service restart`. Only `ase setup update` and
+`ase setup uninstall` (see `ase-setup`(1)) stop the service of the
+current project, but not the services of other projects. Otherwise it
+stops by the idle
 timeout as above, where only its probes (e.g., of `ase-mcp`(1) and the
 agents, see `ase-agent`(1)) do not count as a request, and the next
 service started runs the current code.

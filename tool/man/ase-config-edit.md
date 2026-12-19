@@ -52,15 +52,17 @@ The key `v` toggles between the two views:
   missing); after the editor exits, the file is strictly validated and
   an invalid file is reported in the status line.
 
-`RETURN` on a key opens a modal (dimming the screen behind it), which shows the key, its description,
-the scopes of the chain, and the value editor of the selected scope. In
+`RETURN` on a key opens a modal (dimming the screen behind it), which
+shows the key, its description, the scopes of the chain, and the value
+editor of the selected scope. In
 the scope list, scopes the key is not writable on are dimmed, the
 others are in regular color, scopes carrying a value are bold (and,
 except for `default`, additionally in the accent color), and the
 selected scope is inverse in the signal color. On a scope the key is
 not writable on (like `default`), the value is shown read-only. The
 value editor starts with the value of the selected scope, or else
-(dimmed) with the value inherited from the weaker scopes, which an edit takes over. A boolean is toggled through
+(dimmed) with the value inherited from the weaker scopes, which an
+edit takes over. A boolean is toggled through
 `true`, `false`, and unset, an enumeration is chosen from a pull-down
 (including an `(unset)` entry), a number is typed (digits and `.`
 only), and any other value is typed as text.

@@ -20,6 +20,10 @@
                 element into an in-place play button.  */
             if (link.closest("lite-youtube"))
                 return
+
+            /*  skip absolute links into this very site  */
+            if (link.hostname === location.hostname)
+                return
             link.setAttribute("target", "_blank")
             const rel = (link.getAttribute("rel") || "").split(/\s+/).filter(Boolean)
             for (const token of [ "noopener", "noreferrer" ])

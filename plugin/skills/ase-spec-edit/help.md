@@ -102,7 +102,8 @@ timestamp refreshed.
     those of focus area `CONFIRMATION` never, as the verification only
     validates the specification and performs no change-specific checks
     which could honor their decisions.
-    All questions of a round are announced together below a `GRILLING ROUND K/L` line (the round numbering is
+    All questions of a round are announced together below a
+    `GRILLING ROUND K/L` line (the round numbering is
     omitted when only a single round is performed) as a
     `QUESTION`/`ANSWERS` table with one row per question, each row
     carrying two to three grounded answer alternatives (with the

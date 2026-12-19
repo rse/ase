@@ -7,7 +7,7 @@
 /*  Record the <TypingDemo/> capture composition as an animated GIF and an
     MP4 video. Requirements:
     - a prior "npm start build" (or this script runs it on demand)
-    - playwright installed (npm i -D playwright && npx playwright install chromium)
+    - the Playwright browsers installed (npx playwright install chromium)
     - ffmpeg available on PATH  */
 
 import fs                from "node:fs/promises"
@@ -33,8 +33,8 @@ const url  = `http://localhost:${port}/typing-demo/`
 const here     = path.dirname(fileURLToPath(import.meta.url))
 const root     = path.resolve(here, "..")
 const tmpDir   = path.join(root, "dst", "video")
-const outFile  = path.resolve(root, opt("out", "public/assets/typing-demo.gif"))
-const outFile2 = path.resolve(root, opt("out2", "public/assets/typing-demo.mp4"))
+const gifFile  = path.resolve(root, opt("out", "public/assets/typing-demo.gif"))
+const mp4File  = path.resolve(root, opt("out2", "public/assets/typing-demo.mp4"))
 
 /*  the capture viewport  */
 const width  = 1000
@@ -65,9 +65,9 @@ const waitForServer = async (probe, timeoutMs) => {
     throw new Error(`server at ${probe} did not come up within ${timeoutMs}ms`)
 }
 
-await fs.mkdir(tmpDir,                 { recursive: true })
-await fs.mkdir(path.dirname(outFile),  { recursive: true })
-await fs.mkdir(path.dirname(outFile2), { recursive: true })
+await fs.mkdir(tmpDir,                { recursive: true })
+await fs.mkdir(path.dirname(gifFile), { recursive: true })
+await fs.mkdir(path.dirname(mp4File), { recursive: true })
 
 /*  ensure a production build exists for "astro preview" to serve.  */
 if (!existsSync(path.join(root, "dst", "typing-demo", "index.html"))) {
@@ -205,21 +205,21 @@ finally {
 
 const filters = `fps=${fps},scale=${width}:-1:flags=lanczos`
 
-console.log(`transcoding ${path.basename(webm)} -> ${path.relative(root, outFile)} ...`)
+console.log(`transcoding ${path.basename(webm)} -> ${path.relative(root, gifFile)} ...`)
 await run("ffmpeg", [
     "-y",
     "-i",      webm,
     "-vf",     `${filters},split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse=dither=bayer`,
     "-loop",   "0",
-    outFile
+    gifFile
 ])
 
-console.log(`transcoding ${path.basename(webm)} -> ${path.relative(root, outFile2)} ...`)
+console.log(`transcoding ${path.basename(webm)} -> ${path.relative(root, mp4File)} ...`)
 await run("ffmpeg", [
     "-y",
     "-i",      webm,
     "-vf",     filters,
-    outFile2
+    mp4File
 ])
 
 await fs.unlink(webm)

@@ -10,9 +10,9 @@
     over multiple lines, in the band above the prompt (instead of the one-line
     and hence usually truncated argument hint of the engine), together with
     the option aliases and option defaults of the skill (as configured via
-    "ase alias"), and the hint on the manual band and the synopsis form, while the prompt starts
-    with the skill command followed by a blank (so the typeahead of the engine
-    is closed), until the prompt is submitted.  */
+    "ase alias"), and the hint on the manual band and the synopsis form,
+    while the prompt starts with the skill command followed by a blank (so
+    the typeahead of the engine is closed), until the prompt is submitted.  */
 
 import type { Elements, RenderElement } from "claude-code"
 import { type Engine, type Char, type BandRender, type View, COMMAND, CODE,

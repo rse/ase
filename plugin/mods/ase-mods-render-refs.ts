@@ -7,14 +7,15 @@
 /*  Claude Code function hooks module ("mod", EARLY ACCESS):
     Reference rendering, turning the URLs and the references of existing local
     files (bare, with a line, a line and a column, or a line range, of which the
-    column resp. the range end is dropped) in the replies (also inside code spans, but not inside code
-    blocks) and in the outputs of the tool "Bash" into links, where a press on
-    any link of them (a plain click in the fullscreen terminal) runs the external
-    command of the ASE configuration "agent.open.url", "agent.open.file", resp.
-    "agent.open.line" (with "%s" the URL resp. file and "%d" the line), while
-    elsewhere the terminal opens the links itself. With "agent.open.file" set
-    to "native", the file references are left to Claude Code, whose own viewer
-    shows a pressed file path beside the chat.  */
+    column resp. the range end is dropped) in the replies (also inside code
+    spans, but not inside code blocks) and in the outputs of the tool "Bash"
+    into links, where a press on any link of them (a plain click in the
+    fullscreen terminal) runs the external command of the ASE configuration
+    "agent.open.url", "agent.open.file", resp. "agent.open.line" (with "%s"
+    the URL resp. file and "%d" the line), while elsewhere the terminal opens
+    the links itself. With "agent.open.file" set to "native", the file
+    references are left to Claude Code, whose own viewer shows a pressed file
+    path beside the chat.  */
 
 import type { Elements, Frozen, MatchedEvent, RenderElement } from "claude-code"
 

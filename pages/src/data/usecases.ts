@@ -939,7 +939,7 @@ export const useCases: UseCase[] = [
         label:       "Writing",
         title:       "Use Case: Writing",
         description: "How to write a text with ASE: brainstorm the angle, stress-test the thesis, mint " +
-                     "a title, season it with quotes, then refine, shorten, and proofread it.",
+                     "a name, season it with quotes, then refine, shorten, and proofread it.",
         abstract:    "Writing is engineering with words. The running example here is *the launch post " +
                      "for ASE* — outlined, challenged, named, quoted, tightened to a target length, " +
                      "and finally proofread.",

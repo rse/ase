@@ -29,7 +29,7 @@ import { flowOf, layoutFlow, flowState }      from "./ase-task-board-flow.js"
 import type { Flow }                          from "./ase-task-board-flow.js"
 import { fitGroups }                          from "./ase-task-board-tui-view.js"
 import { dialogTabs, dialogSketchable, planLines, planDiffLines, attachmentLines, filesLines, dialogFoot } from "./ase-task-board-tui-popup.js"
-import { fileNameOf, fileNameFor }           from "./ase-task-file.js"
+import { fileNameOf, fileNameFor }            from "./ase-task-file.js"
 import { pulseFrames }                        from "./ase-task-board-tui-style.js"
 import { assignOptions, relocate, transferEntries, mouseReporting } from "./ase-task-board-tui-model.js"
 import type { Sel, Carry, DialogState, Confirm, PromptState, AssignState, NewChatState, FileState } from "./ase-task-board-tui-model.js"
@@ -95,7 +95,7 @@ const useSurface = (log: Log) => {
 export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel, watched?: string) => {
     const { exit } = useApp()
     const { columns, rows } = useWindowSize()
-    const [ all,     setBoard   ] = React.useState<Board>(initial.board)
+    const [ all,     setAll     ] = React.useState<Board>(initial.board)
     const { surface, toggle, setHeights, toggleFlag, setChat } = useSurface(log)
     const [ view,    setView    ] = React.useState<SurfaceView>(() => watched !== undefined ? "lanes" : surface.view)
     const [ filter,  setFilter  ] = React.useState("")
@@ -258,7 +258,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             running = true
             try {
                 const model = await client.model()
-                setBoard(model.board)
+                setAll(model.board)
                 setCycle(model.lifecycle)
             }
             catch (err: unknown) {
@@ -453,7 +453,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
 
     /*  the terminal size of an area, and the size of the chat pane of a task to be opened  */
     const sizeOfArea = (area: TermArea): TermSize => ({ cols: area.w, rows: area.h })
-    const sizeOf = (): TermSize => sizeOfArea(dialogAt(true).chat!.term)
+    const sizeOf     = (): TermSize => sizeOfArea(dialogAt(true).chat!.term)
 
     /*  resize the chat pane to its area, and suspend the chat once the read dialog of its task is
         closed (resp. shows another task)  */
@@ -980,11 +980,11 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
 
     /*  pulse the tasks of active lanes (or the active nodes of the graph, or the busy agents), but only while
         any of them (or its pulse) is actually visible, in order to not needlessly re-render the board  */
-    const shown   = grown ? [ { ...board.groups[sel.g], lanes: [ board.groups[sel.g].lanes[sel.l] ] } ] : board.groups.slice(fit.first, fit.last + 1)
+    const shown      = grown ? [ { ...board.groups[sel.g], lanes: [ board.groups[sel.g].lanes[sel.l] ] } ] : board.groups.slice(fit.first, fit.last + 1)
     const agentsBusy = (view === "agents" && agentList.some((a) => a.state === "busy"))
         || (view === "flow" && flowLayout !== null && [ ...flowLayout.graph.nodes.values() ].some((n) => flow.cards.get(n.id)?.busy === true
             && n.y >= y && n.y < y + viewH && n.x + n.w - 3 >= x && n.x + n.w - 3 < x + viewW))
-    const pulsing = !dim && (agentsBusy || (view === "lanes" ?
+    const pulsing    = !dim && (agentsBusy || (view === "lanes" ?
         shown.some((g) => !surface.collapsed.includes(g.title)
             && g.lanes.some((l) => l.active && !surface.minimized.includes(l.status) && (board.lanes.get(l.status)?.length ?? 0) > 0)) :
         view === "graph" && layout !== null && [ ...layout.graph.nodes.values() ].some((n) => !layout.board.context.has(n.id)

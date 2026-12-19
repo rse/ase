@@ -10,9 +10,9 @@
     (odd-indexed rows place the video first) to create the zig-zag rhythm.
     On narrow screens the columns stack and the USP always leads.  */
 
-import GlowSide     from "./Widget-Glow-Side.astro"
-import VideoEmbed   from "./Widget-Video-Embed.astro"
-import Terminal     from "./Widget-Terminal.astro"
+import GlowSide           from "./Widget-Glow-Side.astro"
+import VideoEmbed         from "./Widget-Video-Embed.astro"
+import Terminal           from "./Widget-Terminal.astro"
 import type { Highlight } from "../data/previews.ts"
 
 interface Props {
@@ -36,10 +36,7 @@ const videoReveal = reversed ? "right" : "left"
     Terminal component's `**...**` highlight markers, so it is tinted in the
     brand accent while the arguments stay in the foreground -- and, through
     the Terminal's `helpPage`, becomes the link to its man page.  */
-const spaceIdx = usp.skill.indexOf(" ")
-const skillCmd = spaceIdx === -1 ?
-    `**${usp.skill}**` :
-    `**${usp.skill.slice(0, spaceIdx)}**${usp.skill.slice(spaceIdx)}`
+const skillCmd = usp.skill.replace(/^\S+/, "**$&**")
 
 /*  bind to a capitalized name so the expression below is recognized as a
     component and not as an HTML element  */

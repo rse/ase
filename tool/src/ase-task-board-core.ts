@@ -490,8 +490,8 @@ export const groupLabel = (card: Card): string =>
 export const isDiff = (type: string): boolean =>
     /^text\/x-diff\s*(?:;|$)/i.test(type.trim())
 
-/*  the "kind" parameter of an attachment type (empty if none), and the page of the page of a
-    sketch (an SVG of kind "sketch"), or null for any other attachment type  */
+/*  the "kind" parameter of an attachment type (empty if none), and the page number of a
+    sketch page (an SVG of kind "sketch"), or null for any other attachment type  */
 const typeKind   = (type: string): string => typeParam(type, "kind")
 const sketchPage = (type: string): number | null => sketchPageOf(type)
 

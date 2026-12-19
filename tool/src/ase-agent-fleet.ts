@@ -580,8 +580,7 @@ export default class AgentFleetCommand extends DaemonCommand {
 
         /*  terminate the members in order: first all agents, then the agent relay (as the agents
             remove their presence from it on their termination), and finish once all are gone  */
-        let finish = (_code: number) => {}
-        const finished = new Promise<number>((resolve) => { finish = resolve })
+        const { promise: finished, resolve: finish } = Promise.withResolvers<number>()
         const proceed = () => {
             const agents  = members.filter((m) => m.kind !== "relay" && m.child !== null)
             const pending = agents.length > 0 ? agents : members.filter((m) => m.child !== null)

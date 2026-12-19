@@ -187,11 +187,11 @@ export const modCacheControl = () => {
 
     /*  the effective TTL, the lead of a ping before expiry, the summed cold
         restarts, and the time left until (or, negative, since) expiry  */
-    const ttl    = () => S.ttl
-    const margin = () => ttl() >= TTL_LONG ? TTL_LONG * 8 / 60 : TTL_SHORT * 90 / 300
+    const ttl        = () => S.ttl
+    const margin     = () => ttl() >= TTL_LONG ? TTL_LONG * 8 / 60 : TTL_SHORT * 90 / 300
     const coldTokens = () => S.colds.reduce((sum, c) => sum + c.tokens, 0)
-    const left   = () => ttl() - (now - S.activity)
-    const kind   = () => S.uncached ? "uncached" : S.activity === 0 ? "unknown"
+    const left       = () => ttl() - (now - S.activity)
+    const kind       = () => S.uncached ? "uncached" : S.activity === 0 ? "unknown"
         : left() <= 0 ? "cold" : left() <= Math.min(COOLING, margin()) || spent() ? "cooling" : "warm"
 
     /*  the summed cold restarts per cause (e.g. "2× expired, 1× model changed")  */
@@ -239,7 +239,7 @@ export const modCacheControl = () => {
     }
 
     /*  whether a SOFT auto-warm sent all its pings (and the cache cools down until cold)  */
-    const spent  = () => S.warm === "soft" && S.pings >= settings.soft
+    const spent = () => S.warm === "soft" && S.pings >= settings.soft
 
     /*  the Harvey ball of the TTL fraction left (empty for a cold cache)  */
     const ball = () => {

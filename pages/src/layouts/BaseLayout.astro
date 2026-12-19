@@ -36,8 +36,8 @@ interface Props {
 const { title, description, pad } = Astro.props
 
 /*  the hero page brings its own top and bottom spacing, while every content
-    page has to be pushed clear of the fixed header (by the very offset the
-    former section anchors used) and of the sticky install bar.  */
+    page has to be pushed clear of the fixed header (by the very offset of the
+    `scroll-padding-top` in `theme.css`) and of the sticky install bar.  */
 const mainClass = pad === true ? "pt-20 pb-24" : undefined
 
 const pageTitle = title !== undefined ? `${title} — ${site.title}` : site.title

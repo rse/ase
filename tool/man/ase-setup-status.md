@@ -55,8 +55,8 @@ the agent tool to be found in `$PATH`. The rows are:
 
 Files below the home directory are shown abbreviated with `~`, and an
 unparsable settings file is silently skipped. The command is purely
-read-only and always exits with status `0`, so a missing registration
-is reported rather than signalled through the exit code.
+read-only and exits with status `0` on a missing registration, too, so
+it is reported rather than signaled through the exit code.
 
 It takes no `--scope`, since it deliberately reports *all* scopes at
 once -- that is exactly what makes an unintentionally leaked

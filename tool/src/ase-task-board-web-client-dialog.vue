@@ -139,7 +139,7 @@ import Chat from "./ase-task-board-web-client-chat.vue"
 import Files from "./ase-task-board-web-client-files.vue"
 import {
     task, editing, notice, tab, tabDocs, taskDiff, tabScroll, tabScrolls, planEl, tabsEl, actionError, actionNote, watched,
-    surface, setSplit, SHARE_MIN, SHARE_MAX, openTask, closeTask, selectTab, updateTabScroll, themed
+    surface, setSplit, SHARE_MIN, SHARE_MAX, openTask, selectTab, updateTabScroll, themed
 } from "./ase-task-board-web-client-model"
 import {
     editorEl, startEdit, saveEdit, stopEdit, leaveEdit, discardEdit, restoreDraft, dropDraft, revealEdit

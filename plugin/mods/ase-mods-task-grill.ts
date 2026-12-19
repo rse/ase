@@ -11,18 +11,18 @@
     question selected in the prompt via the last standalone "n", and
     rendering the "★" marker in red and the "⚑" marker in blue, resp. in red
     on a picked or selected line (in the table and in the texts, but not
-    the titles, of the cards). In the
-    latest table, questions and answers are clickable and insert their
-    "n" or "nX" into the prompt, and a question with a detail resp. an answer
-    with a detail and optional rationale (provided through the tool
-    "ase_mods_grill_details", registered by this mod) reveals them in a card
-    while hovered.  */
+    the titles, of the cards). In the latest table, questions and answers are
+    clickable and insert their "n" or "nX" into the prompt, and a question with
+    a detail resp. an answer with a detail and optional rationale (provided
+    through the tool "ase_mods_grill_details", registered by this mod) reveals
+    them in a card while hovered.  */
 
 import type { Elements, Frozen, MatchedEvent, RenderElement } from "claude-code"
 import { type Engine, type Char, PICKED, ROW, RULE, cells, style, width, wrap, split, paint,
     uniform } from "./ase-mods-common"
 
-/*  the tool providing the details of the questions and answers of the latest grilling table, as listed for the model  */
+/*  the tool providing the details of the questions and answers of the latest
+    grilling table, as listed for the model  */
 export const TOOL = {
     name:        "ase_mods_grill_details",
     description: "Provide the details of the questions and answers of the grilling table of ASE, which is output right " +
@@ -194,23 +194,24 @@ const layout = (table: Table, avail: number,
 }
 
 /*  a detail card of a question or answer: its group, title, detail, optional
-    rationale, and the grid rows "first" to "last" of its entire table row  */
+    rationale, the grid rows "first" to "last" of its entire table row, and
+    whether it belongs to a question  */
 type Spot = { group: string, title: Char[], detail: string, reason: Char[] | undefined,
     first: number, last: number, question: boolean }
 
 /*  draw the detail card of a question or answer in the latest table: its detail
-    (plus its optional rationale, below a blank line) inside a
-    heavy frame of the width of its column, with the number, focus, and topic
-    of the question resp. the short response and the
-    label of the answer as its title in the top edge (inverse, in the frame
-    color, with a blank on both sides), placed absolutely in the question resp.
-    answer column (with the grid rows "first" to "last" of the entire table row)
-    starting at the first grid row of the following table row if it fits into
-    the grid (or no previous table row exists), else ending at the last grid row
-    of the previous table row (so the hovered table row stays visible and
-    reachable), and revealed while any line of the question
-    resp. answer is hovered (appended after all grid rows and the text after the
-    table, as an absolute box paints over the boxes before it only)  */
+    (plus its optional rationale, below a blank line) inside a heavy frame of
+    the width of its column, with the number, focus, and topic of the question
+    resp. the short response and the label of the answer as its title in the top
+    edge (inverse, in the frame color, with a blank on both sides), placed
+    absolutely in the question resp. answer column (with the grid rows "first"
+    to "last" of the entire table row) starting at the first grid row of the
+    following table row if it fits into the grid (or no previous table row
+    exists), else ending at the last grid row of the previous table row (so the
+    hovered table row stays visible and reachable), and revealed while any line
+    of the question resp. answer is hovered (appended after all grid rows and
+    the text after the table, as an absolute box paints over the boxes before it
+    only)  */
 const card = (ui: Elements["terminal"], w1: number, w2: number,
     { group, title, detail, reason, first, last, question }: Spot, rowsTotal: number): RenderElement => {
     const { Box, Text } = ui

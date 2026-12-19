@@ -79,8 +79,9 @@ export type BoardStats  = {
 }
 
 /*  the agents passed by the agent relay: whether the agent relay is connected, and the
-    running agents (with their usage of the agent tool, but without their processing log lines), and, separately, the processing
-    log lines added per agent (a delta to be appended, or a reset with all its lines)  */
+    running agents (with their usage of the agent tool, but without their processing log
+    lines), and, separately, the processing log lines added per agent (a delta to be
+    appended, or a reset with all its lines)  */
 export type AgentLine  = { time: number, level: "error" | "warning" | "info", task: string, msg: string }
 export type AgentUsage = { walltimeSec: number, costToken: number | null, costUSD: number | null }
 export type AgentFlow  = { input: string[], activity?: string, output: string[], gate?: string }
@@ -200,9 +201,9 @@ const busyLabel = (url: string, opts?: RequestInit): BusyLabel => {
     const sketch = /\/api\/task\/([^/?]+)\/sketch$/.exec(url)?.[1]
     const file   = /\/api\/task\/([^/?]+)\/file\/([^/?]+)/.exec(url)
     if (file !== null) {
-        const name = decodeURIComponent(file[2])
-        const text = method === "DELETE" ? `deleting file "${name}" of` : method !== "GET" ? `uploading file "${name}" to` : `downloading file "${name}" of`
-        return { text: `${text} task`, id: decodeURIComponent(file[1]) }
+        const fileName = decodeURIComponent(file[2])
+        const action   = method === "DELETE" ? `deleting file "${fileName}" of` : method !== "GET" ? `uploading file "${fileName}" to` : `downloading file "${fileName}" of`
+        return { text: `${action} task`, id: decodeURIComponent(file[1]) }
     }
     if (req !== undefined)
         return { text: "requesting task", id: decodeURIComponent(req) }

@@ -120,10 +120,11 @@ or `no new or changed attachment "text/markdown;research"`) otherwise.
 A finalization failing even after its retries is retried on every
 further dispatching.
 
-On its start in the mode `request`, the researcher marks the requests left in
-`kind="research-running"` by any terminated researcher process of the
-same user on the same host (whose process is no longer alive) as failed (`kind="research-failed"`), and
-restores the previous assignees of their tasks.
+On its start in the mode `request`, the researcher marks the requests
+left in `kind="research-running"` by any terminated researcher process
+of the same user on the same host (whose process is no longer alive)
+as failed (`kind="research-failed"`), and restores the previous
+assignees of their tasks.
 
 Both modes can run side by side as two agents of the kind `researcher`
 under different names (e.g., `researcher` and `researcher-request`).
@@ -553,7 +554,8 @@ $ ase task request FOO-42 research
 ## SEE ALSO
 
 `ase`(1), `ase-agent`(1), `ase-agent-rebooter`(1),
-`ase-agent-condenser`(1), `ase-agent-griller`(1), `ase-agent-implementer`(1), `ase-agent-qualifier`(1),
+`ase-agent-condenser`(1), `ase-agent-griller`(1),
+`ase-agent-implementer`(1), `ase-agent-qualifier`(1),
 `ase-agent-integrator`(1), `ase-agent-editor`(1),
 `ase-agent-estimator`(1), `ase-task-request`(1), `ase-agent-adhoc`(1),
 `ase-agent-fleet`(1), `ase-agent-relay`(1), `ase-task`(1),

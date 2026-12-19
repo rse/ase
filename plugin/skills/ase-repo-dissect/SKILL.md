@@ -845,7 +845,7 @@ Procedure
         </ase-tpl-hint>
         </else>
 
-        <if condition="<getopt-option-sequential/> is not equal `true`">
+        <if condition="<getopt-option-sequential/> is not equal `true` and <getopt-option-dry/> is not equal `true`">
         <ase-tpl-hint level="normal">
         Use `/ase-repo-diff --unstaged -w <part-id>` and `/ase-repo-review --unstaged -w <part-id>` to summarize and review a part's worktree before committing.
         </ase-tpl-hint>

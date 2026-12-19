@@ -137,8 +137,8 @@ const attributes = (list: unknown): Map<string, string | number | boolean> => {
 
 /*  a usage record, normalized from the OTLP records of all agent tools: the session it
     belongs to, the time of the event (in ms since the epoch, for an AI request its
-    completion), its key (unique within the
-    session, for de-duplicating re-sent batches), the duration of the AI request (in ms),
+    completion), its key (unique within the session, for de-duplicating re-sent batches),
+    the duration of the AI request (in ms),
     the token counts (with the input tokens being the uncached ones only, so the cache read,
     cache write, input, and output tokens are disjoint), the cost (in USD, or null if the
     tool reports none), and the model; a tool reporting no request durations at all

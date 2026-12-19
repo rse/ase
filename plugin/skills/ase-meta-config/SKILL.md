@@ -125,7 +125,7 @@ Procedure
         "<value/>", scope: "<scope/>")` tool from the `ase` MCP server.
 
         Then, if <key/> is one of the four keys steering your *own*
-        behaviour, you *MUST* immediately adopt the new <value/> for
+        behavior, you *MUST* immediately adopt the new <value/> for
         the remainder of the session -- *including* the output of this
         very skill run -- by re-evaluating and internalizing the
         corresponding rules of the constitution: for `agent.persona` set
@@ -158,7 +158,7 @@ Procedure
         the `ase` MCP server.
 
         Then, if <key/> is one of the four keys steering your *own*
-        behaviour (see the `set` operation), call the
+        behavior (see the `set` operation), call the
         `ase_config_get(key: "<key/>", scope: "<scope/>")` tool from the
         `ase` MCP server, set <value/> to its JSON-decoded `text` output
         field, and, if <value/> is not empty, adopt it exactly as for the

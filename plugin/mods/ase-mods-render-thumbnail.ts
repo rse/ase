@@ -20,15 +20,16 @@ import type { Engine, BandRender } from "./ase-mods-common"
     changes poll it at once, but an image paste might raise neither), the
     duration and interval of the faster polling after an edit or a change, the
     decreasing largest pixel widths and heights of the variants of a thumbnail,
-    the one of them rasterized first (to show a thumbnail early), the byte budget of a base64 PNG variant (as tmux discards an escape sequence
-    beyond its "input-buffer-size" of 1 MiB, leaving a blank box), the decoded
-    bytes of all drawn pictures together (as Claude Code draws all pictures of a
-    band blank beyond 2 MiB), the image formats of
-    "ase_rasterize" (others are converted by "sips" on macOS first), the
-    failed rasterizings of an image until it is given up, the number of kept
-    thumbnails, the share of the terminal height taken by the thumbnails resp.
-    by an enlarged one, the enlargement factor, the delays of sending a drawn
-    thumbnail again, and the interval of sending the drawn ones again in turn  */
+    the one of them rasterized first (to show a thumbnail early), the byte
+    budget of a base64 PNG variant (as tmux discards an escape sequence beyond
+    its "input-buffer-size" of 1 MiB, leaving a blank box), the decoded bytes of
+    all drawn pictures together (as Claude Code draws all pictures of a band
+    blank beyond 2 MiB), the image formats of "ase_rasterize" (others are
+    converted by "sips" on macOS first), the failed rasterizings of an image
+    until it is given up, the number of kept thumbnails, the share of the
+    terminal height taken by the thumbnails resp. by an enlarged one, the
+    enlargement factor, the delays of sending a drawn thumbnail again, and the
+    interval of sending the drawn ones again in turn  */
 const POLL     = 1000
 const BURST    = 2000
 const RAPID    = 150
@@ -117,7 +118,7 @@ const rowWidth = (cells: Cells[], labels: string[], hidden: number): number => {
 }
 
 /*  fit a row of tiles into the given rows and columns: the tallest tiles fitting
-    entirely, else the leading one-row tiles fitting besides the "+<n>" label of
+    entirely, else the leading one-row tiles fitting beside the "+<n>" label of
     the hidden ones, resp. none if not even a single tile fits, where the tile of
     the given index is enlarged, as far as the given rows of an enlarged one allow  */
 const fitRow = (sizes: ({ width: number, height: number } | null)[], labels: string[], big: number,
@@ -316,7 +317,7 @@ export const modRenderThumbnail = () => {
     const refresh = async (engine: Pick<Engine, "blit">): Promise<void> => {
         if (mounted.length === 0)
             return
-        turn = turn % mounted.length
+        turn %= mounted.length
         const { requestId, key, png, box } = mounted[turn++]!
         await engine.blit({ requestId, key, source: { png }, ...box })
     }
@@ -481,9 +482,9 @@ export const modRenderThumbnail = () => {
 
         /*  send each drawn picture again shortly after its first drawing in a
             cell box, among a changed set of tiles, resp. as a refined variant
-            (while still drawn), as
-            the terminal sporadically misses its transmission and then shows a
-            blank box, while a blit always sends  */
+            (while still drawn), as the terminal sporadically misses its
+            transmission and then shows a blank box, while a blit always
+            sends  */
         const requestId = e.requestId
         const set       = tiles.map((tile) => tile.n).join(",")
         mounted = pictures.map((picture) => ({ requestId, ...picture }))

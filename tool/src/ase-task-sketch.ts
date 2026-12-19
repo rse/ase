@@ -196,3 +196,4 @@ export const sketchAttach = async (log: Log, id: string): Promise<void> => {
     if (!exists)
         throw new Error(`sketch: no task "${id}"`)
 }
+

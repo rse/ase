@@ -232,3 +232,4 @@ export const parseScope = (value: string | undefined): Scope => {
     terms.unshift({ kind: "default" })
     return terms
 }
+

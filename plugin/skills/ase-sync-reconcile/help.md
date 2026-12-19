@@ -104,7 +104,7 @@ in a "forward engineering" approach:
 ❯ /ase-sync-reconcile -t CODE,DOCS -s SPEC
 ```
 
-Reconcile the specification from everything else
+Reconcile the specification from the code and documentation
 in a "reverse engineering" approach:
 
 ```text

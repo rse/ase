@@ -17,7 +17,7 @@ import {
     splitArgs,
     type AliasTuning,
     type GetoptTaskPrefix
-}                               from "./ase-alias-core.js"
+}                             from "./ase-alias-core.js"
 
 /*  tokenize a raw input string into [start,end) token ranges, preserving
     the quoting and escaping so the original text can later be sliced verbatim  */
@@ -467,3 +467,4 @@ export class GetoptMCP {
         })
     }
 }
+

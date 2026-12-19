@@ -565,3 +565,4 @@ export const sessionState = (log: Log, sessionId: string): Config => {
         throw new Error(`invalid session id "${sessionId}"`)
     return new Config("state", sessionStateSchema, log, [ { kind: "session", id: sessionId } ])
 }
+

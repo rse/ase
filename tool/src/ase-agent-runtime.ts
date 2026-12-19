@@ -83,6 +83,9 @@ type RunState = {
 const OUTDATED_MS     = 30 * 1000
 const OUTDATED_REPORT = "ASE service runs outdated ASE code"
 
+/*  the terminating signals which can be caught, interrupting a running agent  */
+const terminatingSignals = [ "SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT" ] as const
+
 /*  the generic agent: it observes the tasks, selects the dispatchable ones (see
     "select"), claims each one (see "claim") into a free worker slot, processes it
     via an ASE skill of the headless agent tool (see "prepare"), and finally settles
@@ -826,10 +829,8 @@ export abstract class Agent {
             dispatching leaves all worker slots free while all agents of this process
             are idle), then await the aborted jobs, where the interrupt is triggered by
             all terminating signals which can be caught, so no claimed task keeps its "active" tag  */
-        process.on("SIGINT",  signalled)
-        process.on("SIGTERM", signalled)
-        process.on("SIGHUP",  signalled)
-        process.on("SIGQUIT", signalled)
+        for (const signal of terminatingSignals)
+            process.on(signal, signalled)
         wakeAgents.add(notify)
         this.wakeup = notify
         const unsubscribe = Task.subscribe(this.log, notify)
@@ -920,10 +921,8 @@ export abstract class Agent {
             unsubscribe()
             await this.presence?.stop()
             this.presence = null
-            process.off("SIGINT",  signalled)
-            process.off("SIGTERM", signalled)
-            process.off("SIGHUP",  signalled)
-            process.off("SIGQUIT", signalled)
+            for (const signal of terminatingSignals)
+                process.off(signal, signalled)
 
             /*  let the agents of this process waiting for this one re-check their termination  */
             this.wakeup = null

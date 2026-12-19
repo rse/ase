@@ -29,7 +29,7 @@ let queue: File[] = []
     of the task afterwards  */
 const upload = async (id: string, name: string, file: File, replace: boolean): Promise<boolean> => {
     const query = file.type !== "" ? `?${new URLSearchParams({ type: file.type }).toString()}` : ""
-    const res = await api<{ ok: boolean }>(`/task-board/api/task/${encodeURIComponent(id)}/file/${encodeURIComponent(name)}${query}`, {
+    const res   = await api<{ ok: boolean }>(`/task-board/api/task/${encodeURIComponent(id)}/file/${encodeURIComponent(name)}${query}`, {
         method:  replace ? "PUT" : "POST",
         headers: { "Content-Type": "application/octet-stream" },
         body:    file
@@ -156,3 +156,4 @@ export const downloadFile = async (id: string, name: string) => {
 /*  the size of a file for humans  */
 export const sizeText = (size: number): string =>
     size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${(size / 1024).toFixed(1)} KiB` : `${(size / 1024 / 1024).toFixed(1)} MiB`
+

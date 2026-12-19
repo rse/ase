@@ -48,7 +48,7 @@ as well as all `telemetry.*` and `board.*` keys, are writable on the
 session state, like the active task id (see `ase-task-id`), is not part
 of the configuration.
 
-The four keys steering the behaviour of the agent itself accept fixed
+The four keys steering the behavior of the agent itself accept fixed
 value sets: `agent.persona` selects the *communication style* and is one
 of the decorative, eloquent, and explaining `writer`, the concise,
 factual, and accurate `engineer` (the default), the layered,

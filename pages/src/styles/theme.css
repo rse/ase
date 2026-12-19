@@ -17,7 +17,7 @@
 
 @import "../../node_modules/typopro-web/web/TypoPRO-Kalam/TypoPRO-Kalam-Regular.css";
 
-/*  brand scale   */
+/*  brand scale  */
 :root {
     --brand-100: oklch(94.5% 0.028 250);
     --brand-200: oklch(90.0% 0.050 250);

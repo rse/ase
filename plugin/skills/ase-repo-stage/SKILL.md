@@ -432,7 +432,7 @@ given) per file: `git -C "<repo-root/>" reset -q -- "<file/>"`.
     1.  <if condition="<getopt-option-changelog/> is equal `true`">
         Capture the unstaged diff of the `CHANGELOG.md` file located by
         `ase-repo-changelog` (in the current directory or one of its
-        parents) into <before/> via the command
+        parents, with <changelog/> being its path) into <before/> via the command
         `git -C "<repo-root/>" diff --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ -- "<changelog/>"`.
         Then invoke the ChangeLog updating:
 

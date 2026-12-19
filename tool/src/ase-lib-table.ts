@@ -95,3 +95,4 @@ export const renderTable = (head: string[], rows: string[][]): string => {
         }))
     return `${table.toString()}\n`
 }
+

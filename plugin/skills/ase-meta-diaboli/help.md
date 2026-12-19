@@ -14,7 +14,7 @@
 ##  DESCRIPTION
 
 The `ase-meta-diaboli` skill plays *Devil's Advocate* (Latin:
-*Advocatus Diaboli*) by relentlessly challenging or criticising a
+*Advocatus Diaboli*) by relentlessly challenging or criticizing a
 supplied *thesis*. It applies a disciplined set of critical-thinking
 tenets - steelmanning, stress-testing fundamentals, surfacing implicit
 assumptions, demanding proportional evidence, seeking disconfirming

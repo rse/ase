@@ -15,11 +15,19 @@ finished responding. It is intended to be invoked by the agent tool
 internally as a configured hook handler only, and not directly by end
 users.
 
-The handler reads and discards the event payload on standard input
+The handler reads the event payload on standard input
 and, when running inside a *tmux* pane, sets the per-pane user option
 `@ase_agent_status` to `⏸` (ready), so a *tmux* status line can render
 the live activity of the agent via `#{@ase_agent_status}`. It writes
-nothing to standard output.
+nothing to standard output, except for the following re-prompting.
+
+For *Anthropic Claude Code CLI* only, once per turn, the handler
+instead re-prompts the model if its reply text of the turn (outside
+code blocks and spans) still carries unfilled template placeholders
+like `<ase-task-id/>`: it then writes the decision `block` (with a
+reason listing the affected lines) to standard output, so the model
+outputs these lines again with the placeholders filled, and leaves
+the *tmux* user option unchanged.
 
 ## OPTIONS
 

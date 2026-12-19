@@ -42,8 +42,9 @@ export default class SetupCommand {
         await this.runner.ensureTool("npm")
         await this.runner.ensureTool(spec.cli)
 
-        this.log.write("info", `setup: install${dev ? "[dev]" : ""}: used ASE version: ${Version.current()}`)
-        this.log.write("info", `setup: install${dev ? "[dev]" : ""}: ` +
+        const action = `install${dev ? "[dev]" : ""}`
+        this.log.write("info", `setup: ${action}: used ASE version: ${Version.current()}`)
+        this.log.write("info", `setup: ${action}: ` +
             `installing ASE ${spec.label} plugin (origin: ${dev ? "local" : "remote/bundled"})`)
         const pkgdir  = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
         const source  = !dev ? pkgdir : (process.env.ASE_SETUP_DEV_BASEDIR ?? path.resolve(pkgdir, ".."))
@@ -54,8 +55,8 @@ export default class SetupCommand {
         /*  select the plugin-shipped ASE output style and enable the function
             hooks of the plugin-shipped mods (Anthropic Claude Code CLI only)  */
         if (tool === "claude") {
-            await this.settings.outputStyleActivate(`install${dev ? "[dev]" : ""}`, scope)
-            await this.settings.functionHooksActivate(`install${dev ? "[dev]" : ""}`, scope)
+            await this.settings.outputStyleActivate(action, scope)
+            await this.settings.functionHooksActivate(action, scope)
         }
 
         /*  optionally activate the ASE statusline, with the defaults of "ase setup statusline activate"  */
@@ -71,9 +72,10 @@ export default class SetupCommand {
         await this.runner.ensureTool("npm")
         await this.runner.ensureTool(spec.cli)
         const scopeArgs = tool === "claude" && scope !== "user" ? [ "--scope", scope ] : []
+        const action    = `update${dev ? "[dev]" : ""}`
 
         /*  best-effort stop of background service  */
-        this.log.write("info", `setup: update${dev ? "[dev]" : ""}: ` +
+        this.log.write("info", `setup: ${action}: ` +
             "stopping potentially running ASE service")
         await this.runner.run("ase", [ "service", "stop" ],
             { quiet: true, ignoreError: "ASE service not running" })
@@ -131,13 +133,13 @@ export default class SetupCommand {
         /*  select the plugin-shipped ASE output style and enable the function
             hooks of the plugin-shipped mods (Anthropic Claude Code CLI only)  */
         if (tool === "claude") {
-            await this.settings.outputStyleActivate(`update${dev ? "[dev]" : ""}`, scope)
-            await this.settings.functionHooksActivate(`update${dev ? "[dev]" : ""}`, scope)
+            await this.settings.outputStyleActivate(action, scope)
+            await this.settings.functionHooksActivate(action, scope)
         }
 
         /*  best-effort stop of a service re-spawned by a live MCP bridge
             during the update, so it gets re-spawned with the updated code  */
-        this.log.write("info", `setup: update${dev ? "[dev]" : ""}: ` +
+        this.log.write("info", `setup: ${action}: ` +
             "stopping potentially re-spawned ASE service")
         await this.runner.run("ase", [ "service", "stop" ],
             { quiet: true, ignoreError: "ASE service not running" })
@@ -155,7 +157,7 @@ export default class SetupCommand {
             enable"/"plugin disable" subcommand, so (re-)install or
             uninstall the plugin instead  */
         const scopeArgs = scope !== "user" ? [ "--scope", scope ] : []
-        const args = tool === "claude" ?
+        const args      = tool === "claude" ?
             [ "plugin", action, "ase@ase", ...scopeArgs ] :
             [ "plugin", action === "enable" ? spec.pInstall : spec.pRemove, "ase@ase" ]
         await this.runner.run(spec.cli, args, { retries: tool === "claude" ? 1 : 3 })
@@ -169,9 +171,10 @@ export default class SetupCommand {
         await this.runner.ensureTool("npm")
         await this.runner.ensureTool(spec.cli)
         const scopeArgs = tool === "claude" && scope !== "user" ? [ "--scope", scope ] : []
+        const action    = `uninstall${dev ? "[dev]" : ""}`
 
         /*  best-effort stop of background service  */
-        this.log.write("info", `setup: uninstall${dev ? "[dev]" : ""}: ` +
+        this.log.write("info", `setup: ${action}: ` +
             "stopping potentially running ASE service")
         await this.runner.run("ase", [ "service", "stop" ],
             { quiet: true, ignoreError: "ASE service not running" })
@@ -179,12 +182,12 @@ export default class SetupCommand {
         /*  deselect the plugin-shipped ASE output style and disable the function
             hooks of the plugin-shipped mods (Anthropic Claude Code CLI only)  */
         if (tool === "claude") {
-            await this.settings.outputStyleDeactivate(`uninstall${dev ? "[dev]" : ""}`, scope)
-            await this.settings.functionHooksDeactivate(`uninstall${dev ? "[dev]" : ""}`, scope)
+            await this.settings.outputStyleDeactivate(action, scope)
+            await this.settings.functionHooksDeactivate(action, scope)
         }
 
         /*  uninstall ASE plugin  */
-        this.log.write("info", `setup: uninstall${dev ? "[dev]" : ""}: ` +
+        this.log.write("info", `setup: ${action}: ` +
             `uninstalling ASE ${spec.label} plugin (origin: ${dev ? "local" : "remote/bundled"})`)
         await this.runner.run(spec.cli, [ "plugin", spec.pRemove, "ase@ase", ...scopeArgs ],
             { ignoreError: `ASE ${spec.label} plugin not installed`, ignoreMatch: absentPlugin })

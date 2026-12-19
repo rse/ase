@@ -324,9 +324,6 @@ export const modTaskEdit = () => {
     let shown: Band | undefined
     let timer: Timer | undefined
 
-    /*  determine whether the task band is shown  */
-    const active = () => shown !== undefined
-
     /*  close the task band  */
     const reset = () => {
         timer?.cancel()
@@ -455,6 +452,6 @@ export const modTaskEdit = () => {
         ] })
     }
 
-    return { active, reset, open, submit, restore, edit, scroll, render }
+    return { reset, open, submit, restore, edit, scroll, render }
 }
 

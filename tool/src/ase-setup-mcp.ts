@@ -57,9 +57,9 @@ export class SetupMcp {
         /*  resolve the comma-separated list of server ids, with an empty
             list or the literal "all" expanding to every registered server
             id; track whether the ids were explicitly given on the CLI  */
-        const known = this.mcpServers.map((handle) => handle.id)
+        const known    = this.mcpServers.map((handle) => handle.id)
         const explicit = servers.trim() !== "" && servers.trim() !== "all"
-        const ids = explicit ?
+        const ids      = explicit ?
             servers.split(",").map((s) => s.trim()).filter((s) => s !== "") : known
         for (const id of ids)
             if (this.mcpServers.find((handle) => handle.id === id) === undefined)
@@ -202,13 +202,13 @@ export class SetupMcp {
         /*  always pass the scope explicitly, as the Anthropic Claude Code CLI
             does not default to the "user" scope for its "mcp" commands  */
         const scopeArgs = tool === "claude" ? [ "--scope", scope ] : []
-        const args = [ "mcp", "remove", ...scopeArgs, name ]
+        const args      = [ "mcp", "remove", ...scopeArgs, name ]
         await this.runner.run(toolSpecs[tool].cli, args,
             { ignoreError: `MCP server "${name}" not registered`, ignoreMatch: absentMcpServer })
     }
 
-    /*  build a chat-model MCP handler from the per-model direct and
-        OPENROUTER url/api/model triples, factoring out the shared
+    /*  build a chat-model MCP handler from the per-model direct url/api/model
+        triple and OpenRouter model, factoring out the shared
         mcp-to-openai stdio scaffold common to all chat-model servers  */
     private chatMcpHandler (
         direct: { url: string, api: string, model: string },

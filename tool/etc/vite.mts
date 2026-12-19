@@ -25,11 +25,11 @@ export default defineConfig({
         emptyOutDir:   false,
         assetsDir:     "",
         sourcemap:     false,
+        target:        "esnext",
+        cssTarget:     "esnext",
 
         /*  inline the fonts as data: URIs, as the service serves the built client files only  */
         assetsInlineLimit: (file: string) => file.endsWith(".woff2") ? true : undefined,
-        target:        "esnext",
-        cssTarget:     "esnext",
 
         /*  allow the lazily loaded chunk of the terminal emulator (about 3 MB, with its
             WebAssembly core inlined), which cannot be split any further  */

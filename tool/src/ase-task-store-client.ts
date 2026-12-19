@@ -204,6 +204,7 @@ export class LocalTaskStoreClient implements TaskStoreClient {
         }
         let stopped = false
         let started = false
+        let retry: ReturnType<typeof setTimeout> | null = null
         const start = async (): Promise<void> => {
             await this.open()
             if (stopped)
@@ -221,12 +222,14 @@ export class LocalTaskStoreClient implements TaskStoreClient {
             start().catch((err: unknown) => {
                 this.log.write("warning", `task: store: subscription failed (retrying): ${err instanceof Error ? err.message : String(err)}`)
                 if (!stopped)
-                    setTimeout(subscribe, 5 * 1000)
+                    retry = setTimeout(subscribe, 5 * 1000)
             })
         }
         subscribe()
         return () => {
             stopped = true
+            if (retry !== null)
+                clearTimeout(retry)
             if (!started)
                 return
             this.entry?.listeners.delete(listener)

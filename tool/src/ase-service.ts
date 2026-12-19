@@ -519,7 +519,9 @@ export default class ServiceCommand {
             /*  await the end of the programs of the pseudo-terminal sessions, as they else survive the
                 service when they ignore their hangup  */
             await ptyStopped
-            await usage.stop()
+            await usage.stop().catch((err: unknown) => {
+                this.log.write("error", `service: usage tracker stop failed: ${err instanceof Error ? err.message : String(err)}`)
+            })
             Service.clearPort(ctx, true)
             process.exit(0)
         }
@@ -567,11 +569,11 @@ export default class ServiceCommand {
             const level = bMethod === "tools/call" ? "info" : "debug"
             this.log.write(level, `mcp: ${request.method.toUpperCase()} ${request.path}${bodyInfo}`)
 
-            /*  refuse a tool call while the installed ASE code is no more the one loaded (as the tools
+            /*  refuse a tool call while the installed ASE code is no longer the one loaded (as the tools
                 the skills call differ from those of this service), while the MCP handshake and the tool
                 listing stay answered, so the agent tool keeps the service connected  */
             if (bMethod === "tools/call" && buildStale(built)) {
-                const id = (body as { id?: unknown }).id
+                const id    = (body as { id?: unknown }).id
                 const error = { code: ErrorCode.InternalError, message: OUTDATED_MSG }
                 return h.response({ jsonrpc: "2.0", id, error }).code(200)
             }
@@ -1139,3 +1141,4 @@ export default class ServiceCommand {
             })
     }
 }
+

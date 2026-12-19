@@ -107,7 +107,7 @@ export const manColumns: ManGroup[][] = [
     [ "task" ],
     [ "spec", "util", "artifact" ],
     [ "agent", "hook" ]
-].map((labels) => labels.map((label) => treeGroups.find((group) => group.label === label)!))
+].map((labels) => labels.flatMap((label) => treeGroups.filter((group) => group.label === label)))
 const placed = new Set(manColumns.flat())
 manColumns[manColumns.length - 1].push(...treeGroups.filter((group) => !placed.has(group)))
 export const manGroups: ManGroup[] = manColumns.flat()

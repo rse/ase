@@ -65,7 +65,7 @@ following procedure:
 
 2.  Render the custom dialog, collect the user input, and dispatch on the result:
 
-    1.  You *MUST* not output anything in this step.
+    1.  You *MUST* *NOT* output anything in this step.
 
         Set <text></text> (set to empty).
         Set <keys></keys> (set to empty).

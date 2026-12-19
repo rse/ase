@@ -579,7 +579,7 @@ export default class SpecCommand {
                     params[m[1]] = m[2]
                 }
                 const options = { schema: opts.schema === true, fetch: opts.fetch }
-                const text = await Spec.query(this.log, selector, params, output.format, undefined, options)
+                const text    = await Spec.query(this.log, selector, params, output.format, undefined, options)
                 if (output.output === "-")
                     await writeStdout(text)
                 else {

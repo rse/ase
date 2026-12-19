@@ -53,8 +53,8 @@ status `0`), and reported as `foreign` by `ase setup status`.
       `OTEL_LOGS_EXPORT_INTERVAL=5000` are added to (resp. updated in)
       the `env` object of `~/.claude/settings.json`.
 
-      If any of these variables is already set there, but points
-      neither to the URL nor carries the token of the *ASE* ingress, the
+      If any of these variables is already set there, but neither
+      points to the URL nor carries the token of the *ASE* ingress, the
       configuration is foreign and preserved; a non-object `env` is
       preserved, too.
     - `codex`:

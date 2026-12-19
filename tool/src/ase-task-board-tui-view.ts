@@ -374,7 +374,7 @@ const renderGroup = (ctx: ViewCtx, group: GroupSpec, g: number, width: number, h
             h(Text, cx("group-head", sel.g === g && "group-head-selected", dim && "dimmed"),
                 " ".repeat(left) + label + " ".repeat(rest - left)),
             ...group.lanes.map((lane, l) => {
-                const count = board.lanes.get(lane.status)?.length ?? 0
+                const count  = board.lanes.get(lane.status)?.length ?? 0
                 const picked = sel.g === g && sel.l === l
                 const color  = lane.active ? palette.accent : lane.kind === "terminal" ? palette.dim : palette.normal
                 const digits = [ ...String(count) ]
@@ -429,8 +429,8 @@ export const renderLanes = (ctx: BoardCtx) => {
     const shown  = fit.last - fit.first + 1
     const arrows = shown < total && !grown
     const group  = board.groups[sel.g]
-    const info   = grown ? `lane ${group.lanes[sel.l].status} of group ${group.title} grown · g shrinks` :
-        `groups ${fit.first + 1}–${fit.last + 1} of ${total} · ${arrows ? "←/→ scrolls" : "all visible"}` +
+    const info   = (grown ? `lane ${group.lanes[sel.l].status} of group ${group.title} grown · g shrinks` :
+        `groups ${fit.first + 1}–${fit.last + 1} of ${total} · ${arrows ? "←/→ scrolls" : "all visible"}`) +
         (surface.keys ? "" : " · ?: show key hints")
     const view   = { board, surface, sel, dim, carry, titles: surface.titles, scroll: { left: -1, right: -1 }, pulse, cardRef, laneRef, groupRef, agents, working }
 

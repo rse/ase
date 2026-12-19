@@ -240,6 +240,10 @@ orderedDocs.push(...cliDocs)
         const articles = (): HTMLElement[] =>
             Array.from(helpPane.querySelectorAll<HTMLElement>(".help-md"))
 
+        /*  the page id of an article: its DOM id without the "help-" prefix  */
+        const docId = (article: HTMLElement): string =>
+            article.id.slice("help-".length)
+
         /*  highlight the matching sidebar entry as active (white + bold).  */
         const markActive = (id: string) => {
             helpModal.querySelectorAll("nav [data-help-id]").forEach((b) => {
@@ -450,7 +454,7 @@ orderedDocs.push(...cliDocs)
         const collect = (keywords: string[], useFuzzy: boolean) => {
             const hits: { article: HTMLElement, id: string, variants: string[] }[] = []
             articles().forEach((article) => {
-                const id    = article.id.slice(5)
+                const id    = docId(article)
                 const text  = docText.get(id)!
                 const words = docWords.get(id)!
                 const variants: string[] = []
@@ -485,13 +489,13 @@ orderedDocs.push(...cliDocs)
             helpPane.classList.add("searching")
             /*  the vocabulary must be complete before the first keyword is
                 fuzzy-resolved against it, so index all articles up front.  */
-            articles().forEach((article) => { index(article, article.id.slice(5)) })
+            articles().forEach((article) => { index(article, docId(article)) })
             let hits = collect(keywords, false)
             const fuzzed = hits.length === 0
             if (fuzzed) hits = collect(keywords, true)
             const matched = hits.map((h) => h.id)
             articles().forEach((article) => {
-                article.classList.toggle("hidden", !matched.includes(article.id.slice(5)))
+                article.classList.toggle("hidden", !matched.includes(docId(article)))
             })
             hits.forEach((h) => { highlight(h.article, h.id, buildRE(keywords, h.variants)) })
             /*  reduce the sidebar to the matching skills, dropping the group
@@ -535,7 +539,7 @@ orderedDocs.push(...cliDocs)
             input.addEventListener("keydown", (event) => {
                 if (event.key !== "Enter") return
                 event.preventDefault()
-                go(articles()[0]?.id.slice(5) ?? "")
+                go(articles().map(docId)[0] ?? "")
                 const query = input.value.trim()
                 if (query === "") return
                 helpInput.value = query

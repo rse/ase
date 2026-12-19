@@ -154,7 +154,7 @@ class GiteaTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<Repo> imp
             const repo = loc !== undefined ? ` to repository "${loc.owner}/${loc.repo}"` : ""
             throw new Error(`Gitea denied access${repo} (HTTP ${String(err.status)}: ${message}) -- ` +
                 `the token of ${this.source} needs the scopes "write:issue" and "read:repository" ` +
-                "and write access to the repository (resp. its administration, for deleting a task)")
+                "and write access to the repository (resp. its administration, for deleting a task)", { cause: err })
         }
         throw new GiteaError(`Gitea request failed (HTTP ${String(err.status)}: ${message})`, err.status)
     }

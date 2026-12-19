@@ -972,3 +972,4 @@ export class RasterizeMCP {
         })
     }
 }
+

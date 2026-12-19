@@ -128,10 +128,10 @@ export const parseRelayURL = (value: string): RelayURL => {
     catch (_err: unknown) {
         throw unsupported()
     }
-    let p: RegExpExecArray | null
+    const p = /^(?:\/([^/]+))?$/.exec(url.pathname)
     if (url.hostname === "" || url.port === "" || url.username !== "" || url.password !== ""
         || url.hash !== "" || (url.search !== "" && !(secure && url.search === "?insecure"))
-        || (p = /^(?:\/([^/]+))?$/.exec(url.pathname)) === null)
+        || p === null)
         throw unsupported()
     let embedded: string | undefined
     try {

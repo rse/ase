@@ -426,9 +426,7 @@ export const modHelpCompose = () => {
         const repeat    = current.edit ? "" :
             /^([!/])\1$/.exec(key.text)?.[1] ?? (pending !== "" && key.text === pending ? pending : "")
         current.pending = !current.edit && repeat === "" && /^[!/]$/.test(key.text) ? key.text : ""
-        if (current.pending !== "")
-            return hold(current)
-        if (paged(key, current))
+        if (current.pending !== "" || paged(key, current))
             return hold(current)
         if (repeat === "/") {
             form = undefined

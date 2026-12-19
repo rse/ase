@@ -54,7 +54,7 @@ Procedure
         </template>
         </if>
 
-2.  **Perform Operation**:
+2.  **Perform Operation:**
 
     1.  Call the `ase_task_load(id: "<id/>", variant: "render")` tool
         of the `ase` MCP server -- if <getopt-option-full/> is `true`,

@@ -832,6 +832,7 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
     /*  on leaving the terminal board, suspend the chat  */
     React.useEffect(() => () => {
         current.current.chat?.stream.close()
+        current.current.chat?.term.dispose()
         if (timer.current !== null)
             clearTimeout(timer.current)
     }, [])
@@ -844,3 +845,4 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
 
 /*  the panes of the terminal board, as shared by its state, controller, and view  */
 export type TermPanes = ReturnType<typeof useTermPanes>
+

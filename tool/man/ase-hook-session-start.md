@@ -100,7 +100,8 @@ following steps:
 10. It writes the hook output payload to standard output: the session
     information as XML-style tags (`<ase-version>`, `<ase-version-hint>`,
     `<ase-plugin-root>`, `<ase-persona-style>`, `<ase-guidance-level>`,
-    `<ase-diagram-format>`, `<ase-diagram-probe>`, `<ase-user-id>`, `<ase-project-id>`, `<ase-project-boxing>`,
+    `<ase-diagram-format>`, `<ase-diagram-probe>`, `<ase-user-id>`,
+    `<ase-project-id>`, `<ase-project-boxing>`,
     `<ase-project-task-lifecycle>`,
     `<ase-project-task-default-source>`,
     `<ase-project-task-default-changeset>`,

@@ -196,8 +196,8 @@ draft for the changed plan, as `ase-task-prove --draft` and
     (via `--next`) to the downstream skill so an entire pipeline can
     be pre-scripted in one shot. Recognized tokens at this skill:
     `none` (default, interactive answer required), `DONE` (no next
-    step), `GRILL` (hand-over to `ase-task-grill`), `DRAFT`
-    (hand-over to `ase-task-implement --draft`), or `IMPLEMENT` (hand-over to
+    step), `GRILL` (hand-off to `ase-task-grill`), `DRAFT`
+    (hand-off to `ase-task-implement --draft`), or `IMPLEMENT` (hand-off to
     `ase-task-implement`). Example: `--next GRILL,DONE` hands the plan
     off to grilling and forwards `DONE` so grilling exits without asking.
 

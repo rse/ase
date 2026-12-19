@@ -28,7 +28,7 @@ export default class TaskBoardCommand {
         each carrying its own one-time login nonce in its fragment, the one to open with a short
         lifetime (a service running other ASE code is never restarted, as this would break the
         MCP connections of all agent sessions using it)  */
-    private async serviceURLs (open: boolean, task?: string): Promise<string[]> {
+    private async serviceURLs (opening: boolean, task?: string): Promise<string[]> {
         const { port, token } = await serviceEnsure(this.log, "board")
         const base = `http://${SERVICE_HOST}:${port}/task-board`
         const res  = await ofetch.raw<{ build?: string }>(`${base}/api/ping`,
@@ -49,7 +49,7 @@ export default class TaskBoardCommand {
         /*  obtain the one-time login nonces (except from a service without authentication
             or of older ASE code, which both persist no token and authenticate nothing)  */
         const url  = base + (task !== undefined ? `?task=${encodeURIComponent(task)}` : "")
-        const ttls = open ? [ undefined, NONCE_OPEN_MS ] : [ undefined ]
+        const ttls = opening ? [ undefined, NONCE_OPEN_MS ] : [ undefined ]
         if (token === null)
             return ttls.map(() => url)
         return Promise.all(ttls.map(async (ttl) => {

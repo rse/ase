@@ -4,7 +4,7 @@ argument-hint: "[--help|-h] [--count|-c <count>] [--ground|-G] <thesis>"
 description: >
     Challenge a thesis by playing "Devil's Advocate" (Latin: "Advocatus
     Diaboli"). Use when the user wants a thesis or statement
-    relentlessly challenged or criticised.
+    relentlessly challenged or criticized.
 user-invocable: true
 disable-model-invocation: false
 effort: xhigh
@@ -30,7 +30,7 @@ Play "Devil's Advocate"
 
 <objective>
 Play "Devil's Advocate" (Latin: "Advocatus Diaboli") by relentlessly
-challenging or criticising the thesis: <thesis><getopt-arguments/></thesis>
+challenging or criticizing the thesis: <thesis><getopt-arguments/></thesis>
 </objective>
 
 Determine the minimum number of *anti-theses* to surface: set <count/>
@@ -74,7 +74,7 @@ to <getopt-option-count/>; if <getopt-option-count/> is *non-numeric* or
 
     Reason on the thesis in <thesis/> by playing *Devil's Advocate*
     (Latin: *Advocatus Diaboli*) by relentlessly challenging or
-    criticising it with the help of the following tenets:
+    criticizing it with the help of the following tenets:
 
     -   **Steelmanning**:
         Attack the strongest ("steelman") interpretation of the

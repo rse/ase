@@ -69,7 +69,7 @@ anything.
 
     4.  *IMPLEMENTATION*: Aspects affecting any other
         implementation details, especially how <arg1/>
-        is realized in the code base. These aspects *CAN* be
+        is realized in the code base. These aspects *MAY* be
         clarified, as they shape technical inner details only.
 
     5.  *REGRESSION*: Aspects affecting the regression checks of

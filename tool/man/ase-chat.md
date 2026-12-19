@@ -30,7 +30,7 @@ named session, e.g. one which cannot be resumed anymore.
 
 With `--detachable`, the chat in a named session runs in a
 pseudo-terminal of the *ASE* service of the project (started on demand,
-see **ase-service**(1)), with the environment of **ase chat**, and the
+see `ase-service`(1)), with the environment of **ase chat**, and the
 terminal is attached to it, so
 
 - the chat is detached from with `Alt`+`X` (or by closing the
@@ -39,7 +39,7 @@ terminal is attached to it, so
 
 - a detachable chat can be attached to from several terminals at
   once (and, for a task chat, from the web board, see
-  **ase-task-board**(1)), where it has the size of the smallest of
+  `ase-task-board`(1)), where it has the size of the smallest of
   them, and
 
 - the detachable chats run in parallel.
@@ -60,10 +60,10 @@ resumable. The pseudo-terminal requires the optional dependency
 prebuilt binary for the platform and without build tools), only the
 chats without `--detachable` are available. The same holds for an
 *ASE* service without authentication (`project.service.auth` set to
-`none`, see **ase-config**(1)).
+`none`, see `ase-config`(1)).
 
-The chats about tasks of **ase-task-chat**(1) are chats in the named
-sessions `task:`*id*, and the board chats of **ase-task-board**(1) are
+The chats about tasks of `ase-task-chat`(1) are chats in the named
+sessions `task:`*id*, and the board chats of `ase-task-board`(1) are
 chats in the named sessions `board:`*name*, which hence both never
 clash with the other sessions named by the user. Both can also be
 given to `--session`, e.g. to attach to their detachable chats, where
@@ -97,7 +97,7 @@ given to `--session`, e.g. to attach to their detachable chats, where
 - \[`-i`|`--idle` *minutes*\]:
   The minutes without an attached terminal after which the started
   detachable chat ends, where `0` means never. Requires
-  `--detachable`. Default: `agent.chat.idle` of **ase-config**(1),
+  `--detachable`. Default: `agent.chat.idle` of `ase-config`(1),
   else `120`.
 
 - \[`-k`|`--kill`\]:
@@ -122,7 +122,7 @@ given to `--session`, e.g. to attach to their detachable chats, where
 
 - *per-user state directory*`/chat/`*project-basename*`.yaml`:
   The named sessions of each agent tool of the project, where the
-  per-user state directory is described in **ase**(1).
+  per-user state directory is described in `ase`(1).
 
 ## EXIT STATUS
 

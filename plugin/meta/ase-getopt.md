@@ -27,7 +27,7 @@ placeholders into the context as a side-effect.
     construct, whether the options are parsed *locally* (no MCP call) or
     *remotely* (via the MCP call in steps 3-7). This is a *hard branch*,
     not an optional optimization: when the <if/> branch is taken, steps
-    3-7 are *structurally unreachable* and you *MUST NOT* call the
+    3-7 are *structurally unreachable* and you *MUST* *NOT* call the
     `ase_getopt` MCP tool under any circumstances.
 
     In particular, a <getopt-args/> containing `-h` or `--help` always

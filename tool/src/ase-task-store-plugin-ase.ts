@@ -310,8 +310,7 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
         return true
     }
 
-    /*  the task plan file of a project and the lifecycle model its
-        legacy content is normalized against  */
+    /*  the task plan file of a project  */
     private file (prjId: string, taskId: string): string {
         return path.join(this.dir(prjId), `TASK-${taskId}.md`)
     }
@@ -368,6 +367,8 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
         }
         return { ...plan, attachment }
     }
+
+    /*  the lifecycle model the legacy content of the task plans of a project is normalized against  */
     private async model (prjId: string): Promise<TaskFormat.TaskLifecycle> {
         const name = (await this.projectOf(this.dir(prjId))).lifecycle
         return Object.hasOwn(TaskFormat.taskLifecycles, name) ? TaskFormat.taskLifecycles[name] : TaskFormat.taskLifecycles[this.lifecycle]

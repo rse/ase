@@ -799,7 +799,8 @@ Procedure
         `ase_task_load(id: "<ase-task-id/>", tag: true)` tool of the
         `ase` MCP server -- keeping <task-tag/> as the entity tag of the
         plan <task-content/> is based on, so the save below still merges
-        all other changes made meanwhile -- and set the `Effort:` frontmatter key of <task-content/> to the one
+        all other changes made meanwhile -- and set the `Effort:`
+        frontmatter key of <task-content/> to the one
         of the loaded plan -- *replacing* it, *creating* it at its
         position in the key order of the plan <format/>, or *removing*
         it if the loaded plan carries none -- changing *nothing else* of

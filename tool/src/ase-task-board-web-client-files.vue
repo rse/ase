@@ -48,3 +48,4 @@ const drop = (ev: DragEvent) => {
     uploadFiles(Array.from(ev.dataTransfer?.files ?? []))
 }
 </script>
+

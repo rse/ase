@@ -196,8 +196,9 @@ task which fails even after its retries is retried in the background
 with a growing delay.
 
 A *request* agent (`editor`, `estimator` and `researcher` in the mode
-`request`, and every definition of `--type request`) instead processes the prompt requests attached to tasks in
-any lifecycle status (see `ase task request` in `ase-task-request`(1),
+`request`, and every definition of `--type request`) instead processes
+the prompt requests attached to tasks in any lifecycle status (see
+`ase task request` in `ase-task-request`(1),
 `ase-agent-editor`(1), and `ase-agent-researcher`(1)).
 
 An *unclaimed* phase agent (`estimator` in the mode `phase`, and every definition of
@@ -248,12 +249,12 @@ with the environment variable `ASE_HEADLESS=true` and without any
 standard input, i.e., via
 
 - `claude` \[`--add-dir` *dir* ...\] \[`--model` *model*\]
-  \[`--advisor` *advisor*\] `--max-budget-usd` *usd* `-p
+  \[`--advisor` *advisor*\] \[`--max-budget-usd` *usd*\] `-p
   --output-format stream-json --verbose --disallowedTools AskUserQuestion
   --permission-mode auto --permission-prompts none` *prompt*,
 
 - `copilot` \[`--add-dir` *dir* ...\] \[`--model` *model*\]
-  `--max-ai-credits` *credits*
+  \[`--max-ai-credits` *credits*\]
   `--allow-all-tools --no-ask-user --no-color --output-format json -p`
   *prompt*, resp.
 
@@ -265,7 +266,8 @@ being prompted for, where *model* is the model of `--model` (none for
 the default model of the agent tool), where *advisor* is the advisor
 model of `--advisor` (none for the advisor model configured in the
 agent tool, if any), where *usd* resp. *credits* (of
-$0.01 each, rounded up) is the budget of `--budget`, and where each
+$0.01 each, rounded up) is the budget of `--budget` (none without a
+cost cap), and where each
 additional directory a skill needs
 access to besides its working directory is granted through an
 additional `--add-dir` *dir*. A skill *prompt* is `/`*skill* *args*
@@ -660,9 +662,10 @@ The sub-commands of every agent kind *agent* are:
   The run lock (a directory, refreshed periodically and considered stale
   after 30 seconds without refresh) and the run record (process id, process
   start time, and claimed tasks) of each agent process of agent *kind*
-  (`rebooter`, `condenser`, `griller`, `implementer`, `qualifier`, `integrator`,
-  `editor`, `estimator`, or `researcher`, resp. `tag-`*word* per tag `ase-agent-`*word* of the
-  agents of the definition kinds and of `adhoc`), where *store-hash* is
+  (`rebooter`, `condenser`, `griller`, `implementer`, `qualifier`,
+  `integrator`, `editor`, `estimator`, or `researcher`, resp. `tag-`*word*
+  per tag `ase-agent-`*word* of the agents of the definition kinds and of
+  `adhoc`), where *store-hash* is
   the first 12 hex digits of the SHA-1 digest of the identity of the
   task store.
 

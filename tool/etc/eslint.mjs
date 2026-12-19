@@ -68,7 +68,7 @@ export default [
         languageOptions: {
             ecmaVersion: 2022,
             sourceType:  "module",
-            parser: parserTS,
+            parser:      parserTS,
             parserOptions: {
                 ecmaFeatures: {
                     jsx: false
@@ -89,7 +89,7 @@ export default [
         languageOptions: {
             ecmaVersion: 2022,
             sourceType:  "module",
-            parser: parserVue,
+            parser:      parserVue,
             parserOptions: {
                 parser:              parserTS,
                 extraFileExtensions: [ ".vue" ]

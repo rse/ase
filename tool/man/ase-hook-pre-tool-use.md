@@ -46,8 +46,21 @@ the user is not prompted for it, if it is one of the following:
   `ase-docs-proofread` is recorded as active in the internal session
   state of the session.
 
-On approval, the handler writes the decision `permissionDecision:
-allow` with a human-readable `permissionDecisionReason` to standard
+Beforehand, it denies the invocation (with the reason fed back to the
+model) if it is one of the following:
+
+- a shell command printing *ASE* skill output (like
+  `echo '⧉ **ASE**: ...'`), but not one writing it into a file, as a
+  tool result is not shown to the user;
+
+- for `claude` only, a re-invocation of the *ASE* skill already loaded
+  in the current turn of the main agent with identical arguments and
+  without file or task changes since its load (except for the
+  hand-offs of the skills with internal `--int-*` options).
+
+On approval resp. denial, the handler writes the decision
+`permissionDecision: allow` resp. `deny` with a human-readable
+`permissionDecisionReason` to standard
 output, nested in `hookSpecificOutput` (`claude`), resp. as top-level
 fields (`copilot`). Otherwise, it stays silent and hence defers to the
 regular permission flow of the agent tool.

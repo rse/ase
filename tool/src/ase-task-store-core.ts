@@ -576,19 +576,19 @@ export class TaskStoreCore {
             const { lifecycle } = await this.project(prjId)
             this.validateId("task", taskId)
             const revision = ifMatch !== undefined ? await this.store.taskRevision(prjId, taskId) : undefined
-            const prev   = await this.load(prjId, taskId)
-            const full   = ifMatch !== undefined && prev !== null && taskTagFull(prev) === ifMatch
+            const prev     = await this.load(prjId, taskId)
+            const full     = ifMatch !== undefined && prev !== null && taskTagFull(prev) === ifMatch
             if (ifMatch !== undefined && !full && (prev === null || taskTag(prev) !== ifMatch))
                 throw problem(412, `task "${taskId}" was ${prev === null ? "deleted" : "changed"} meanwhile in project "${prjId}"`)
             if (createOnly && prev !== null)
                 throw problem(412, `task "${taskId}" already exists in project "${prjId}"`)
-            let plan     = TaskFormat.bindEffort(this.validatePlan(taskId, raw))
+            let plan       = TaskFormat.bindEffort(this.validatePlan(taskId, raw))
             if (!full)
                 plan = prev !== null ? TaskFormat.keepUsage(plan, prev) : TaskFormat.withoutUsage(plan)
-            const from   = prev !== null ? TaskFormat.taskStatus(prev.header, lifecycle) : lifecycle.initial
-            const status = TaskFormat.taskStatus(plan.header, lifecycle)
+            const from     = prev !== null ? TaskFormat.taskStatus(prev.header, lifecycle) : lifecycle.initial
+            const status   = TaskFormat.taskStatus(plan.header, lifecycle)
             this.checkStatus(lifecycle, from, status)
-            const result = await this.store.taskSave(prjId, taskId, plan, revision)
+            const result   = await this.store.taskSave(prjId, taskId, plan, revision)
             if (result === "changed")
                 throw problem(412, `task "${taskId}" was changed meanwhile in project "${prjId}"`)
             if (result === "created")
@@ -626,7 +626,7 @@ export class TaskStoreCore {
                     newId = raw.id
             }
             const revision = await this.store.taskRevision(prjId, taskId)
-            const plan = await this.load(prjId, taskId)
+            const plan     = await this.load(prjId, taskId)
             if (plan === null)
                 throw problem(404, `no task "${taskId}" in project "${prjId}"`)
             const from = TaskFormat.taskStatus(plan.header, lifecycle)

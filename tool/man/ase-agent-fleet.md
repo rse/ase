@@ -85,8 +85,9 @@ members) or `ase agent fleet stop`.
   (with all its options commented out, so they fall back to
   `project.relay.url`, `project.relay.crt`, and `project.relay.key`),
   the section `default` (with `tool`, `parallel: 1`, and `timeout: 60m`,
-  plus `model`, `advisor`, `budget`, `repo`, and `tempdir` commented out), the edit request agent
-  `editor`, the effort estimation agent `estimator` (mode `phase`,
+  plus `model`, `advisor`, `budget`, `repo`, and `tempdir` commented
+  out), the edit request agent `editor`, the effort estimation agent
+  `estimator` (mode `phase`,
   estimating the planned tasks, i.e., the `OPEN` tasks for `solo`, the
   `PLANNING` tasks for `team`, and the `PLANNED` tasks for `enterprise`,
   intended for the final estimation), a commented-out effort estimation

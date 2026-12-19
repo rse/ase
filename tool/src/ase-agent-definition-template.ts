@@ -27,7 +27,7 @@ const placeholders = [
     without nested conditionals in <text>), and "{{" and "}}" for literal braces, keeping
     all other text verbatim  */
 export const parseTemplate = (spec: string, option: string, type: DefinitionType, params: string[]): Template => {
-    const fail = (msg: string): never => {
+    const fail: (msg: string) => never = (msg) => {
         throw new Error(`agent: option "--${option}": ${msg}`)
     }
     const names    = new Set<string>()
@@ -72,21 +72,21 @@ export const parseTemplate = (spec: string, option: string, type: DefinitionType
                 const m = /^\{\?(key:[A-Za-z][A-Za-z0-9-]*|param:[A-Za-z][A-Za-z0-9_-]*|[a-z][a-z-]*)(?:=([^:}]*))?:/.exec(spec.slice(i))
                 if (m === null)
                     fail(`invalid conditional at position ${i + 1} (expected "{?<name>:<text>}" or "{?<name>=<value>:<text>}")`)
-                const cond = known(m![1])
+                const cond = known(m[1])
                 const at   = i
-                i += m![0].length
+                i += m[0].length
                 flush()
-                nodes.push({ cond, equals: m![2] ?? null, body: parse(at, m![2] === undefined ? cond : "") })
+                nodes.push({ cond, equals: m[2] ?? null, body: parse(at, m[2] === undefined ? cond : "") })
             }
             else if (spec[i] === "{") {
                 const m = /^\{(key:[A-Za-z][A-Za-z0-9-]*|param:[A-Za-z][A-Za-z0-9_-]*|[a-z][a-z-]*)\}/.exec(spec.slice(i))
                 if (m === null)
                     fail(`invalid placeholder at position ${i + 1} (use "{{" for a literal brace)`)
                 flush()
-                nodes.push({ name: known(m![1]) })
-                if (m![1] !== guard)
-                    required.add(m![1])
-                i += m![0].length
+                nodes.push({ name: known(m[1]) })
+                if (m[1] !== guard)
+                    required.add(m[1])
+                i += m[0].length
             }
             else
                 text += spec[i++]

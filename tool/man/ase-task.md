@@ -317,6 +317,10 @@ id `default` always conforms).
   The repositories of the issue tracker task stores already warned
   about.
 
+## EXIT STATUS
+
+The group command without a sub-command exits with status `1`.
+
 ## EXAMPLES
 
 ```sh

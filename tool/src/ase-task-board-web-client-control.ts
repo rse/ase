@@ -164,7 +164,7 @@ const openAssign = async (id: string) => {
         name = (res.plan.keys.find(([ k ]) => k === "Assignee")?.[1] ?? "").trim()
 
         /*  never open the popup over another one opened meanwhile  */
-        if (confirmDel.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null || newChat.value !== null)
+        if (confirmDel.value !== null || confirmFile.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null || newChat.value !== null)
             return
     }
     assign.value = { id, name, typed: "" }
@@ -247,7 +247,7 @@ const openPrompt = async (id: string) => {
         text ??= res.prompt
 
         /*  never open the popup over another one opened meanwhile  */
-        if (confirmDel.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null || newChat.value !== null)
+        if (confirmDel.value !== null || confirmFile.value !== null || transfer.value !== null || assign.value !== null || prompt.value !== null || newChat.value !== null)
             return
     }
     prompt.value = { id, text, name: null }
@@ -374,7 +374,6 @@ const submitRequest = async (p: { id: string, text: string, name: string }) => {
     }
     else {
         requestDrafts.delete(p.id)
-        actionError.value = null
         notify(`"${p.name.trim()}" of task "${p.id}" requested`)
     }
 }
@@ -394,7 +393,6 @@ export const copyLoginURL = async () => {
     }
     const url   = `${window.location.origin}${window.location.pathname}${window.location.search}#nonce=${res.nonce}`
     const valid = `valid once, for ${Math.round(res.ttl / 60000)} minutes`
-    actionError.value = null
     try {
         await navigator.clipboard.writeText(url)
         notify(`login URL for another browser copied to clipboard (${valid})`)
@@ -430,7 +428,7 @@ export const cycleTheme = () => {
         else
             localStorage.setItem(themeKey, theme)
     }
-    catch (_err: unknown) {
+    catch {
         /*  not remembered  */
     }
     notify(`theme: ${theme}`)
@@ -460,7 +458,6 @@ export const submitPrompt = async () => {
     }
     else {
         promptDrafts.delete(p.id)
-        actionError.value = null
         notify(`edit of task "${p.id}" requested`)
     }
 }

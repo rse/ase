@@ -758,10 +758,10 @@ export class Skills {
         staleMonths: number,
         smallScope:  boolean
     ): number {
-        const d = typeof downloads === "number" ? downloads + 1 : 1
-        const s = typeof stars     === "number" ? stars     + 1 : 1
-        const cMs = created !== "" ? Date.parse(created) : NaN
-        const uMs = updated !== "" ? Date.parse(updated) : NaN
+        const d          = typeof downloads === "number" ? downloads + 1 : 1
+        const s          = typeof stars     === "number" ? stars     + 1 : 1
+        const cMs        = created !== "" ? Date.parse(created) : NaN
+        const uMs        = updated !== "" ? Date.parse(updated) : NaN
         const now        = Date.now()
         const msPerDay   = 1000 * 60 * 60 * 24
         const halfLife   = 365 / 2
@@ -902,3 +902,4 @@ export class SkillsMCP {
         }, async (args) => mcpJsonResult(() => Skills.productSum(args.matrix)))
     }
 }
+

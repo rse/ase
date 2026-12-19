@@ -291,8 +291,8 @@ export default class TaskCommand {
                 if (!process.stdout.isTTY)
                     await writeStdout(text)
                 else {
-                    const pager = process.env.PAGER ?? "more"
-                    execaSync(pager, { shell: true, input: text, stdout: "inherit", stderr: "inherit" })
+                    const pager = process.env.PAGER?.trim() ?? ""
+                    execaSync(pager !== "" ? pager : "more", { shell: true, input: text, stdout: "inherit", stderr: "inherit" })
                 }
             })
 

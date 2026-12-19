@@ -446,6 +446,16 @@ ChangeLog
     and shows a missing EPSS score resp. KEV entry of such a source as "unknown (source could not
     be queried)" instead of the misleading "not scored" resp. "not listed" (issue #188).
 
+-   BUGFIX [code]: Lint Corrections of Behavior in Tool, Plugin, and Pages
+    Chat bar glyphs are no longer garbled on resize, `ase task view` ignores a blank `$PAGER`, the
+    service exits cleanly on a failing usage tracker stop, the boards neither open popups over a
+    file confirmation nor leak terminals and retry timers, and `ase-help-skill` lists `ase-task-file`.
+
+-   CLEANUP [code, docs]: Further Lint Corrections Across Tool, Plugin, and Pages
+    Alignment, wrapping, naming, typing, and dead-code cleanups, missing trailing blank lines,
+    drifted comments and manual pages (stop and pre-tool-use hooks, agent budget flags) fixed,
+    and American spellings and a uniform `*MUST* *NOT*` emphasis in the skills and meta files.
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop

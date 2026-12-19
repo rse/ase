@@ -33,9 +33,9 @@ alone and the command exits with status `1`.
   port and on the preferred port `project.service.port` by its process
   id, even if its token is unknown (e.g., of a service whose persisted
   port and token got lost): first with `SIGTERM`, letting it stop
-  gracefully, and after 5 seconds with `SIGKILL`. A port answered by a foreign service, or by a service
-  of an *ASE* version not yet reporting its process id, is reported and
-  left alone.
+  gracefully, and after 5 seconds with `SIGKILL`. A port answered by a
+  foreign service, or by a service of an *ASE* version not yet reporting
+  its process id, is reported and left alone.
 
 ## FILES
 

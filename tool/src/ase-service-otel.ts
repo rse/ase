@@ -222,8 +222,8 @@ export class UsageTracker {
     }
 
     /*  stop the tracker (on the stopping of the service): stop its periodic activities and
-        its task store subscription, release the OTLP ingress, and complete the persisting of the journal (including
-        any still deferred one)  */
+        its task store subscription, release the OTLP ingress, and complete the persisting
+        of the journal (including any still deferred one)  */
     async stop (): Promise<void> {
         for (const timer of this.timers)
             clearInterval(timer)
@@ -299,9 +299,10 @@ export class UsageTracker {
     async assign (id: string, assignee: string, session: string): Promise<AssignResult> {
         Task.validateSession(session)
         const self = userId()
-        if (assignee.trim() === "")
+        const name = assignee.trim()
+        if (name === "")
             throw new Error("usage: empty assignee (use \"none\" to unassign)")
-        const to   = assignee.trim() === "me" ? self : assignee.trim()
+        const to   = name === "me" ? self : name
 
         /*  (keep the session out of the adoptions meanwhile, and let an assignment to oneself
             settle the adoption of its active task, as the explicit assignment takes precedence)  */
@@ -353,8 +354,7 @@ export class UsageTracker {
                     if (a.session === session && a.until === null)
                         delete a.implicit
             }
-            if (w !== undefined)
-                this.touch(w, now, now, this.idleMs())
+            this.touch(w, now, now, this.idleMs())
             if (telemetryEndpoint(this.log, false).token === "")
                 notice = "telemetry is not activated (run \"ase setup telemetry activate\"), so no usage is accounted"
         }
@@ -916,3 +916,4 @@ export class UsageTracker {
         }
     }
 }
+

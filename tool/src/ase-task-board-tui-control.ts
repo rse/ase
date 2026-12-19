@@ -546,10 +546,10 @@ const handlePromptKey = (ctx: BoardCtx, prompt: NonNullable<BoardCtx["prompt"]>,
     }
     if (prompt.request !== null && prompt.focus === "name") {
         /*  type the request name of a request by prompt: RETURN switches to the prompt (resp. to
-            the request button if the prompt is ignored), the
-            up/down arrows cycle through the suggested request names of the drop-down (matching
-            the request name as last typed), BACKSPACE removes the last character, and all
-            other input of letters, digits, and dashes is appended (lower-cased)  */
+            the request button if the prompt is ignored), the up/down arrows cycle through the
+            suggested request names of the drop-down (matching the request name as last typed),
+            BACKSPACE removes the last character, and all other input of letters, digits, and
+            dashes is appended (lower-cased)  */
         const request = prompt.request
         const choices = requestChoices(request)
         const name    = (value: string, typed = value) => setPrompt({ ...prompt, request: { ...request, name: value, typed } })
@@ -571,12 +571,11 @@ const handlePromptKey = (ctx: BoardCtx, prompt: NonNullable<BoardCtx["prompt"]>,
         (under the kitty keyboard protocol only), Alt+RETURN (under the kitty keyboard
         protocol, or where the terminal sends it as ESC+RETURN, e.g. with "Option as Meta"
         on macOS), and Ctrl+J (in every terminal, as a plain linefeed without the kitty
-        keyboard protocol) insert a newline,
-        the left/right arrows move the cursor by one character, HOME/END move it
-        to the start/end, BACKSPACE removes the character before the cursor, DELETE
-        removes the character at the cursor, and all other input (also pasted text,
-        with its newlines kept and its other control characters turned into spaces)
-        is inserted at the cursor  */
+        keyboard protocol) insert a newline, the left/right arrows move the cursor by one
+        character, HOME/END move it to the start/end, BACKSPACE removes the character before
+        the cursor, DELETE removes the character at the cursor, and all other input (also
+        pasted text, with its newlines kept and its other control characters turned into
+        spaces) is inserted at the cursor  */
     const chars  = [ ...prompt.text ]
     const pos    = Math.max(0, Math.min(prompt.pos, chars.length))
     const insert = (text: string) => {
@@ -928,9 +927,10 @@ const handleLaneKey = (ctx: BoardCtx, input: string, key: Key): void => {
                 setNotice("only a lane with a maximized neighbor lane can be resized")
             else {
                 /*  move the line between both lanes (as rendered by "renderGroup"), keeping both at
-                    least at 7 lines (so their titles never vanish), and derive the weights of all maximized lanes of the phase from
-                    their resulting lines above the minimum, raised slightly, which the distribution
-                    of "splitHeight" by the largest fractional parts then reproduces exactly  */
+                    least at 7 lines (so their titles never vanish), and derive the weights of all
+                    maximized lanes of the phase from their resulting lines above the minimum,
+                    raised slightly, which the distribution of "splitHeight" by the largest
+                    fractional parts then reproduces exactly  */
                 const free = boardH - 1 - min.filter((m) => m).length * 3
                 const rows = splitHeight(free, group.lanes.map((lane, i) => min[i] ? 0 : laneWeight(surface, lane)), 3)
                 const step = plus ? 1 : -1

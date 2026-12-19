@@ -22,7 +22,7 @@ export type PtyRun = {
 
 /*  a color of a cell (an ANSI color index, "#rrggbb", or null for the default one) as understood by
     Ink, and the recoloring of the foreground and background colors of a cell (with its reverse video)  */
-const inkColor = (color: number | string | null): string | undefined =>
+const inkColor = (color: PtyColor): string | undefined =>
     typeof color === "number" ? `ansi256(${color})` : color ?? undefined
 type PtyColor = number | string | null
 export type PtyRecolor = (fg: PtyColor, bg: PtyColor, inverse: boolean) => [ string | undefined, string | undefined ]
@@ -270,3 +270,4 @@ export class PtyTerm {
         this.term.dispose()
     }
 }
+

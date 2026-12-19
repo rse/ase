@@ -108,8 +108,6 @@ export class KV {
         else if (c.command === "get") {
             if (c.key === undefined)
                 throw new Error("missing `key`")
-            if (!KV.has(c.key))
-                return ""
             const val = KV.get(c.key)
             return val === undefined ? "" : JSON.stringify(val)
         }
@@ -250,3 +248,4 @@ export class KVMCP {
         })
     }
 }
+

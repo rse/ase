@@ -351,8 +351,7 @@ export const compareIds = (a: string, b: string): number =>
 /*  the task id of a task text: the value of the "Id:" key of its frontmatter,
     or the empty string if absent  */
 export const taskTextId = (text: string): string => {
-    const fm = /^---\r?\n([\s\S]*?\r?\n)---\r?\n/.exec(text)
-    return fm === null ? "" : (/^Id:[ \t]*(.*)$/m.exec(fm[1])?.[1].trim() ?? "")
+    return parseFront(text)?.keys.get("Id") ?? ""
 }
 
 /*  the fixed value of the "Type" frontmatter key  */

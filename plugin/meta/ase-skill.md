@@ -112,12 +112,12 @@ Skill Sequential Processing
     tool).
 
 -   *IMPORTANT*: You *MUST* *strictly sequentially* execute every <step/> in
-    a <flow/>. You *MUST* not implicitly skip any <step/> during
+    a <flow/>. You *MUST* *NOT* implicitly skip any <step/> during
     processing, unless you were explicitly requested to do this or the
     step is configured to be a conditional step!
 
 -   *IMPORTANT*: You *MUST* *strictly sequentially* execute every numbered
-    item in a <step/>. You *MUST* not implicitly skip any numbered item during
+    item in a <step/>. You *MUST* *NOT* implicitly skip any numbered item during
     processing, unless you were explicitly requested to do this!
 
 -   *IMPORTANT*: For any <step/> that specifies an *agent* in its

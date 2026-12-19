@@ -89,7 +89,7 @@ You *MUST* honor the following hints on this *task* format:
     the "backmatter" or the end of the file. If one of them is missing, add it
     back. This trailing empty line is required for the Markdown "body" *only*.
 
--   As `---` lines start the blocks, the *body* *MUST NOT* contain a line
+-   As `---` lines start the blocks, the *body* *MUST* *NOT* contain a line
     consisting of just `---` outside a fenced code block, as it could be read
     as the start of the "backmatter" -- use `***` for a Markdown horizontal
     rule instead. Inside a fenced code block, `---` lines are fine, but every
@@ -122,8 +122,8 @@ You *MUST* honor the following hints on this *task* format:
     timestamp when this task plan was created. The <timestamp-modified/>
     of the `Modified` frontmatter key is the timestamp when the *body*
     of this task plan was last modified: a change to *frontmatter* keys
-    only (like `Status` or `Changeset`) or to the *backmatter* only *MUST
-    NOT* refresh it. Both use an ISO-style format value. The value of
+    only (like `Status` or `Changeset`) or to the *backmatter* only *MUST*
+    *NOT* refresh it. Both use an ISO-style format value. The value of
     both has to be determined by a call to the `ase_timestamp(format:
     "yyyy-LL-dd HH:mm")` tool of the `ase` MCP server, using the `text`
     field of its response.

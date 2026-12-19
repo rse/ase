@@ -194,9 +194,9 @@ severity is still grilled by a later run with a lower severity.
     pre-scripted in one shot. Recognized tokens at this skill: `none`
     (default, interactive answer required), `DONE` (no next step),
     `GRILL` (re-grilling via `ase-task-grill --force` with the same
-    grilling options), `EDIT` (hand-over to `ase-task-edit`),
-    `IMPLEMENT` (hand-over to `ase-task-implement`), or `DRAFT`
-    (hand-over to `ase-task-implement --draft`).
+    grilling options), `EDIT` (hand-off to `ase-task-edit`),
+    `IMPLEMENT` (hand-off to `ase-task-implement`), or `DRAFT`
+    (hand-off to `ase-task-implement --draft`).
 
 ##  ARGUMENTS
 

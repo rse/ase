@@ -332,7 +332,7 @@ export class PtyClient {
                     return
                 }
                 const { output, ...shrunk } = bar.resize(size.cols, size.rows)
-                process.stdout.write(output)
+                process.stdout.write(Buffer.from(output, "latin1"))
                 stream.resize(shrunk.cols, shrunk.rows)
             }
 

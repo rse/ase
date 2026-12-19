@@ -1,4 +1,4 @@
-# ase-man(1) -- Browse the internally shipped manual pages
+# ase-man(1) -- Browse the Internally Shipped Manual Pages
 
 ## SYNOPSIS
 

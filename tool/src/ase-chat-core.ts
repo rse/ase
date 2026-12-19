@@ -447,3 +447,4 @@ export const killChat = async (log: Log, tool: Tool, session: string): Promise<b
         return false
     return client.kill(chatKey(tool, session))
 }
+

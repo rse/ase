@@ -119,3 +119,4 @@ export const confineColors = (svg: string, palette: string[]): string => {
         .replace(/(\s(?:fill|stroke|color|stop-color|flood-color|lighting-color)=")([^"]*)(")/g,
             (_, open: string, value: string, close: string) => `${open}${nearest(value)}${close}`)
 }
+

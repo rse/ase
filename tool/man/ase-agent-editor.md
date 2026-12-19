@@ -83,9 +83,9 @@ further dispatching.
 
 On its start, the editor marks the requests left in
 `kind="edit-running"` by any terminated editor process of the same user
-on the same host (whose process is no longer alive) as failed (`kind="edit-failed"`), and restores the
-previous assignees of their tasks. See `ase-agent`(1) for the common
-mechanics of all agents.
+on the same host (whose process is no longer alive) as failed
+(`kind="edit-failed"`), and restores the previous assignees of their
+tasks. See `ase-agent`(1) for the common mechanics of all agents.
 
 ## OPTIONS
 
@@ -234,8 +234,8 @@ All other options belong to the sub-commands (see **COMMANDS**).
 
     - \[`--state-incoming` *state*\]: The state of the tasks to claim
       (mandatory for `phase`, repeatable with `--unclaimed` or
-      `--state-activity` only). Built-in: not set. Not allowed, as the editor is of type
-      `request`.
+      `--state-activity` only). Built-in: not set. Not allowed, as the
+      editor is of type `request`.
 
     - \[`--state-activity` *state*\]: The state of a task during its
       processing. Generic default: the incoming state. Built-in: not

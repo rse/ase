@@ -607,7 +607,7 @@ const createRenderers = (ctx: RenderCtx): Record<string, () => void> => {
         /*  ==== VERSIONS ====  */
         V: () => {
             const toolVersion = data.version ?? ""
-            const aseVersion  = pkg.version  ?? ""
+            const aseVersion  = pkg.version
             let version = ""
             if (toolVersion !== "")
                 version += `${tool}/${toolVersion}`
@@ -731,8 +731,8 @@ export default class StatuslineCommand {
                     once per run and only when first requested by a renderer (or by the
                     post-loop tmux publish for the Config cascade)  */
                 const getSession = memoize((): string => data.session_id ?? "unknown")
-                const getCfg = memoize((): StatuslineCfg => probeConfig(this.log, getSession()))
-                const getModel = memoize((): { name: string, effort: string } => {
+                const getCfg     = memoize((): StatuslineCfg => probeConfig(this.log, getSession()))
+                const getModel   = memoize((): { name: string, effort: string } => {
                     const display = data.model?.display_name ?? ""
 
                     /*  under GitHub Copilot CLI the reasoning effort is only available as

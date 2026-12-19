@@ -19,9 +19,10 @@ export type Carry = { id: string, from: string, targets: Set<string> }
 /*  the read dialog: its task, its selected tab, its first visible tab, and the scroll offsets of its tabs  */
 export type DialogState = { id: string, tab: number, first: number, scrolls: Record<number, number> }
 
-/*  the confirmation popup: of a task deletion, resp. of restoring the draft of a task plan which
-    failed to save earlier (under the empty id for a new task), with its selected button (the
-    "delete" resp. "restore" one, else the "cancel" resp. "discard" one)  */
+/*  the confirmation popup: of a task deletion, of a file deletion (of the file <name>), resp. of
+    restoring the draft of a task plan which failed to save earlier (under the empty id for a new
+    task), with its selected button (the "delete" resp. "restore" one, else the "cancel" resp.
+    "discard" one)  */
 export type Confirm = { kind: "delete" | "draft" | "file", id: string, yes: boolean, name?: string }
 
 /*  the prompt popup of a task: its prompt with the cursor position, its focused field (the

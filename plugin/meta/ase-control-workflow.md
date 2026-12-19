@@ -54,12 +54,11 @@ Workflow Control Flow Constructs
     anything else.
 
 -   *IMPORTANT*: You *MUST* honor the following control flow construct:
-    <agent-consolidation [group=<agent-group/>]/>:
+    <agent-consolidation/>:
 
     This specifies the merging of all the Git WorkTrees created by the
-    <agent/> calls which either are identified with the unique group
-    <agent-group/> or occur in the last <parallel/> section
-    of the context. After merging a single Git WorkTree, remove the Git
+    <agent/> calls which occur in the last <parallel/> section of the
+    context. After merging a single Git WorkTree, remove the Git
     WorkTree.
 
 -   *IMPORTANT*: You *MUST* honor the following control flow construct:

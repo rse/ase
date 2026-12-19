@@ -21,9 +21,10 @@ task id via the `ase_task_id` MCP tool.
 -   *id*:
     The new task id to activate (characters `A-Z`, `a-z`, `0-9`, `#`,
     `_`, and `-`, but not starting with `_` or `-`). If omitted, the
-    currently active task id is reported. An id not conforming to the task id scheme of the
-    project (`project.task.idscheme`: `slug[:<words>]`, `seq[:<template>]`,
-    `flex[:<template>]`, or `any`) is accepted, but noticed.
+    currently active task id is reported. An id not conforming to the
+    task id scheme of the project (`project.task.idscheme`:
+    `slug[:<words>]`, `seq[:<template>]`, `flex[:<template>]`, or `any`)
+    is accepted, but reported with a notice.
 
 ##  SCENARIOS
 

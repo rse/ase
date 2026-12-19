@@ -304,7 +304,7 @@ export class Task {
                         if (TaskFormat.isElided(att.data))
                             throw new Error(`task: attach ${i + 1} is an elision marker, not a payload`)
                         const at   = plan.attachment.findLastIndex((a) => a.Type === att.type)
-                        const old  = at >= 0 ? { ...plan.attachment[at] } : {} as API.TaskAttachment
+                        const old: API.TaskAttachment = at >= 0 ? { ...plan.attachment[at] } : {}
                         const next: API.TaskAttachment = {
                             ...old, Type: att.type, Created: old.Created ?? now, Modified: now, Data: att.data
                         }

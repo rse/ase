@@ -1,6 +1,6 @@
 ---
 name: optimizer
-argument-hint: "[-i <id>] <context>"
+argument-hint: "[--id|-i <id>] <context>"
 description: >
     Resolve problems.
 user-invocable: true

@@ -1,4 +1,5 @@
 #!/bin/sh
+cd "$(dirname "$0")" || exit 1
 npx playwright install
 npx -y gh-star-gif \
     https://github.com/rse/ase \

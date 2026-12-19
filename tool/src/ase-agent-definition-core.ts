@@ -96,7 +96,8 @@ const resolveParams = (decls: Record<string, ParamDecl>, specs: string[]): Recor
         else if (!Object.hasOwn(decls, m[1]))
             failOption("params", `unknown parameter "${m[1]}" ` +
                 (declared !== "" ? `(expected ${declared})` : "(the definition declares no parameters)"))
-        params[m![1]] = m![2]
+        else
+            params[m[1]] = m[2]
     }
     for (const [ name, decl ] of Object.entries(decls)) {
         const value = params[name]
@@ -127,7 +128,8 @@ const resolveStates = (
         const m = /^([A-Z]+)=([A-Z]+)$/.exec(spec)
         if (m === null)
             fail("state-verdict", `invalid value "${spec}" (expected "<VERDICT>=<STATE>")`)
-        verdicts[m![1]] = m![2]
+        else
+            verdicts[m[1]] = m[2]
     }
     const upper    = (key: string, def: string): string => str(key, def).toUpperCase()
     const incoming = [ ...new Set(list("state-incoming").map((state) => state.toUpperCase()).filter((state) => state !== "")) ]
@@ -430,11 +432,11 @@ const resolveTag = (
             return undefined
         const m = /^([^:]+):([a-z0-9][a-z0-9_.-]*)$/.exec(spec)
         if (m === null || m[1] !== tagName)
-            fail(key, `invalid tag "${spec}" (expected "${tagName}", "${tagName}:<value>" in lower-case, or "none", ` +
+            return fail(key, `invalid tag "${spec}" (expected "${tagName}", "${tagName}:<value>" in lower-case, or "none", ` +
                 "as a foreign tag would let the agent claim the task again)")
-        if (m![2] === "active")
+        if (m[2] === "active")
             fail(key, `invalid tag "${spec}" (the value "active" marks a claimed task)`)
-        return m![2]
+        return m[2]
     }
     if (flag("tag-retry") && has("tag-failure"))
         fail("tag-retry", "not allowed together with \"--tag-failure\"")
@@ -447,9 +449,9 @@ const resolveTag = (
     const handover      = type === "phase" ? "none" : "previous"
     const assignSuccess = assignee("assign-success", handover)
     const assignFailure = assignee("assign-failure", handover)
-    const tagSuccess = tagValue("tag-success")
-    const tagFailure = flag("tag-retry") ? null : tagValue("tag-failure")
-    const returning  = (state: string) => state === statePrevious || incoming.includes(state)
+    const tagSuccess    = tagValue("tag-success")
+    const tagFailure    = flag("tag-retry") ? null : tagValue("tag-failure")
+    const returning     = (state: string) => state === statePrevious || incoming.includes(state)
     if (tagSuccess === null && type === "phase" && (returning(success) || Object.values(verdicts).some(returning))
         && !has("attach-skip") && !guards && !unassignedFrom(flag("assign-required"), assignName, assignSuccess))
         fail("tag-success", "\"none\" would let the agent claim a task again, which returns into an incoming state " +

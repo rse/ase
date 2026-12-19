@@ -56,10 +56,11 @@ format is read and written:
   Handle the `PreToolUse` (resp. `preToolUse`) event: auto-approve the
   invocations of *ASE* tools, and deny a shell command printing *ASE*
   skill output (like `echo '⧉ **ASE**: ...'`), but not one writing it into
-  a file, as a tool result is not shown to the user. For Anthropic Claude Code CLI, additionally deny
-  the re-invocation of the *ASE* skill already loaded in the current
-  turn of the main agent with identical arguments and without file or task
-  changes since its load (except for the hand-offs of the skills with internal
+  a file, as a tool result is not shown to the user. For *Anthropic
+  Claude Code CLI*, additionally deny the re-invocation of the *ASE*
+  skill already loaded in the current turn of the main agent with
+  identical arguments and without file or task changes since its load
+  (except for the hand-offs of the skills with internal
   `--int-*` options). See `ase-hook-pre-tool-use`(1).
 
 - `ase hook permission-request`:
@@ -73,7 +74,7 @@ format is read and written:
 
 - `ase hook stop`:
   Handle the `Stop` (resp. `agentStop`) event: mark the agent as
-  ready. For Anthropic Claude Code CLI, once per turn, re-prompt the
+  ready. For *Anthropic Claude Code CLI*, once per turn, re-prompt the
   model instead if its reply text of the turn (outside code blocks and
   spans) still carries unfilled template placeholders like
   `<ase-task-id/>`. See `ase-hook-stop`(1).

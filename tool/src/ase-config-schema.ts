@@ -273,13 +273,13 @@ export const configDescriptions: Record<string, string> = {
                                       "with \"*\" for all other models.",
     "telemetry.prices.hr":            "The hourly rate table \"<user-id>=<usd-per-hour>[,...]\" of the human time, with \"*\" for all " +
                                       "other users.",
-    "board.tui.color.dim":            "The color of the dim role of the terminal board: \"default\", a color name, \"#rrggbb\", " +
+    "board.tui.color.dim":            "The color of the dim role of the terminal board: \"default\", a color name, \"#rgb\", \"#rrggbb\", " +
                                       "\"ansi256(<n>)\", or \"rgb(<r>,<g>,<b>)\".",
-    "board.tui.color.normal":         "The color of the normal role of the terminal board: \"default\", a color name, \"#rrggbb\", " +
+    "board.tui.color.normal":         "The color of the normal role of the terminal board: \"default\", a color name, \"#rgb\", \"#rrggbb\", " +
                                       "\"ansi256(<n>)\", or \"rgb(<r>,<g>,<b>)\".",
-    "board.tui.color.accent":         "The color of the accent role of the terminal board: \"default\", a color name, \"#rrggbb\", " +
+    "board.tui.color.accent":         "The color of the accent role of the terminal board: \"default\", a color name, \"#rgb\", \"#rrggbb\", " +
                                       "\"ansi256(<n>)\", or \"rgb(<r>,<g>,<b>)\".",
-    "board.tui.color.signal":         "The color of the signal role of the terminal board: \"default\", a color name, \"#rrggbb\", " +
+    "board.tui.color.signal":         "The color of the signal role of the terminal board: \"default\", a color name, \"#rgb\", \"#rrggbb\", " +
                                       "\"ansi256(<n>)\", or \"rgb(<r>,<g>,<b>)\".",
     "board.tui.editor.keymap":        "The key bindings of the task plan editor of the terminal board.",
     "board.web.color.dim":            "The base color of the dim role of the web board: \"default\", a color name, \"#rgb\", or \"#rrggbb\".",
@@ -379,7 +379,7 @@ const colorSchema = v.optional(v.pipe(v.string(), v.check((s) =>
     || /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(s)
     || /^ansi256\(\s?\d+\s?\)$/.test(s)
     || /^rgb\(\s?\d+,\s?\d+,\s?\d+\s?\)$/.test(s),
-"expected \"default\", a color name, \"#rrggbb\", \"ansi256(<n>)\", or \"rgb(<r>,<g>,<b>)\"")))
+"expected \"default\", a color name, \"#rgb\", \"#rrggbb\", \"ansi256(<n>)\", or \"rgb(<r>,<g>,<b>)\"")))
 
 /*  the color names accepted for the web board, mapped onto pleasant base colors  */
 export const webColorNames: Record<string, string> = {
@@ -580,3 +580,4 @@ export const sessionStateSchema = v.nullish(v.strictObject({
     skill:    v.optional(v.pipe(v.string(), v.minLength(1))),
     headless: v.optional(v.picklist([ "true", "false" ]))
 }))
+

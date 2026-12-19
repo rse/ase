@@ -6,7 +6,8 @@
 
 /*  Claude Code function hooks module ("mod", EARLY ACCESS):
     Hooking infrastructure, registering the function hooks and dispatching
-    them into the grill table with its question and answer details ("ase-mods-task-grill.ts"), the decision matrix
+    them into the grill table with its question and answer details
+    ("ase-mods-task-grill.ts"), the decision matrix
     ("ase-mods-meta-evaluate.ts"), the intent help ("ase-mods-help-find.ts"),
     the synopsis form ("ase-mods-help-compose.ts"),
     the manual band ("ase-mods-help-show.ts"), the manpage browser
@@ -132,7 +133,7 @@ export const register: Register = (on, options) => {
 
     /*  whether the terminal can show inline images (assumed until probed),
         else the image rendering shows the text art of the images  */
-    let probed: Promise<boolean> = Promise.resolve(true)
+    let probed = Promise.resolve(true)
 
     /*  whether the session runs in the interactive terminal (where the task band
         exists), and the task band kept with the conversation raised ahead of it  */

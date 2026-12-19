@@ -61,7 +61,7 @@ following ruleset:
     should be split -- e.g. which input elements belong together, along
     which axis to cut, or how many parts to aim at -- so you *MUST*
     follow this <hint/> as closely as possible and let it *override* the
-    default grouping of rule 1. It *MUST NOT* override the rules 2-7,
+    default grouping of rule 1. It *MUST* *NOT* override the rules 2-7,
     though: the part count stays bounded, the assignment stays total and
     disjoint, mutually dependent elements stay together, nothing is
     invented, every part stays uniquely slugged, and the order stays

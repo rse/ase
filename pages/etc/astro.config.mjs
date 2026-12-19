@@ -62,7 +62,7 @@ function deHashAssets () {
                         const p = path.join(d, entry.name)
                         if (entry.isDirectory()) { rewrite(p); continue }
                         if (!/\.(html|css|js|map|xml)$/.test(entry.name)) continue
-                        let text = fs.readFileSync(p, "utf8")
+                        let text    = fs.readFileSync(p, "utf8")
                         let changed = false
                         for (const [ from, to ] of Object.entries(renames))
                             if (text.includes(from)) { text = text.replaceAll(from, to); changed = true }

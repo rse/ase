@@ -350,7 +350,7 @@ interface quality, quality attributes, and architecture governance.
           `B["ComponentB (?)"]`.
       -   *Cyclic edge* - annotate the *edge* (not a node) with a
           `cycle` label on a bidirectional arrow:
-          `A <-- "cycle" --> B` (or two labelled one-way edges if
+          `A <-- "cycle" --> B` (or two labeled one-way edges if
           the renderer rejects `<-->`).
 
       The renderer preserves these glyphs verbatim inside the

@@ -122,7 +122,7 @@ const parse = (text: string): (string | Table)[] => {
             fence = mark
             block.push(line)
         }
-        else if (/^\|/.test(line) && ROW.test(line) && RULE.test(lines[i + 1] ?? "")
+        else if (line.startsWith("|") && ROW.test(line) && RULE.test(lines[i + 1] ?? "")
             && cells(lines[i + 1]!).length === cells(line).length) {
             let end = i + 2
             while (end < lines.length && ROW.test(lines[end]!))

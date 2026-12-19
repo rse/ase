@@ -198,7 +198,7 @@ export class ConfigMCP {
             inputSchema: {
                 key: z.string()
                     .describe("dotted configuration key (e.g. \"agent.persona\")"),
-                val: z.union([ z.string(), z.number(), z.boolean(), z.null(), z.array(z.any()), z.record(z.string(), z.any()) ])
+                val: z.union([ z.string(), z.number(), z.boolean(), z.null(), z.array(z.unknown()), z.record(z.string(), z.unknown()) ])
                     .describe("value to store under `key`"),
                 scope: z.string()
                     .describe("scope chain (e.g. \"session:<id>\", \"task:<id>\", \"project\", \"user\")")
@@ -291,3 +291,4 @@ export class ConfigMCP {
         })
     }
 }
+

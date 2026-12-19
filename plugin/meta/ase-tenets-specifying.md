@@ -11,7 +11,7 @@ specification artifact set -- you *MUST* honor the following so-called
     specification states only the *WHAT* and the *WHY*, never the
     *HOW*: record intent, structure, constraints, and relationships
     there. Implementation steps, algorithms, technologies, and
-    code-level details describe the *HOW* and belong only into the
+    code-level details describe the *HOW* and belong only in the
     architecture-related aspects of the specification.
 
 -   **Statement with Rationale**:

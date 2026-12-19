@@ -164,14 +164,14 @@ export class Stage {
                         newCount++
                     }
                     else if (mark === "-") {
-                        if (selected.has(n))
+                        if (selected.has(n)) {
+                            body.push(line)
                             changes++
+                        }
                         else {
                             body.push(Buffer.concat([ Buffer.from(" "), line.subarray(1) ]))
                             newCount++
-                            continue
                         }
-                        body.push(line)
                     }
                     else if (selected.has(n)) {
                         body.push(line)
@@ -269,3 +269,4 @@ export class StageMCP {
         })
     }
 }
+

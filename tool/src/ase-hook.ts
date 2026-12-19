@@ -716,10 +716,9 @@ export default class HookCommand {
         if (process.env.TMUX !== undefined
             && process.env.TMUX !== ""
             && process.env.TMUX_PANE !== undefined
-            && process.env.TMUX_PANE !== "") {
+            && process.env.TMUX_PANE !== "")
             execaSync("tmux", [ "set-option", "-p", "-t", process.env.TMUX_PANE,
                 "@ase_agent_status", icon ], { stdio: "ignore", reject: false })
-        }
     }
 
     /*  handler for "ase hook user-prompt-submit" (all tools)  */
@@ -1159,3 +1158,4 @@ export default class HookCommand {
                 })
     }
 }
+

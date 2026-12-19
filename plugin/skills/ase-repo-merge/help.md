@@ -1,3 +1,4 @@
+
 ##  NAME
 
 `ase-repo-merge` - Merge a Branch
@@ -31,10 +32,10 @@ both sides and never losing any change, through the same procedure as
 `ase-repo-resolve`. If a conflict is unresolvable, because both
 intents contradict each other or no confident resolution exists, the
 unresolvable conflicts are reported, the merge is *aborted*, the
-target branch is left untouched, and the verdict is `CONFLICT`. Finally, the skill *checks*
-that the source branch is contained in the target branch. It does
-*not* build or test the merge result, so semantically resolved
-conflicts still deserve a review.
+target branch is left untouched, and the verdict is `CONFLICT`.
+Finally, the skill *checks* that the source branch is contained in the
+target branch. It does *not* build or test the merge result, so
+semantically resolved conflicts still deserve a review.
 
 On a `CONFLICT` or `FAILED` verdict, the commit of the previously
 uncommitted source changes is *undone* again, so they are uncommitted

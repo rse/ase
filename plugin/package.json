@@ -17,10 +17,10 @@
         "@rse/stx":                         "1.1.7",
         "@rse/specbook":                    "1.6.7",
         "markdownlint":                     "0.42.2",
-        "markdownlint-cli2":                "0.24.2",
+        "markdownlint-cli2":                "0.25.0",
         "eslint":                           "10.17.0",
         "@eslint/markdown":                 "9.0.0",
-        "eslint-markdown":                  "0.25.0",
+        "eslint-markdown":                  "0.26.0",
         "typescript":                       "6.0.3"
     },
     "engines": {

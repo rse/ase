@@ -120,10 +120,7 @@ export const fileList = (log: Log, id: string): Promise<FileInfo[] | null> =>
     is missing, as its blob of the task store is lost), and throws if no task exists  */
 export const fileRead = async (log: Log, id: string, name: string): Promise<{ type: string, content: Buffer } | null> => {
     validateName(name)
-    const found = await Task.inspect(log, id, (plan) => {
-        const att = plan.attachment[fileIndex(plan, name)]
-        return { att }
-    })
+    const found = await Task.inspect(log, id, (plan) => ({ att: plan.attachment[fileIndex(plan, name)] }))
     if (found === null)
         throw new FileError(404, `no task "${id}"`)
     if (found.att === undefined || found.att.Data === undefined)
@@ -214,3 +211,4 @@ export const fileDelete = async (log: Log, id: string, name: string): Promise<bo
         throw new FileError(404, `no task "${id}"`)
     return found
 }
+

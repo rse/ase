@@ -191,18 +191,9 @@ export class SetupSettings {
 
     /*  read a settings.json file into a JSON-ASTy AST  */
     private async settingsReadAst (file: string): Promise<AstNode> {
-        let text = ""
-        try {
-            text = await fs.readFile(file, "utf8")
-        }
-        catch (err: unknown) {
-            /*  missing file: start from an empty object  */
-            if ((err as NodeJS.ErrnoException).code !== "ENOENT")
-                throw err
-        }
-        if (text.trim() === "")
-            text = "{}"
-        return JsonAsty.parse(text)
+        /*  a missing or empty file starts from an empty object  */
+        const text = await this.textRead(file) ?? ""
+        return JsonAsty.parse(text.trim() !== "" ? text : "{}")
     }
 
     /*  write a JSON-ASTy AST back to a settings.json file  */

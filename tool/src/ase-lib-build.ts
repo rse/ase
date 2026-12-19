@@ -35,8 +35,8 @@ export const buildStamp = (): string => {
     return stamped.stamp
 }
 
-/*  whether the installed ASE code is no more the one of the build stamp <built> taken by a running
-    service, where an installation not readable (e.g. while it is rebuilt) counts so for now  */
+/*  whether the installed ASE code is no longer the one of the build stamp <built> taken by a running
+    service, where an unreadable installation (e.g. while it is rebuilt) counts as stale for now  */
 export const buildStale = (built: string): boolean => {
     try {
         return buildStamp() !== built

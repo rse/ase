@@ -694,7 +694,7 @@ Set <args></args> (set args to empty).
     `DRAFT`, or declines/cancels in the dialog of step 3.4:
 
     1.  *Update timestamp*:
-        <if condition="<task-content-dirty/> is 'true'">
+        <if condition="<task-content-dirty/> is equal `true`">
         Update <timestamp-modified/> with the current time in
         ISO-style format, which has to be determined by calling the
         `ase_timestamp(format: "yyyy-LL-dd HH:mm")` tool of the `ase`
@@ -713,7 +713,7 @@ Set <args></args> (set args to empty).
         </if>
 
     2.  *Persist plan*:
-        <if condition="<task-content-dirty/> is 'true'">
+        <if condition="<task-content-dirty/> is equal `true`">
         Call the `ase_task_save(id: "<ase-task-id/>", text:
         "<task-content/>", render: true, tag: true)` tool of the `ase` MCP server --
         if <task-tag/> is not empty, additionally with the argument

@@ -97,12 +97,10 @@ Do not output anything else.
     see the plan format)
     *and* the `text` *output* of that call carries a `<task-plan-tag>`
     delimiter line, but no `NOTICE:` line about a merged change
-    *and* no `ase_task_edit(id: '<ase-task-id/>', ...)` tool call
-    exists after that call in the current session
 ">
     Set <text/> to the `text` *argument* of the most recent
     `ase_task_save(id: '<ase-task-id/>', ...)` tool call -- this is
-    the *authoring form* of the plan and *MUST NOT* be confused
+    the *authoring form* of the plan and *MUST* *NOT* be confused
     with the `text` *output* field of that call -- *without*
     calling `ase_task_load` again, and set <task-tag/> to the content
     enclosed in the `<task-plan-tag>` delimiter line of the `text`
@@ -248,8 +246,8 @@ format, which has to be determined by calling the
 MCP server and using the `text` field of its response. But if
 only the frontmatter changed, i.e., the body of <task-content/> is
 unchanged against the loaded plan, keep its `Modified:` value as
-<timestamp-modified/> instead, as a frontmatter-only change *MUST
-NOT* refresh it (see the plan format). If
+<timestamp-modified/> instead, as a frontmatter-only change *MUST*
+*NOT* refresh it (see the plan format). If
 <timestamp-created/> is still unset (because the plan content
 had no `Created:` frontmatter key), set
 <timestamp-created><timestamp-modified/></timestamp-created>

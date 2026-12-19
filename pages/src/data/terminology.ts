@@ -60,6 +60,6 @@ export const termDefinitions: TermDefinition[] = raw.map((def) => {
         const id = aliases.get(ref) ?? aliases.get(ref.replace(/s$/, ""))
         return id !== undefined && id !== def.id ? `[**${ref}**](#${id})` : match
     })
-    return { no: def.no, id: def.id, term: def.term, html: marked.parseInline(text) as string }
+    return { no: def.no, id: def.id, term: def.term, html: marked.parseInline(text, { async: false }) }
 })
 
