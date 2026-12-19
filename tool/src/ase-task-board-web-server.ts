@@ -625,8 +625,8 @@ const filterQuery = (request: Hapi.Request): string =>
     typeof request.query.filter === "string" ? request.query.filter : ""
 
 /*  register the view routes of the web board (and the terminal boards): the board, the board
-    model, the users, the task and agent graphs, the statistics, the new task text, and the tasks
-    with their parts and attachments  */
+    model, the users, the terminal colors, the task and agent graphs, the statistics, the plan
+    diffs, the new task text, and the tasks with their parts, sources, and attachments  */
 const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): void => {
     /*  the board model, reduced onto the tasks matching the filter query  */
     server.route({
@@ -852,7 +852,8 @@ const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): voi
     })
 }
 
-/*  register the update routes of the web board: task moves, assignments, saves, creations, and deletions  */
+/*  register the update routes of the web board: task moves, assignments, saves, creations,
+    deletions, edit probes, and requests  */
 const registerUpdateRoutes = (server: Hapi.Server, log: Log): void => {
     /*  move a task to another lane by changing its status (the change
         watcher then pushes the changed board to all open web boards)  */

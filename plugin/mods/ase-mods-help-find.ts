@@ -243,7 +243,7 @@ export const modHelpFind = () => {
         reset()
         if (key.text === "" || key.text === "!!" || (key.text === "!" && pending === "!"))
             return { text: typed, cursor: typed.length }
-        return typed
+        return `${typed}${pending}`
     }
 
     /*  stash the prompt as the intent, hold the prompt (so the keys of the

@@ -410,6 +410,15 @@ Procedure
     1.  Set <loop><getopt-option-loop/></loop>. If <file/> is empty, set
         <file/> to `<book/>-<page/>.svg`. Do not output anything.
 
+        <if condition="the lower-cased extension of <file/> is not `svg`">
+        Only output the following <template/> and then immediately
+        *STOP* processing the entire current skill:
+
+        <template>
+        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**, ▶ ERROR: unsupported conversion file **<file/>** (expected `*.svg`)
+        </template>
+        </if>
+
     2.  <if condition="<loop/> is `true`">
         Call the MCP tool `sketchbook_open(uri: "<uri/>")`, set <index/>
         to the `index` field of its returned JSON text, and set <watch/>

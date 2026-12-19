@@ -70,7 +70,8 @@ interface LocalTaskStoreShared {
 }
 
 /*  the local client: the REST API functionality operating in-process
-    on a built-in storage plugin (the "ase" one in "solo" mode), with the project
+    on a built-in storage plugin (the "ase" one in "solo" mode, or the "github",
+    "gitlab", or "gitea" one), with the project
     registered under its configured lifecycle model and task id scheme on every open  */
 export class LocalTaskStoreClient implements TaskStoreClient {
     /*  the storage delegates, shared by all concurrently open clients of the

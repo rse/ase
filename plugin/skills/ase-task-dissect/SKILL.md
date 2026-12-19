@@ -156,7 +156,8 @@ Procedure
         project: for *every* part in <parts/>, in their derived order,
         derive its <part-title/> from its <scope/> according to the
         <task-title/> rules of the plan <format/>,
-        remember its <part-id/> as its <part-proposal/> and call the
+        remember its <part-id/> as its <part-proposal/>, and -- unless
+        <getopt-option-dry/> is equal `true` (see below) -- call the
         `ase_task_newid(title: "<part-title/>", proposal:
         "<part-id/>", taken: [ <previous/> ])` tool of the `ase` MCP
         server, where <previous/> lists the already re-identified

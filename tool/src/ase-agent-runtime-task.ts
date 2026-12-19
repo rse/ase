@@ -89,8 +89,9 @@ export type AgentWork = Omit<AgentJob, "cmd" | "prompt" | "followup"> & {
     snapshot?: (partial: boolean) => Promise<AgentSnapshot>
 }
 
-/*  the type ("worktree", "branch", "attachment", or "source") and the name
-    (of "branch:<name>" and "attachment:<name>") of a change set flow value  */
+/*  the type ("worktree", "branch", or "attachment", as a "Target:" of "source" is
+    resolved to the "Source:") and the name (of "branch:<name>" and "attachment:<name>")
+    of a change set flow value  */
 export type FlowValue = { type: string, name: string }
 
 /*  the plain tags of the "Tags:" frontmatter key of a task  */

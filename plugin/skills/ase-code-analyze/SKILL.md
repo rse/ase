@@ -466,7 +466,7 @@ or problems in the *evidentiary quality* of its *tests*.
 
         Hints:
 
-        -   <rows/> has one row `| **<id-prefix/>P<n/>** | `<severity/>` | <location/> | <summary/> | **<status/>** |` per fixed problem, in order
+        -   <rows/> has one row `| **<id-prefix/>P<n/>** | `<severity/>` | <location/> | <summary/> | **<status/>** |` per problem of <outcomes/>, in order
         -   <location/> is the `` `<file/>`:<line/> `` of the problem
         -   <summary/> is a one-line summary of the `title` of the problem, at most 60 characters long, with every `|` escaped as `\|`
         -   <status/> is the outcome of the problem in <outcomes/>

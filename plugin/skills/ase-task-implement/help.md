@@ -205,7 +205,8 @@ plan, unless `--next` pre-selects this choice.
     Ground the implementation in facts instead of the world knowledge
     of the model alone: before any artifact is modified, each dimension
     -- `WHAT` (the requirements), `HOW` (the realization), and `WHEN`
-    (the verification) -- is grounded in parallel. Its artifacts
+    (the verification, skipped for a plan without verification) -- is
+    grounded in parallel. Its artifacts
     (`SPEC` and `DOCS` for `WHAT`, `CODE` and `INFR` for `HOW`, and the
     test and CI files for `WHEN`) are scanned for the project facts
     relevant to the plan, and the Internet/Web is searched iteratively,

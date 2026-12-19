@@ -36,8 +36,9 @@ The skill is both user-callable and model-callable: the model invokes it
 files without invoking a dedicated specification skill. It works in
 tandem with `ase-spec-edit`, `ase-sync-import`, and `ase-sync-reconcile`,
 which include the format contract themselves and hence activate the
-know-how implicitly, and with `ase-sync-export`, which needs no know-how
-at all -- their own procedures take precedence whenever they run.
+know-how implicitly, with `ase-spec-lint`, which hands it to its
+sub-agents, and with `ase-sync-export`, which needs no know-how at all
+-- their own procedures take precedence whenever they run.
 
 ##  ARGUMENTS
 

@@ -34,10 +34,9 @@ const mcpText = (text: string) =>
 const SVG_ENTITIES: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: "\"", apos: "'" }
 const svgTexts = (svg: string): string[] => {
     const entity = (_all: string, hex?: string, dec?: string, name?: string): string => {
-        if (hex !== undefined)
-            return String.fromCodePoint(parseInt(hex, 16))
-        else if (dec !== undefined)
-            return String.fromCodePoint(parseInt(dec, 10))
+        const code = hex !== undefined ? parseInt(hex, 16) : dec !== undefined ? parseInt(dec, 10) : undefined
+        if (code !== undefined)
+            return code <= 0x10FFFF ? String.fromCodePoint(code) : "\uFFFD"
         return SVG_ENTITIES[name!.toLowerCase()]!
     }
     return [ ...svg.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g) ]

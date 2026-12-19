@@ -405,7 +405,7 @@ export class GetoptMCP {
                     where unloadable alias files are ignored with a warning only  */
                 let tuning: AliasTuning | undefined
                 try {
-                    tuning = Aliases.load().tuning(args.name)
+                    tuning = Aliases.load().tuning(args.name.replace(/^ase:/, ""))
                 }
                 catch (err: unknown) {
                     this.log.write("warning", `getopt: ignoring aliases: ${err instanceof Error ? err.message : String(err)}`)

@@ -465,6 +465,25 @@ ChangeLog
     drifted comments and manual pages (stop and pre-tool-use hooks, agent budget flags) fixed,
     and American spellings and a uniform `*MUST* *NOT*` emphasis in the skills and meta files.
 
+-   BUGFIX [code]: Per-Task Timeout of Autonomous Agents
+    The `--timeout` of `ase agent` again limits the entire processing of a task, as its follow-up
+    invocations (like review, analyze, and lint) now share one deadline instead of each getting
+    the full timeout anew.
+
+-   BUGFIX [code]: Lint Corrections of Skill Instructions
+    `ase-meta-sketch convert` rejects non-SVG files, `ase-task-grill` and `ase-task-implement`
+    respect plans without verification, `ase-task-dissect --dry` reserves no task ids,
+    `ase-code-analyze --auto` recaps all problems, and `ase-spec-activate` yields to `ase-spec-lint`.
+
+-   BUGFIX [code]: Lint Corrections of Behavior in Tool and Plugin
+    `ase_getopt` honors the option aliases of `ase:`-prefixed skills, out-of-range SVG entities no
+    longer drop rasterized task attachments, the intent band keeps a held `/` or `!`, and a stale
+    task band restore no longer reopens a closed or replaced band.
+
+-   CLEANUP [code]: Lint Cleanups of Tool and Plugin
+    One shared OKLab conversion and title helper definition, the file actions of `ase task board`
+    in their own hook, the merging of `ase util cve` split per source, and drifted comments fixed.
+
 2.1.8 (2026-11-29)
 ------------------
 -   BUGFIX [code, docs]: No Orphaned Service on Preferred Port and Forced Service Stop

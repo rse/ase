@@ -7,6 +7,8 @@
 import { quantone }                            from "quantone"
 import type { QuantoneOptions, QuantoneColor } from "quantone"
 
+import { oklab }                               from "./ase-lib-color.js"
+
 /*  the colors of the terminal of a chat (a task or board chat in the web and terminal board, shared
     by both): all colors of the output of its program quantized onto a toned palette by Quantone,
     with the parameters of the "default" profile of "ansi-quantone", whose neutral and accent base colors
@@ -77,20 +79,8 @@ export const xterm = (i: number): RGB => {
 const DARK_GROUND = 0.22
 const DARK_INK    = 0.93
 const DARK_GAMMA  = 0.55
-const oklab = (c: RGB): [ number, number, number ] => {
-    const lin = (v: number): number => v <= 10.31475 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4
-    const [ r, g, b ] = [ lin(c.r), lin(c.g), lin(c.b) ]
-    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
-    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
-    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-    return [
-        0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-        1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-        0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
-    ]
-}
 export const darken = (c: RGB): RGB => {
-    const [ L, A, B ] = oklab(c)
+    const [ L, A, B ] = oklab([ c.r, c.g, c.b ])
     const d = 1 - L
     const k = DARK_GROUND + (DARK_INK - DARK_GROUND) * Math.sign(d) * Math.abs(d) ** DARK_GAMMA
     const l = (k + 0.3963377774 * A + 0.2158037573 * B) ** 3

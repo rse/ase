@@ -435,12 +435,15 @@ Procedure
         </if>
 
         <if condition="<getopt-option-ground/> is equal `true`">
-        Ground the implementation *before* modifying any artifact:
+        Ground the implementation *before* modifying any artifact, where
+        <dimensions/> is `WHAT HOW WHEN` if <task-content/> contains a
+        `##  VERIFICATION (WHEN)` section heading, or `WHAT HOW`
+        otherwise, as then no verification takes place:
 
         <expand name="ground"
             arg1="the task plan in <task-content/>"
             arg2="<work-dir/>"
-            arg3="WHAT HOW WHEN"></expand>
+            arg3="<dimensions/>"></expand>
         </if>
 
         <if condition="<task-kind/> is `SPECIFYING`, or the task plan otherwise creates, revises, or removes statements of `SPEC` artifacts">

@@ -320,15 +320,18 @@ const diff = (before: Row[], after: Row[], digits: number, columns: number): Cha
 
 /*  the task band: its state and its operations  */
 export const modTaskEdit = () => {
-    /*  the currently shown band and the timer following the changes of its task  */
+    /*  the currently shown band, the timer following the changes of its task,
+        and the generation of the latest restoring resp. closing of the band  */
     let shown: Band | undefined
     let timer: Timer | undefined
+    let restoring = 0
 
     /*  close the task band  */
     const reset = () => {
         timer?.cancel()
         timer = undefined
         shown = undefined
+        restoring++
     }
 
     /*  show the task band of a task and follow the changes of the task, where an
@@ -382,9 +385,11 @@ export const modTaskEdit = () => {
 
     /*  bring back the task band kept with the conversation (on a resume, a fork, a
         rewind, or a compaction), resp. close it, unless the band already stands so,
-        retrying a task store which is not yet accessible (like at the start)  */
+        retrying a task store which is not yet accessible (like at the start),
+        until a newer restoring or closing of the band supersedes the retrying  */
     const restore = async (kept: { id: string, sections: string } | null | undefined,
         engine: Pick<Engine, "load" | "every" | "invalidate" | "keep" | "sleep">): Promise<void> => {
+        const generation = ++restoring
         if (kept === null || kept === undefined) {
             if (shown !== undefined) {
                 reset()
@@ -392,7 +397,7 @@ export const modTaskEdit = () => {
             }
             return
         }
-        for (let attempt = 0; attempt < 5; attempt++) {
+        for (let attempt = 0; attempt < 5 && generation === restoring; attempt++) {
             if (shown !== undefined && shown.id === kept.id && shown.sections.join(",") === kept.sections)
                 return
             if ((await open(kept.id, kept.sections, engine)).startsWith("OK:"))

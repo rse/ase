@@ -344,14 +344,15 @@ export abstract class Agent {
     protected abstract observing (): string
 
     /*  run the skill command or raw prompt <call> of a prepared job via the headless agent
-        tool (resuming the session <call.resume>, if not empty), logging its decoded JSONL
-        events in real-time and collecting its agent message text lines as the <output> (without
-        buffering them, as the output of the agent tool can be huge), where the quiet entries are
-        only echoed (i.e., not kept in the processing log attachment of the task), and return its
-        success and the id of its session (empty if not reported)  */
+        tool (resuming the session <call.resume>, if not empty) until the <deadline> of the
+        processing of the task, logging its decoded JSONL events in real-time and collecting its
+        agent message text lines as the <output> (without buffering them, as the output of the
+        agent tool can be huge), where the quiet entries are only echoed (i.e., not kept in the
+        processing log attachment of the task), and return its success and the id of its
+        session (empty if not reported)  */
     private async invoke (taskId: string, job: AgentJob, call: { cmd?: string, prompt?: string, resume: string },
-        abort: AbortSignal, log: AgentLog, echo: AgentLog, output: string[]): Promise<{ ok: boolean, session: string }> {
-        const { tool, timeout, timeoutSpec, budget } = this
+        deadline: number, abort: AbortSignal, log: AgentLog, echo: AgentLog, output: string[]): Promise<{ ok: boolean, session: string }> {
+        const { tool, timeoutSpec, budget } = this
         const { cwd } = job
         const cli   = toolSpecs[tool].cli
         const cmd   = call.cmd ?? ""
@@ -371,7 +372,7 @@ export abstract class Agent {
             all:                 true,
             buffer:              false,
             reject:              false,
-            timeout,
+            timeout:             Math.max(deadline - Date.now(), 1),
             cancelSignal:        abort,
             forceKillAfterDelay: 10 * 1000
         })
@@ -467,7 +468,8 @@ export abstract class Agent {
                         .then((orphan) => orphan.cleanup?.(log))
                         .catch(() => {})
                 })
-                let last = await this.invoke(task.id, job, { cmd: job.cmd, prompt: job.prompt, resume: "" }, abort, log, echo, output)
+                const deadline = Date.now() + this.timeout
+                let last = await this.invoke(task.id, job, { cmd: job.cmd, prompt: job.prompt, resume: "" }, deadline, abort, log, echo, output)
 
                 /*  run the follow-up invocations, each only after the success of its predecessor,
                     where a resumed one falls back to a fresh session if its predecessor reported none  */
@@ -477,7 +479,7 @@ export abstract class Agent {
                     if (resume && last.session === "")
                         await log("warning", `follow-up #${n + 1}: no session of the preceding invocation to resume -- using a fresh session`)
                     await log("info", `follow-up #${n + 1}: running in ${resume && last.session !== "" ? `resumed session ${last.session}` : "fresh session"}`)
-                    last = await this.invoke(task.id, job, { cmd, prompt, resume: resume ? last.session : "" }, abort, log, echo, output)
+                    last = await this.invoke(task.id, job, { cmd, prompt, resume: resume ? last.session : "" }, deadline, abort, log, echo, output)
                     if (!last.ok)
                         await log("warning", `follow-up #${n + 1}: failed`)
                 }

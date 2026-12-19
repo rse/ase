@@ -342,6 +342,219 @@ const ssvcOf = (source: string, content: Record<string, unknown> = {}): CveSsvc 
     }
 }
 
+/*  the merging state of a record: the collected scores, weaknesses, packages,
+    references, and advisories, and the functions adding to them by their identities  */
+const cveMerger = (record: CveRecord) => {
+    const scores     = new Map<string, CveScore>()
+    const weaknesses = new Map<string, CveWeakness>()
+    const packages   = new Map<string, CvePackage>()
+    const references = new Map<string, CveReference>()
+    const advisoryOf = new Map<string, CveAdvisory>()
+    const addScore = (source: string, cvss?: Cvss): void => {
+        if (cvss?.baseScore === undefined || cvss.vectorString === undefined || cvss.vectorString === "")
+            return
+        const version = cvss.version ?? /^CVSS:(\d\.\d)\//.exec(cvss.vectorString)?.[1] ?? "2.0"
+        const key     = `${version} ${cvss.vectorString}`
+        const entry   = scores.get(key) ?? {
+            version, score: cvss.baseScore, vector: cvss.vectorString,
+            severity: cvss.baseSeverity ?? severityOf(version, cvss.baseScore), sources: []
+        }
+        uniq(entry.sources, source)
+        scores.set(key, entry)
+    }
+    const addWeakness = (source: string, cweId?: string, name?: string): void => {
+        const wid = cweId ?? /^(CWE-\d+)/.exec(name ?? "")?.[1] ?? ""
+        if (wid === "")
+            return
+        const entry = weaknesses.get(wid) ?? { id: wid, name: "", sources: [] }
+        if (entry.name === "" && name !== undefined)
+            entry.name = name.replace(/^CWE-\d+:?\s*/, "")
+        uniq(entry.sources, source)
+        weaknesses.set(wid, entry)
+    }
+    const addPackage = (source: string, ecosystem: string, name: string, vulnerable: string, patched: string): void => {
+        const key   = `${ecosystem} ${name} ${vulnerable}`
+        const entry = packages.get(key) ?? { ecosystem, name, vulnerable, patched, sources: [] }
+        uniq(entry.sources, source)
+        packages.set(key, entry)
+    }
+    const addReference = (url?: string, tags: string[] = []): void => {
+        if (url === undefined || url === "")
+            return
+        const entry = references.get(url) ?? { url, tags: [] }
+        for (const tag of tags)
+            uniq(entry.tags, tag)
+        references.set(url, entry)
+    }
+    const addAdvisory = (advisory: CveAdvisory): void => {
+        const entry = advisoryOf.get(advisory.id)
+        if (entry === undefined)
+            advisoryOf.set(advisory.id, advisory)
+        else if (entry.summary === "")
+            entry.summary = advisory.summary
+    }
+    return {
+        record, scores, weaknesses, packages, references, advisoryOf,
+        addScore, addWeakness, addPackage, addReference, addAdvisory
+    }
+}
+type CveMerger = ReturnType<typeof cveMerger>
+
+/*  merge CVE.org: the CNA container and the ADP containers (like CISA Vulnrichment)  */
+const mergeOrg = ({ record, addScore, addWeakness, addReference }: CveMerger, org: OrgRecord | null): void => {
+    const cna = org?.containers?.cna
+    const containers = [
+        ...(cna !== undefined ? [ { source: record.assigner !== "" ? record.assigner : "CNA", container: cna } ] : []),
+        ...(org?.containers?.adp ?? []).map((adp) => ({ source: adp.providerMetadata?.shortName ?? "ADP", container: adp }))
+    ]
+    record.title       = cna?.title ?? ""
+    record.description = english(cna?.descriptions)
+    for (const { source, container } of containers) {
+        for (const metric of container.metrics ?? []) {
+            for (const cvss of [ metric.cvssV4_0, metric.cvssV3_1, metric.cvssV3_0, metric.cvssV2_0 ])
+                addScore(source, cvss)
+            if (metric.other?.type === "ssvc")
+                record.ssvc.push(ssvcOf(source, metric.other.content))
+        }
+        for (const problemType of container.problemTypes ?? [])
+            for (const description of problemType.descriptions ?? [])
+                addWeakness(source, description.cweId, description.description)
+        for (const impact of container.impacts ?? [])
+            uniq(record.impacts, oneLine(`${impact.capecId ?? ""} ${english(impact.descriptions)}`))
+        for (const affected of container.affected ?? []) {
+            const versions = (affected.versions ?? []).map((version) => versionOf(version))
+            if (affected.defaultStatus !== undefined)
+                versions.push(`default: ${affected.defaultStatus}`)
+            record.products.push({
+                vendor: affected.vendor ?? "", product: affected.product ?? affected.packageName ?? "",
+                versions, source
+            })
+            for (const cpe of affected.cpes ?? [])
+                uniq(record.platforms, cpe)
+        }
+        for (const [ list, texts ] of [ [ record.solutions, container.solutions ], [ record.workarounds, container.workarounds ],
+            [ record.exploits, container.exploits ], [ record.credits, container.credits ] ] as [ string[], Text[] | undefined ][])
+            for (const text of texts ?? [])
+                uniq(list, oneLine(text.value ?? ""))
+        for (const reference of container.references ?? [])
+            addReference(reference.url, reference.tags)
+    }
+}
+
+/*  merge NVD: its own analysis plus the scores of the CNA and ADPs  */
+const mergeNvd = ({ record, addScore, addWeakness, addReference }: CveMerger, nvd: NvdCve | null): void => {
+    if (nvd === null)
+        return
+    if (record.description === "")
+        record.description = english(nvd.descriptions)
+    const metrics = nvd.metrics ?? {}
+    for (const list of [ metrics.cvssMetricV40, metrics.cvssMetricV31, metrics.cvssMetricV30, metrics.cvssMetricV2 ])
+        for (const metric of list ?? [])
+            addScore(nvdSources[metric.source ?? ""] ?? metric.source ?? "NVD",
+                { ...metric.cvssData, baseSeverity: metric.cvssData?.baseSeverity ?? metric.baseSeverity })
+    for (const weakness of nvd.weaknesses ?? [])
+        for (const description of weakness.description ?? [])
+            addWeakness(nvdSources[weakness.source ?? ""] ?? weakness.source ?? "NVD", description.value)
+    for (const configuration of nvd.configurations ?? [])
+        for (const node of configuration.nodes ?? [])
+            for (const match of node.cpeMatch ?? [])
+                if (match.vulnerable === true && match.criteria !== undefined)
+                    uniq(record.platforms, cpeOf(match))
+    for (const reference of nvd.references ?? [])
+        addReference(reference.url, reference.tags)
+}
+
+/*  merge CISA KEV, falling back to the KEV information of NVD  */
+const mergeKev = ({ record, addWeakness }: CveMerger, id: string, kevCatalog: KevCatalog | null, nvd: NvdCve | null): void => {
+    const kev = kevCatalog?.vulnerabilities?.find((entry) => entry.cveID === id)
+    if (kev !== undefined) {
+        record.kev = {
+            name:           kev.vulnerabilityName ?? "",
+            vendor:         kev.vendorProject ?? "",
+            product:        kev.product ?? "",
+            description:    kev.shortDescription ?? "",
+            dateAdded:      kev.dateAdded ?? "",
+            dueDate:        kev.dueDate ?? "",
+            requiredAction: kev.requiredAction ?? "",
+            ransomware:     kev.knownRansomwareCampaignUse ?? "",
+            notes:          kev.notes ?? "",
+            catalog:        kevCatalog?.catalogVersion ?? ""
+        }
+        for (const cwe of kev.cwes ?? [])
+            addWeakness("CISA-KEV", cwe)
+    }
+    else if (nvd?.cisaExploitAdd !== undefined) {
+        record.kev = {
+            name:           nvd.cisaVulnerabilityName ?? "",
+            vendor:         "",
+            product:        "",
+            description:    "",
+            dateAdded:      nvd.cisaExploitAdd,
+            dueDate:        nvd.cisaActionDue ?? "",
+            requiredAction: nvd.cisaRequiredAction ?? "",
+            ransomware:     "",
+            notes:          "",
+            catalog:        "(via NVD)"
+        }
+    }
+}
+
+/*  merge OSV.dev: aliases, related advisories, and package-level information  */
+const mergeOsv = ({ record, addAdvisory, addPackage, addReference }: CveMerger, id: string, osv: OsvRecord[] | null): void => {
+    for (const entry of osv ?? []) {
+        if (entry.id !== undefined && entry.id !== id)
+            addAdvisory({
+                id: entry.id, url: `https://osv.dev/vulnerability/${entry.id}`,
+                summary: oneLine(entry.summary ?? ""), severity: "", source: "OSV"
+            })
+        for (const other of [ ...(entry.aliases ?? []), ...(entry.related ?? []) ])
+            if (other !== id)
+                addAdvisory({ id: other, url: `https://osv.dev/vulnerability/${other}`, summary: "", severity: "", source: "OSV" })
+        for (const affected of entry.affected ?? []) {
+            for (const range of affected.ranges ?? []) {
+                const { vulnerable, patched } = rangeOf(range.events ?? [])
+                if (range.type === "GIT")
+                    addPackage(entry.id ?? "OSV", "Git", range.repo ?? "", vulnerable, patched)
+                else if (affected.package !== undefined)
+                    addPackage(entry.id ?? "OSV", affected.package.ecosystem ?? "", affected.package.name ?? "", vulnerable, patched)
+            }
+        }
+        for (const reference of entry.references ?? [])
+            addReference(reference.url)
+        if (record.title === "")
+            record.title = oneLine(entry.summary ?? "")
+        if (record.description === "")
+            record.description = entry.details?.trim() ?? ""
+    }
+}
+
+/*  merge GitHub Advisory Database: reviewed advisories with package-level information  */
+const mergeGhsa = ({ record, addAdvisory, addScore, addWeakness, addPackage, addReference }: CveMerger,
+    advisories: GhsaAdvisory[]): void => {
+    for (const advisory of advisories) {
+        const ghsaId = advisory.ghsa_id ?? "GHSA"
+        addAdvisory({
+            id: ghsaId, url: advisory.html_url ?? "",
+            summary: oneLine(advisory.summary ?? "") + (advisory.withdrawn_at ? ` (withdrawn ${advisory.withdrawn_at})` : ""),
+            severity: advisory.severity ?? "", source: `GitHub (${advisory.type ?? "advisory"})`
+        })
+        for (const cvss of [ advisory.cvss_severities?.cvss_v4, advisory.cvss_severities?.cvss_v3 ])
+            if (cvss?.score && cvss.vector_string)
+                addScore("GitHub", { baseScore: cvss.score, vectorString: cvss.vector_string })
+        for (const cwe of advisory.cwes ?? [])
+            addWeakness("GitHub", cwe.cwe_id, cwe.name)
+        for (const vulnerability of advisory.vulnerabilities ?? [])
+            addPackage(ghsaId, vulnerability.package?.ecosystem ?? "", vulnerability.package?.name ?? "",
+                vulnerability.vulnerable_version_range ?? "", vulnerability.first_patched_version ?? "")
+        for (const credit of advisory.credits ?? [])
+            uniq(record.credits, `${credit.user?.login ?? ""} (${credit.type ?? "credit"})`)
+        for (const url of advisory.references ?? [])
+            addReference(url)
+        if (record.title === "")
+            record.title = oneLine(advisory.summary ?? "")
+    }
+}
+
 /*  gather the information on a vulnerability from all sources and merge it into one record  */
 export const cve = async (cveId: string): Promise<CveRecord> => {
     const id = cveId.trim().toUpperCase()
@@ -402,202 +615,21 @@ export const cve = async (cveId: string): Promise<CveRecord> => {
         platforms: [], packages: [], advisories: [], solutions: [], workarounds: [], exploits: [],
         credits: [], references: [], failed, warnings
     }
-    const scores     = new Map<string, CveScore>()
-    const weaknesses = new Map<string, CveWeakness>()
-    const packages   = new Map<string, CvePackage>()
-    const references = new Map<string, CveReference>()
-    const advisoryOf = new Map<string, CveAdvisory>()
-    const addScore = (source: string, cvss?: Cvss): void => {
-        if (cvss?.baseScore === undefined || cvss.vectorString === undefined || cvss.vectorString === "")
-            return
-        const version = cvss.version ?? /^CVSS:(\d\.\d)\//.exec(cvss.vectorString)?.[1] ?? "2.0"
-        const key     = `${version} ${cvss.vectorString}`
-        const entry   = scores.get(key) ?? {
-            version, score: cvss.baseScore, vector: cvss.vectorString,
-            severity: cvss.baseSeverity ?? severityOf(version, cvss.baseScore), sources: []
-        }
-        uniq(entry.sources, source)
-        scores.set(key, entry)
-    }
-    const addWeakness = (source: string, cweId?: string, name?: string): void => {
-        const wid = cweId ?? /^(CWE-\d+)/.exec(name ?? "")?.[1] ?? ""
-        if (wid === "")
-            return
-        const entry = weaknesses.get(wid) ?? { id: wid, name: "", sources: [] }
-        if (entry.name === "" && name !== undefined)
-            entry.name = name.replace(/^CWE-\d+:?\s*/, "")
-        uniq(entry.sources, source)
-        weaknesses.set(wid, entry)
-    }
-    const addPackage = (source: string, ecosystem: string, name: string, vulnerable: string, patched: string): void => {
-        const key   = `${ecosystem} ${name} ${vulnerable}`
-        const entry = packages.get(key) ?? { ecosystem, name, vulnerable, patched, sources: [] }
-        uniq(entry.sources, source)
-        packages.set(key, entry)
-    }
-    const addReference = (url?: string, tags: string[] = []): void => {
-        if (url === undefined || url === "")
-            return
-        const entry = references.get(url) ?? { url, tags: [] }
-        for (const tag of tags)
-            uniq(entry.tags, tag)
-        references.set(url, entry)
-    }
-    const addAdvisory = (advisory: CveAdvisory): void => {
-        const entry = advisoryOf.get(advisory.id)
-        if (entry === undefined)
-            advisoryOf.set(advisory.id, advisory)
-        else if (entry.summary === "")
-            entry.summary = advisory.summary
-    }
+    const merger = cveMerger(record)
+    const { scores, weaknesses, packages, references, advisoryOf } = merger
 
-    /*  merge CVE.org: the CNA container and the ADP containers (like CISA Vulnrichment)  */
-    const cna = org?.containers?.cna
-    const containers = [
-        ...(cna !== undefined ? [ { source: record.assigner !== "" ? record.assigner : "CNA", container: cna } ] : []),
-        ...(org?.containers?.adp ?? []).map((adp) => ({ source: adp.providerMetadata?.shortName ?? "ADP", container: adp }))
-    ]
-    record.title       = cna?.title ?? ""
-    record.description = english(cna?.descriptions)
-    for (const { source, container } of containers) {
-        for (const metric of container.metrics ?? []) {
-            for (const cvss of [ metric.cvssV4_0, metric.cvssV3_1, metric.cvssV3_0, metric.cvssV2_0 ])
-                addScore(source, cvss)
-            if (metric.other?.type === "ssvc")
-                record.ssvc.push(ssvcOf(source, metric.other.content))
-        }
-        for (const problemType of container.problemTypes ?? [])
-            for (const description of problemType.descriptions ?? [])
-                addWeakness(source, description.cweId, description.description)
-        for (const impact of container.impacts ?? [])
-            uniq(record.impacts, oneLine(`${impact.capecId ?? ""} ${english(impact.descriptions)}`))
-        for (const affected of container.affected ?? []) {
-            const versions = (affected.versions ?? []).map((version) => versionOf(version))
-            if (affected.defaultStatus !== undefined)
-                versions.push(`default: ${affected.defaultStatus}`)
-            record.products.push({
-                vendor: affected.vendor ?? "", product: affected.product ?? affected.packageName ?? "",
-                versions, source
-            })
-            for (const cpe of affected.cpes ?? [])
-                uniq(record.platforms, cpe)
-        }
-        for (const [ list, texts ] of [ [ record.solutions, container.solutions ], [ record.workarounds, container.workarounds ],
-            [ record.exploits, container.exploits ], [ record.credits, container.credits ] ] as [ string[], Text[] | undefined ][])
-            for (const text of texts ?? [])
-                uniq(list, oneLine(text.value ?? ""))
-        for (const reference of container.references ?? [])
-            addReference(reference.url, reference.tags)
-    }
-
-    /*  merge NVD: its own analysis plus the scores of the CNA and ADPs  */
-    if (nvd !== null) {
-        if (record.description === "")
-            record.description = english(nvd.descriptions)
-        const metrics = nvd.metrics ?? {}
-        for (const list of [ metrics.cvssMetricV40, metrics.cvssMetricV31, metrics.cvssMetricV30, metrics.cvssMetricV2 ])
-            for (const metric of list ?? [])
-                addScore(nvdSources[metric.source ?? ""] ?? metric.source ?? "NVD",
-                    { ...metric.cvssData, baseSeverity: metric.cvssData?.baseSeverity ?? metric.baseSeverity })
-        for (const weakness of nvd.weaknesses ?? [])
-            for (const description of weakness.description ?? [])
-                addWeakness(nvdSources[weakness.source ?? ""] ?? weakness.source ?? "NVD", description.value)
-        for (const configuration of nvd.configurations ?? [])
-            for (const node of configuration.nodes ?? [])
-                for (const match of node.cpeMatch ?? [])
-                    if (match.vulnerable === true && match.criteria !== undefined)
-                        uniq(record.platforms, cpeOf(match))
-        for (const reference of nvd.references ?? [])
-            addReference(reference.url, reference.tags)
-    }
+    /*  merge CVE.org and NVD  */
+    mergeOrg(merger, org)
+    mergeNvd(merger, nvd)
 
     /*  merge FIRST EPSS  */
     if (epss !== null)
         record.epss = { score: Number(epss.epss ?? 0), percentile: Number(epss.percentile ?? 0), date: epss.date ?? "" }
 
-    /*  merge CISA KEV, falling back to the KEV information of NVD  */
-    const kev = kevCatalog?.vulnerabilities?.find((entry) => entry.cveID === id)
-    if (kev !== undefined) {
-        record.kev = {
-            name:           kev.vulnerabilityName ?? "",
-            vendor:         kev.vendorProject ?? "",
-            product:        kev.product ?? "",
-            description:    kev.shortDescription ?? "",
-            dateAdded:      kev.dateAdded ?? "",
-            dueDate:        kev.dueDate ?? "",
-            requiredAction: kev.requiredAction ?? "",
-            ransomware:     kev.knownRansomwareCampaignUse ?? "",
-            notes:          kev.notes ?? "",
-            catalog:        kevCatalog?.catalogVersion ?? ""
-        }
-        for (const cwe of kev.cwes ?? [])
-            addWeakness("CISA-KEV", cwe)
-    }
-    else if (nvd?.cisaExploitAdd !== undefined) {
-        record.kev = {
-            name:           nvd.cisaVulnerabilityName ?? "",
-            vendor:         "",
-            product:        "",
-            description:    "",
-            dateAdded:      nvd.cisaExploitAdd,
-            dueDate:        nvd.cisaActionDue ?? "",
-            requiredAction: nvd.cisaRequiredAction ?? "",
-            ransomware:     "",
-            notes:          "",
-            catalog:        "(via NVD)"
-        }
-    }
-
-    /*  merge OSV.dev: aliases, related advisories, and package-level information  */
-    for (const entry of osv ?? []) {
-        if (entry.id !== undefined && entry.id !== id)
-            addAdvisory({
-                id: entry.id, url: `https://osv.dev/vulnerability/${entry.id}`,
-                summary: oneLine(entry.summary ?? ""), severity: "", source: "OSV"
-            })
-        for (const other of [ ...(entry.aliases ?? []), ...(entry.related ?? []) ])
-            if (other !== id)
-                addAdvisory({ id: other, url: `https://osv.dev/vulnerability/${other}`, summary: "", severity: "", source: "OSV" })
-        for (const affected of entry.affected ?? []) {
-            for (const range of affected.ranges ?? []) {
-                const { vulnerable, patched } = rangeOf(range.events ?? [])
-                if (range.type === "GIT")
-                    addPackage(entry.id ?? "OSV", "Git", range.repo ?? "", vulnerable, patched)
-                else if (affected.package !== undefined)
-                    addPackage(entry.id ?? "OSV", affected.package.ecosystem ?? "", affected.package.name ?? "", vulnerable, patched)
-            }
-        }
-        for (const reference of entry.references ?? [])
-            addReference(reference.url)
-        if (record.title === "")
-            record.title = oneLine(entry.summary ?? "")
-        if (record.description === "")
-            record.description = entry.details?.trim() ?? ""
-    }
-
-    /*  merge GitHub Advisory Database: reviewed advisories with package-level information  */
-    for (const advisory of advisories) {
-        const ghsaId = advisory.ghsa_id ?? "GHSA"
-        addAdvisory({
-            id: ghsaId, url: advisory.html_url ?? "",
-            summary: oneLine(advisory.summary ?? "") + (advisory.withdrawn_at ? ` (withdrawn ${advisory.withdrawn_at})` : ""),
-            severity: advisory.severity ?? "", source: `GitHub (${advisory.type ?? "advisory"})`
-        })
-        for (const cvss of [ advisory.cvss_severities?.cvss_v4, advisory.cvss_severities?.cvss_v3 ])
-            if (cvss?.score && cvss.vector_string)
-                addScore("GitHub", { baseScore: cvss.score, vectorString: cvss.vector_string })
-        for (const cwe of advisory.cwes ?? [])
-            addWeakness("GitHub", cwe.cwe_id, cwe.name)
-        for (const vulnerability of advisory.vulnerabilities ?? [])
-            addPackage(ghsaId, vulnerability.package?.ecosystem ?? "", vulnerability.package?.name ?? "",
-                vulnerability.vulnerable_version_range ?? "", vulnerability.first_patched_version ?? "")
-        for (const credit of advisory.credits ?? [])
-            uniq(record.credits, `${credit.user?.login ?? ""} (${credit.type ?? "credit"})`)
-        for (const url of advisory.references ?? [])
-            addReference(url)
-        if (record.title === "")
-            record.title = oneLine(advisory.summary ?? "")
-    }
+    /*  merge CISA KEV, OSV.dev, and GitHub Advisory Database  */
+    mergeKev(merger, id, kevCatalog, nvd)
+    mergeOsv(merger, id, osv)
+    mergeGhsa(merger, advisories)
 
     /*  finalize the record  */
     record.scores     = [ ...scores.values() ].sort((a, b) =>

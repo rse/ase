@@ -116,7 +116,7 @@ export default class OpenCommand {
                             args.push("--new-window")
 
                         /*  run the editor, where a terminal editor is always waited for and attached
-                            to the terminal, if standard input carried the payload  */
+                            to the terminal, if standard input is no terminal  */
                         let stdin: "inherit" | "ignore" | { file: string } = "inherit"
                         if (gui)
                             stdin = "ignore"

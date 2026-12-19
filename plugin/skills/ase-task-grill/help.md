@@ -81,7 +81,9 @@ bullet-point, and an *answered* question resets its bullet-points to
 is already present), only its `[?]` bullet-points are re-asked, and a
 section without any `[?]` bullet-point is skipped entirely, unless
 `--force` is given. Bullet-points
-in state `[-]` (cancelled) or `[>]` (deferred) are never questioned.
+in state `[-]` (cancelled) or `[>]` (deferred) are never questioned, and
+a plan deliberately omitting its `VERIFICATION (WHEN)` section is never
+grilled on it.
 
 A round which stops early tags only the sections without any open
 point as grilled, so a section with open points below the `--until`

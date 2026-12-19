@@ -62,7 +62,7 @@ export const parseColor = (value: string): Color | null => {
 }
 
 /*  convert sRGB channels into the perceptually uniform OKLab color space  */
-const oklab = ([ r, g, b ]: [ number, number, number ]): [ number, number, number ] => {
+export const oklab = ([ r, g, b ]: [ number, number, number ]): [ number, number, number ] => {
     const lin = (c: number) => {
         const v = c / 255
         return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4

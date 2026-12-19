@@ -4,6 +4,9 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
+import fs                                     from "node:fs"
+import os                                     from "node:os"
+import path                                   from "node:path"
 import { StringDecoder }                      from "node:string_decoder"
 
 import React                                  from "react"
@@ -17,13 +20,14 @@ import type { BoardClient }                   from "./ase-task-board-client.js"
 import * as TaskFormat                        from "./ase-task-format.js"
 import { editRefused }                        from "./ase-task-request.js"
 import { requestNameInvalid }                 from "./ase-task-request-name.js"
+import { fileNameOf, fileNameFor }            from "./ase-task-file.js"
 import type { StatsRange }                    from "./ase-task-board-stats.js"
 import type { GraphLayout, Place }            from "./ase-task-board-graph.js"
 import { agentLogWidth, agentOpLines, agentOpHeight, AGENT_INFO_H } from "./ase-task-board-tui-view.js"
 import { agentLogLines, agentLogKey, planChanged } from "./ase-task-board-tui-popup.js"
 import type { PlanParts }                     from "./ase-task-board-tui-popup.js"
 import { BUSY_DELAY }                         from "./ase-task-board-tui-model.js"
-import type { Sel, DialogState, PromptState, BusyLabel } from "./ase-task-board-tui-model.js"
+import type { Sel, DialogState, PromptState, BusyLabel, FileState } from "./ase-task-board-tui-model.js"
 import type { TermPanes }                     from "./ase-task-board-tui-term.js"
 
 /*  the duration (in ms) the heart of an agent card stays filled after a received heartbeat  */
@@ -631,5 +635,80 @@ export const useEditorActions = (ctx: {
         hasDraft:  (id: string): boolean => drafts.get(id) !== undefined,
         dropDraft: (id: string): void => { drafts.set(id, null) }
     }
+}
+
+/*  the actions of the files of the read dialog of the terminal board: uploading a file to a task
+    (resp. replacing one of its files) through the file popup, and downloading a file of a task  */
+export const useFileActions = (ctx: {
+    client:        BoardClient
+    filePrompt:    FileState | null
+    setFilePrompt: (file: FileState | null) => void
+    setDialog:     React.Dispatch<React.SetStateAction<DialogState | null>>
+    setNotice:     (notice: string | null) => void
+    track:         ReturnType<typeof useBusy>["track"]
+    fileNames:     (id: string) => string[]
+}) => {
+    const { client, filePrompt, setFilePrompt, setDialog, setNotice, track, fileNames } = ctx
+
+    /*  open the file popup for uploading a file to a task (resp., with a name, replacing one of its
+        files), cancel it, and submit it: read the local file of its path (relative to the current
+        directory, with a leading "~" for the home directory), and add it under its name (see
+        "fileNameFor"), replacing the file of the name, if it exists, showing the files tab afterwards  */
+    const startFileUpload = (id: string, name: string | null) => {
+        setFilePrompt({ id, name, path: "", focus: "path" })
+    }
+    const cancelFile = () => {
+        setFilePrompt(null)
+        setNotice(filePrompt?.name !== null && filePrompt?.name !== undefined ?
+            `replacing file "${filePrompt.name}" cancelled` : "uploading file cancelled")
+    }
+    const fileReplace = (fp: FileState | null): boolean =>
+        fp !== null && (fp.name !== null || fileNames(fp.id).includes(fileNameFor(fp.path.trim())))
+    const submitFile = () => {
+        if (filePrompt === null)
+            return
+        const { id } = filePrompt
+        const local  = filePrompt.path.trim().replace(/^~(?=$|\/)/, os.homedir())
+        const name   = filePrompt.name ?? fileNameFor(local)
+        if (local === "" || name === "") {
+            setFilePrompt({ ...filePrompt, focus: "path" })
+            setNotice(local === "" ? "uploading a file needs its path" : `no usable file name in "${local}"`)
+            return
+        }
+        const replace = fileReplace(filePrompt)
+        setFilePrompt(null)
+        const run = fs.promises.readFile(path.resolve(local)).then(async (content) => {
+            await client.filePut(id, name, content, replace)
+            const parts = await client.parts(id)
+            const tab   = parts !== null ? attachmentGroups(parts.atts).findIndex((group) => fileNameOf(parts.atts[group[0]].type) !== null) + 1 : 0
+            if (tab > 0)
+                setDialog((d) => d?.id === id ? { ...d, tab } : d)
+            return content.length
+        })
+        track({ text: `${replace ? "replacing" : "uploading"} file "${name}" of task`, id }, run).then((size) => {
+            setNotice(`file "${name}" ${replace ? "replaced" : "added"} (${size} bytes)`)
+        }).catch((err: unknown) => {
+            setNotice(`${replace ? "replacing" : "uploading"} file "${name}" failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
+
+    /*  download a file of a task into the current directory (never overwriting a local file)  */
+    const downloadFile = (id: string, name: string) => {
+        const target = path.resolve(name)
+        const run = client.fileGet(id, name).then(async (content) => {
+            if (content === null)
+                throw new Error("no such file")
+            await fs.promises.writeFile(target, content, { flag: "wx" })
+            return content.length
+        })
+        track({ text: `downloading file "${name}" of task`, id }, run).then((size) => {
+            setNotice(`file "${name}" downloaded to "${target}" (${size} bytes)`)
+        }).catch((err: unknown) => {
+            const reason = (err as NodeJS.ErrnoException).code === "EEXIST" ? "local file exists already" :
+                err instanceof Error ? err.message : String(err)
+            setNotice(`downloading file "${name}" failed: ${reason}`)
+        })
+    }
+    return { startFileUpload, cancelFile, fileReplace, submitFile, downloadFile }
 }
 

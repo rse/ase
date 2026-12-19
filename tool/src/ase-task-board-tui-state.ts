@@ -4,10 +4,6 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import fs                                     from "node:fs"
-import os                                     from "node:os"
-import path                                   from "node:path"
-
 import React                                  from "react"
 import open                                   from "open"
 import { useApp, useWindowSize }              from "ink"
@@ -29,13 +25,13 @@ import { flowOf, layoutFlow, flowState }      from "./ase-task-board-flow.js"
 import type { Flow }                          from "./ase-task-board-flow.js"
 import { fitGroups }                          from "./ase-task-board-tui-view.js"
 import { dialogTabs, dialogSketchable, planLines, planDiffLines, attachmentLines, filesLines, dialogFoot } from "./ase-task-board-tui-popup.js"
-import { fileNameOf, fileNameFor }            from "./ase-task-file.js"
+import { fileNameOf }                         from "./ase-task-file.js"
 import { pulseFrames }                        from "./ase-task-board-tui-style.js"
 import { assignOptions, relocate, transferEntries, mouseReporting } from "./ase-task-board-tui-model.js"
 import type { Sel, Carry, DialogState, Confirm, PromptState, AssignState, NewChatState, FileState } from "./ase-task-board-tui-model.js"
 import {
     useBusy, useHitBoxes, boxAt, placesOf, useAgentsView, useBeats, usePromptActions, useEditorActions,
-    useDialogContent
+    useDialogContent, useFileActions
 }                                             from "./ase-task-board-tui-hooks.js"
 import { useTermPanes, paneLayout, windowLayout, dialogWidth, chatsLayout, chatsList } from "./ase-task-board-tui-term.js"
 import type { TermArea, TermSize, ChatTarget } from "./ase-task-board-tui-term.js"
@@ -627,65 +623,9 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             setNotice(`${confirm.id !== "" ? `editing task "${confirm.id}"` : "creating task"} cancelled (draft kept)`)
     }
 
-    /*  open the file popup for uploading a file to a task (resp., with a name, replacing one of its
-        files), cancel it, and submit it: read the local file of its path (relative to the current
-        directory, with a leading "~" for the home directory), and add it under its name (see
-        "fileNameFor"), replacing the file of the name, if it exists, showing the files tab afterwards  */
-    const startFileUpload = (id: string, name: string | null) => {
-        setFilePrompt({ id, name, path: "", focus: "path" })
-    }
-    const cancelFile = () => {
-        setFilePrompt(null)
-        setNotice(filePrompt?.name !== null && filePrompt?.name !== undefined ?
-            `replacing file "${filePrompt.name}" cancelled` : "uploading file cancelled")
-    }
-    const fileReplace = (fp: FileState | null): boolean =>
-        fp !== null && (fp.name !== null || dialogFileNames(fp.id).includes(fileNameFor(fp.path.trim())))
-    const submitFile = () => {
-        if (filePrompt === null)
-            return
-        const { id } = filePrompt
-        const local  = filePrompt.path.trim().replace(/^~(?=$|\/)/, os.homedir())
-        const name   = filePrompt.name ?? fileNameFor(local)
-        if (local === "" || name === "") {
-            setFilePrompt({ ...filePrompt, focus: "path" })
-            setNotice(local === "" ? "uploading a file needs its path" : `no usable file name in "${local}"`)
-            return
-        }
-        const replace = fileReplace(filePrompt)
-        setFilePrompt(null)
-        const run = fs.promises.readFile(path.resolve(local)).then(async (content) => {
-            await client.filePut(id, name, content, replace)
-            const parts = await client.parts(id)
-            const tab   = parts !== null ? attachmentGroups(parts.atts).findIndex((group) => fileNameOf(parts.atts[group[0]].type) !== null) + 1 : 0
-            if (tab > 0)
-                setDialog((d) => d?.id === id ? { ...d, tab } : d)
-            return content.length
-        })
-        track({ text: `${replace ? "replacing" : "uploading"} file "${name}" of task`, id }, run).then((size) => {
-            setNotice(`file "${name}" ${replace ? "replaced" : "added"} (${size} bytes)`)
-        }).catch((err: unknown) => {
-            setNotice(`${replace ? "replacing" : "uploading"} file "${name}" failed: ${err instanceof Error ? err.message : String(err)}`)
-        })
-    }
-
-    /*  download a file of a task into the current directory (never overwriting a local file)  */
-    const downloadFile = (id: string, name: string) => {
-        const target = path.resolve(name)
-        const run = client.fileGet(id, name).then(async (content) => {
-            if (content === null)
-                throw new Error("no such file")
-            await fs.promises.writeFile(target, content, { flag: "wx" })
-            return content.length
-        })
-        track({ text: `downloading file "${name}" of task`, id }, run).then((size) => {
-            setNotice(`file "${name}" downloaded to "${target}" (${size} bytes)`)
-        }).catch((err: unknown) => {
-            const reason = (err as NodeJS.ErrnoException).code === "EEXIST" ? "local file exists already" :
-                err instanceof Error ? err.message : String(err)
-            setNotice(`downloading file "${name}" failed: ${reason}`)
-        })
-    }
+    /*  the actions of the file popup and of the files of the read dialog  */
+    const { startFileUpload, cancelFile, fileReplace, submitFile, downloadFile } =
+        useFileActions({ client, filePrompt, setFilePrompt, setDialog, setNotice, track, fileNames: dialogFileNames })
 
     /*  open the sketch of a task in the default browser (naming its URL, as the browser may not open),
         on its last page (else on a new empty page), selecting the tab of its pages  */

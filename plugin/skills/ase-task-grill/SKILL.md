@@ -132,6 +132,13 @@ Procedure
 
         -   Otherwise, the scope of the section is the *entire* section.
 
+        A plan *without* a `##  VERIFICATION (WHEN)` section heading
+        deliberately omits its verification (like under
+        `ase-task-edit --unverified`): silently *remove* `VERIFICATION`
+        from <sections/>, so the grilling neither raises `REGRESSION` or
+        `CONFIRMATION` questions nor re-introduces the section with new
+        `[?]` bullet-points.
+
         Independent of the scope, bullet-points in checkbox state `[-]`
         (cancelled) or `[>]` (deferred) are *inert*: they are *never*
         subject of a question and their checkbox is *never* changed.
