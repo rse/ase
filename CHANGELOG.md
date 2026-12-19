@@ -49,6 +49,11 @@ ChangeLog
     the reconciliation of target-only content), and added a rule for operations of mixed kinds
     and the precedence of the operation-specific over the generic tenets on conflicts.
 
+-   IMPROVEMENT [code, docs]: Tenet Triggers
+    Every set of tenets closes with a TRIGGERS register, which maps the moments of the work
+    (e.g., "before the first edit", "at an error path") to the tenets falling due at them,
+    each with a concrete check of the situation instead of a restatement of the tenet.
+
 -   IMPROVEMENT [code]: Further Tenets
     Added the generic tenets Justified Omission and Fail Loudly, the crafting tenets Baseline
     Hygiene and Search Before Building, and the resolving and refactoring tenet Close the Class.

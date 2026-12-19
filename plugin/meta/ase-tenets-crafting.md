@@ -96,3 +96,44 @@ you *MUST* honor the following so-called **CRAFTING TENETS**:
     never through global variables or data stores accessed directly
     by multiple components.
 
+CRAFTING TRIGGERS
+-----------------
+
+At the following moments of crafting, answer the listed checks of the
+**CRAFTING TENETS** before you continue:
+
+-   **When scoping the feature**:
+    -   *Clear Minimal Scope*: Can I name what is explicitly out of scope?
+    -   *YAGNI*: Which part has no current caller or user?
+    -   *Baseline Hygiene*: What does the user meet on empty input, failure, or misuse?
+
+-   **Before adding a module, function, endpoint, option, or name**:
+    -   *Search Before Building*: Which effect words did I search for, and what
+        did they find?
+    -   *Dependency Reuse*: Does an existing dependency already cover it?
+
+-   **While designing a component or interface**:
+    -   *KISS*: Which part could I remove and still solve the real problem?
+    -   *SRP*: How many distinct causes could force a change to this part?
+    -   *Loose Coupling, High Cohesion*: What does this part call besides
+        declared interfaces?
+    -   *Clear Interfaces*: Can every convenience function be expressed by the
+        core functions alone?
+    -   *Acyclic Dependencies*: Which new import points upward or back to an importer?
+    -   *Business/Technology Separation*: Which domain function imports a
+        persistence, transport, or presentation module?
+    -   *Encapsulated Complexity*: In how many parts must a reader understand
+        this complexity?
+
+-   **When writing a block similar to existing code**:
+    -   *DRY*: How many copies of this block exist now?
+
+-   **At a trust boundary**:
+    -   *Boundary Defense*: Where else is this input already validated?
+
+-   **When data or state is shared**:
+    -   *Factual Locality*: Which components access this state directly?
+
+-   **Before optimizing**:
+    -   *Non-Functional Requirements*: Which measurement shows this bottleneck?
+

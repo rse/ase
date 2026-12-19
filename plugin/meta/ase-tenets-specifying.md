@@ -64,3 +64,30 @@ specification artifact set -- you *MUST* honor the following so-called
     specification needs, surface the gap explicitly rather than papering
     over it with a plausible guess.
 
+SPECIFYING TRIGGERS
+-------------------
+
+At the following moments of specifying, answer the listed checks of
+the **SPECIFYING TENETS** before you continue:
+
+-   **When writing a statement**:
+    -   *Intent over Realization*: Does a domain-specific statement name an
+        algorithm, a technology, or a code detail?
+    -   *Statement with Rationale*: What does the `, BECAUSE ` clause say that
+        the statement does not?
+    -   *Unambiguous and Verifiable*: Which vague qualifier remains, and how
+        would I test fulfillment?
+    -   *Atomic Statement*: Does it join independent facts by "and"/"or"?
+
+-   **Before adding an object**:
+    -   *Concern-Driven Content*: Whose concern does it answer?
+    -   *Single Source of Truth*: What does a search of the specification find for this fact?
+    -   *Schema Conformance*: Does the schema define this kind and these keys?
+
+-   **When renaming, moving, or removing an object**:
+    -   *Referential Integrity*: How many references to the old identifier does
+        a search still find?
+
+-   **When the request is silent on a needed fact**:
+    -   *No Fabrication*: Did I surface the gap instead of guessing?
+

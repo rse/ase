@@ -43,3 +43,25 @@ you *MUST* honor the following so-called **RESOLVING TENETS**:
     and *possible, but unexpected* errors generically in parent scopes --
     never scatter checks over the places where the symptoms surface.
 
+RESOLVING TRIGGERS
+------------------
+
+At the following moments of resolving, answer the listed checks of
+the **RESOLVING TENETS** before you continue:
+
+-   **Before the first line of the fix**:
+    -   *Cause before Symptom*: Can I name the line which first produces the wrong value?
+
+-   **Once the root cause is found**:
+    -   *Close the Class*: How many further instances does a search for this pattern find?
+
+-   **While writing the fix**:
+    -   *No Cleanups*: Would the fix still work without this line?
+    -   *Minimum Flags*: How many new flags or special cases does the fix add?
+    -   *Code Adequacy*: How many lines does the fix add, and could fewer do?
+    -   *Origin Proximity*: Is the added check in the function producing the
+        error, or in one merely observing it?
+
+-   **At the second failed fix attempt**:
+    -   *Stop Digging*: Have I reverted the failed attempts before trying anew?
+

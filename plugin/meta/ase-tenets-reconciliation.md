@@ -53,3 +53,24 @@ you *MUST* honor the following so-called **RECONCILIATION TENETS**:
     you cannot point to what justifies a target edit, do not make that
     edit.
 
+RECONCILIATION TRIGGERS
+-----------------------
+
+At the following moments of reconciling, answer the listed checks of
+the **RECONCILIATION TENETS** before you continue:
+
+-   **Before each target edit**:
+    -   *Directional Authority*: Is the file I edit among the target artifacts?
+    -   *Alignment Traceability*: Which source fact or format rule justifies this edit?
+    -   *Level-Appropriate Translation*: Is source wording copied across artifact levels?
+
+-   **When the source is silent on what the target needs**:
+    -   *No Fabrication*: Did I surface the gap instead of guessing?
+
+-   **On existing target content**:
+    -   *Drift Completeness*: Which current source fact still supports it?
+
+-   **Before declaring the reconciliation done**:
+    -   *Faithful Reflection*: Which source fact has no counterpart in the target?
+    -   *Format Conformance*: Does each formatted target still pass its format check?
+

@@ -60,3 +60,34 @@ you *MUST* honor the following so-called **REFACTORING TENETS**:
     never through global variables or data stores accessed directly
     by multiple components.
 
+REFACTORING TRIGGERS
+--------------------
+
+At the following moments of refactoring, answer the listed checks of
+the **REFACTORING TENETS** before you continue:
+
+-   **Before the first edit**:
+    -   *Behavior Preservation*: Does a test or check pin the current behavior?
+
+-   **At every edit**:
+    -   *Behavior Preservation*: Would any caller or test notice this edit?
+    -   *Clear Interfaces*: Would any currently valid call now fail, or any
+        rejected one now pass?
+
+-   **When noticing a cleanup candidate**:
+    -   *Boy Scout Rule*: Is it inside the scope of the refactoring?
+
+-   **When replacing a pattern or introducing a helper**:
+    -   *Close the Class*: How many occurrences of the old form does a search still find?
+
+-   **When merging similar code**:
+    -   *DRY*: How many copies of this block exist?
+
+-   **When moving code between parts**:
+    -   *SRP*: How many distinct causes could now force a change to the receiving part?
+    -   *Loose Coupling, High Cohesion*: How many new imports does the move add?
+    -   *Acyclic Dependencies*: Which new import points upward or back to an importer?
+    -   *Encapsulated Complexity*: In how many parts must a reader now understand
+        this complexity?
+    -   *Factual Locality*: Is the moved state still owned by the component using it?
+

@@ -24,6 +24,14 @@ of its kind (e.g., the *Boy Scout Rule* of a requested refactoring
 overrides "Don't refactor things that aren't broken" of *Surgical
 Changes*), while the Generic Tenets keep governing everything else.
 
+Each set of tenets closes with a *TRIGGERS* register, which maps the
+moments of the work to the tenets falling due at them, each with a
+concrete check of the current situation, answerable by yes, no, a
+count, or a location. Whenever you reach such a moment, answer its
+checks before you continue. A register entry only names the moment
+and the check, never restates the rule: the rule itself resides
+solely in its tenet.
+
 GENERIC TENETS
 --------------
 
@@ -123,4 +131,32 @@ you *MUST* honor the following so-called **GENERIC TENETS**:
     -   "Refactor X" → "Ensure tests pass before and after"
     Strong success criteria let you loop independently.
     Weak criteria ("make it work") require constant clarification.
+
+GENERIC TRIGGERS
+----------------
+
+At the following moments of any operation, answer the listed checks
+of the **GENERIC TENETS** before you continue:
+
+-   **Before the first edit**:
+    -   *Think Before Acting*: Could the request be read in more than one way?
+    -   *Code Base Alignment*: Which existing code is the closest model for this change?
+    -   *Goal-Driven Execution*: Which command or test will prove this change done?
+
+-   **While writing**:
+    -   *Simplicity First*: Was this part asked for?
+    -   *Separation of Concerns*: Does this part take on a second concern?
+    -   *Least Astonishment*: Would a reader predict this behavior from its name?
+
+-   **At an error path**:
+    -   *Practical Relevance*: Can this error actually occur?
+    -   *Fail Loudly*: Does the caller notice when this fails?
+
+-   **When about to leave something out**:
+    -   *Justified Omission*: Would I leave it out if it cost nothing?
+
+-   **Before declaring the change done**:
+    -   *Surgical Changes*: Can I justify each hunk of the diff by the request?
+    -   *Document the WHAT and WHY*: Would a reader ask "why?" at any changed line?
+    -   *Goal-Driven Execution*: Did the proving command or test actually run, and pass?
 
