@@ -7,7 +7,7 @@
 /*  Claude Code function hooks module ("mod", EARLY ACCESS):
     Cache controller, watching the prompt cache of the own session: its state in
     a label of the footer, a SOFT auto-warm of a big idle cache by a few cheap
-    forked pings (the last one recapping the session for the band), a HARD
+    capped pings (the last one recapping the session for the band), a HARD
     auto-warm on request for some hours, the escalation of a cooling resp.
     cold cache in a band above the prompt (and of a cooling one by a native
     notification), and asking before a prompt is sent into a big cold cache
@@ -18,8 +18,9 @@
     setting "promptCacheTtl" resp. the account.  */
 
 import type {
-    Elements, Frozen, ModelForkResult, ModelUsage, PromptCacheMissCause, PromptSubmitInput,
-    RenderElement, SessionMeasureInput, SessionPromptCache, SessionUsage, Timer, TurnUsage
+    Elements, Frozen, ModelCompleteResult, ModelForkResult, ModelUsage, PromptCacheMissCause,
+    PromptSubmitInput, RenderElement, SessionMeasureInput, SessionPromptCache, SessionUsage,
+    Timer, TurnUsage
 } from "claude-code"
 import { layout, panel }   from "./ase-mods-common"
 import type { BandRender } from "./ase-mods-common"
@@ -38,6 +39,7 @@ export type Controller = {
     invalidate: () => void,
     ask:        (question: string, options: string[]) => Promise<string>,
     fork:       (prompt: string) => Promise<ModelForkResult>,
+    ping:       (prompt: string, maxTokens: number, timeoutMs: number) => Promise<ModelCompleteResult>,
     config:     (scope: string) => Promise<Record<string, string>>,
     usage:      () => Promise<SessionUsage>,
     setting:    () => Promise<unknown>,
@@ -73,6 +75,11 @@ const RECAP = "ASE cache controller keep-alive ping with recap. You have no tool
     "returning to it, in plain words, each line at most 60 characters. Reply with only " +
     "these three lines: \"goal: <the overall aim of the session>\", " +
     "\"open: <what waits on the person, or \"none\">\", \"next: <the next step, or \"none\">\""
+
+/*  the reply token caps of a plain resp. recapping ping, and the time limit of a ping  */
+const CAP_PING  = 64
+const CAP_RECAP = 512
+const TIMEOUT   = 60 * 1000
 
 /*  the recap of the session: its goal, what waits on the person, and its next step  */
 type Recap = { goal: string, open: string, next: string }
@@ -204,7 +211,7 @@ export const modCacheControl = () => {
 
     /*  take the TTL and the expiry from the prompt cache figures of the engine,
         where the expiry moves the last activity forward only (as the pings of
-        the auto-warm are forks, which the figures might not reflect)  */
+        the auto-warm are side requests, which the figures might not reflect)  */
     const adopt = (pc: SessionPromptCache | undefined) => {
         if (pc === undefined)
             return
@@ -299,24 +306,30 @@ export const modCacheControl = () => {
         k.invalidate()
 
         /*  ping without overlapping a ping of the next beat, with the last ping
-            of a SOFT auto-warm recapping the session (as it warms the cache just
-            as well), and with the cache kept warm from its sending on  */
+            of a SOFT auto-warm recapping the session (warming the cache as well),
+            capped and time-limited, else forked (where refused), and with the
+            cache kept warm from its sending on  */
         pinging  = true
         const id = S.id
         const rebased = S.rebased
         const sent    = now
         const recap   = settings.recap && S.warm === "soft" && S.pings + 1 >= settings.soft
-        const reply = await k.fork(recap ? RECAP : PING)
+        const prompt  = recap ? RECAP : PING
+        const reply   = await k.ping(prompt, recap ? CAP_RECAP : CAP_PING, TIMEOUT)
+            .then((r) => !r.isAnswered && r.reason === "api-error" && r.status === 400 ? k.fork(prompt) : r,
+                () => k.fork(prompt))
             .catch(() => undefined).finally(() => { pinging = false })
+
+        /*  take a reply cut by its cap as a ping, too, as it still read the cache  */
         if (reply === undefined)
             return warmOff("the ping failed")
-        if (!reply.isAnswered)
+        if (!reply.isAnswered && reply.reason !== "empty-reply")
             return warmOff(`the ping failed (${reply.reason})`)
 
         /*  drop the outcome of a ping overtaken by a new turn or session  */
         if (S.working || S.id !== id)
             return
-        if (recap)
+        if (recap && reply.isAnswered)
             S.recap = recapOf(reply.text)
         const u = reply.usage
         S.pings++

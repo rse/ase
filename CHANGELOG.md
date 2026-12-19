@@ -52,6 +52,11 @@ ChangeLog
     hence hidden from the model, called by the mod via `$.mcp.call(..., { asApp: true })`
     (Claude Code 2.1.353+), and returns its result as typed `structuredContent`, too.
 
+-   IMPROVEMENT [code]: Capped Prompt Cache Pings
+    The auto-warm pings of the cache controller mod continue the conversation via
+    `$.model.complete({ from })` with a reply token cap and a 60s time limit (instead of an
+    unbounded fork), fall back to a fork where refused, and count a cap-cut reply as a ping.
+
 -   IMPROVEMENT [code]: Additional and Sharpened Tenets
     Added the tenets Least Astonishment, Document the WHAT and WHY, Acyclic Dependencies,
     Business/Technology Separation, Encapsulated Complexity, Dependency Reuse, Boundary Defense,

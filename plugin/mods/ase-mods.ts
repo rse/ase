@@ -46,6 +46,7 @@ const controller = ($: EngineInterface): Controller => ({
     invalidate: () => $.ui.invalidate("ui.render"),
     ask:        (question, options) => $.ui.ask(question, options),
     fork:       (prompt) => $.model.fork({ prompt }),
+    ping:       (prompt, maxTokens, timeoutMs) => $.model.complete({ from: {}, prompt, maxTokens, timeoutMs }),
     config:     async (scope) => {
         type Entries = { entries?: { key: string, value: string }[] }
         const result = await $.mcp.call("plugin_ase_ase", "ase_config_list", { scope })
