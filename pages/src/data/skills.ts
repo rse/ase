@@ -43,6 +43,7 @@ export const skillGroups: SkillGroup[] = [
             "ase-meta-compat",
             "ase-meta-mint",
             "ase-meta-workflow",
+            "ase-meta-sketch",
             "ase-arch-analyze",
             "ase-arch-discover",
             "ase-code-analyze",
@@ -140,7 +141,7 @@ const subGroups: Record<string, SkillGroup[]> = {
         { label: "META: JUDGE",    skills: [ "ase-meta-evaluate", "ase-meta-diaboli", "ase-meta-steelman" ] },
         { label: "META: RESEARCH", skills: [ "ase-meta-brainstorm", "ase-meta-search", "ase-meta-quorum",
             "ase-meta-proximity", "ase-meta-chat", "ase-meta-quotes" ] },
-        { label: "META: GENERATE", skills: [ "ase-meta-mint", "ase-meta-workflow" ] }
+        { label: "META: GENERATE", skills: [ "ase-meta-mint", "ase-meta-workflow", "ase-meta-sketch" ] }
     ],
     task: [
         { label: "TASK: MANAGE",   skills: [ "ase-task-list", "ase-task-rename", "ase-task-delete" ] },

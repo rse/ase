@@ -11,6 +11,11 @@ ChangeLog
     tab (in a dark theme inverted like in the editor), where the web board shows the board there,
     in its own color theme, in its widened task dialog through a proxy below `/sketchbook/`.
 
+-   FEATURE [code, docs]: New Skill `ase-meta-sketch`
+    The new skill `ase-meta-sketch` opens a *SketchBook* book for sketching concepts together
+    with the agent, and exports, imports, or converts its pages into high-fidelity SVG, like the
+    `/sketchbook` skill of *SketchBook*, but in the ASE skill conventions.
+
 -   IMPROVEMENT [code, docs]: Image Attachments Seen Instead of Read
     `ase_task_attachment` returns an `image/*` attachment (like a sketch page) rasterized as image
     with the verbatim texts of an SVG (its markup only with `raw`), and skills look at sketch pages.

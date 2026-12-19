@@ -23,7 +23,7 @@ Code](https://claude.com/product/claude-code) — and with reduced support also 
 tool [GitHub Copilot CLI](https://github.com/features/copilot/cli) or
 [OpenAI Codex CLI](https://github.com/openai/codex).
 
-**ASE** ships with 65 agent skills, agent hooks, agent sub-agents, an
+**ASE** ships with 66 agent skills, agent hooks, agent sub-agents, an
 underlying Model-Context-Protocol (MCP) service and a Command-Line Interface
 (CLI) with a task store, task boards, and autonomous agents, incorporating
 reasonable methodology and automation aspects, to support the recurring
@@ -512,6 +512,12 @@ see whether **ASE** is right for you:
   short description?
   &rarr; [`/ase-meta-mint`](plugin/skills/ase-meta-mint/help.md)
   `-t name a background service bridged into the agent tool`
+
+- **Hand-Drawn Sketches**:
+  You want to sketch a concept by hand in the browser and discuss it with
+  the agent, or turn the sketch into a clean SVG diagram?
+  &rarr; [`/ase-meta-sketch`](plugin/skills/ase-meta-sketch/help.md)
+  `open sk://project/arch`
 
 - **Skill Command Aliases**:
   You regularly run a skill with the same options and want a short
