@@ -92,23 +92,46 @@ const reply = (result: unknown): string | undefined => {
     return undefined
 }
 
-/*  extract the JSON array out of a model reply (trying each opening bracket,
-    as any prose before the array may contain brackets, too)  */
-const array = (text: string | undefined): unknown[] | undefined => {
+/*  extract the JSON array under a key of the JSON object out of a model reply
+    (trying each opening brace, as any prose before the object of a reply
+    without a schema may contain braces, too)  */
+const array = (text: string | undefined, key: string): unknown[] | undefined => {
     if (text === undefined)
         return undefined
-    const j = text.lastIndexOf("]")
-    for (let i = text.indexOf("["); i !== -1 && i < j; i = text.indexOf("[", i + 1)) {
+    const j = text.lastIndexOf("}")
+    for (let i = text.indexOf("{"); i !== -1 && i < j; i = text.indexOf("{", i + 1)) {
         try {
             const value: unknown = JSON.parse(text.slice(i, j + 1))
-            if (Array.isArray(value))
-                return value
+            const field = typeof value === "object" && value !== null ? (value as Record<string, unknown>)[key] : undefined
+            if (Array.isArray(field))
+                return field
         }
         catch {
-            /*  continue with the next opening bracket  */
+            /*  continue with the next opening brace  */
         }
     }
     return undefined
+}
+
+/*  the JSON schemas of the replies of both stages, held to as structured output
+    by a completion (but not by a fork, which takes none), where the selection
+    takes only the names of the skills of the catalog  */
+const selected = (names: string[]) => ({
+    type: "object",
+    properties: { skills: { type: "array", items: { type: "string", enum: names } } },
+    required: [ "skills" ],
+    additionalProperties: false
+})
+const generated = {
+    type: "object",
+    properties: { commands: { type: "array", items: {
+        type: "object",
+        properties: { command: { type: "string" }, rationale: { type: "string" } },
+        required: [ "command", "rationale" ],
+        additionalProperties: false
+    } } },
+    required: [ "commands" ],
+    additionalProperties: false
 }
 
 /*  the prompt for selecting the fitting skills out of the catalog  */
@@ -128,9 +151,10 @@ ${catalog}
 Select *every* skill which adequately fits the intent -- judging the
 fit primarily by its SCENARIOS and DESCRIPTION, and secondarily by its
 NAME and SYNOPSIS -- ordered from best-fitting to worst-fitting, and
-keep at most the ${PROPOSALS} best ones. Reply with
-a JSON array of the skill names only (like \`[ "ase-code-lint" ]\`),
-resp. with an empty JSON array if no skill fits, and nothing else.
+keep at most the ${PROPOSALS} best ones. Reply with a JSON object
+of the skill names only (like \`{ "skills": [ "ase-code-lint" ] }\`),
+resp. with an empty array (\`{ "skills": [] }\`) if no skill fits,
+and nothing else.
 `
 
 /*  the prompt for generating the commands out of the manual pages  */
@@ -152,10 +176,10 @@ For each skill, in the given order, generate a concrete command which
 realizes the intent, with the option flags and positional arguments
 derived from its SYNOPSIS, OPTIONS, and ARGUMENTS, and their concrete
 values taken from the intent and the context of this session. Reply with
-a JSON array of objects \`{ "command": "/ase:<skill> <arguments>",
-"rationale": "<justification>" }\`, where the justification is a *very
-brief*, single-sentence explanation of why the skill and its arguments
-match the intent, and nothing else.
+a JSON object \`{ "commands": [ ... ] }\` of objects \`{ "command":
+"/ase:<skill> <arguments>", "rationale": "<justification>" }\`, where the
+justification is a *very brief*, single-sentence explanation of why the
+skill and its arguments match the intent, and nothing else.
 `
 
 /*  determine the lines of the detail view of a proposal out of the manual page
@@ -267,8 +291,10 @@ export const modHelpFind = () => {
 
         /*  ask the model for a stage over the transcript of the session (sharing its
             prompt cache), or, as the fork yields no text on a cold snapshot or an API
-            error, without any session context (telling so in the status message)  */
-        const ask = async (prompt: string, stage: string): Promise<string | undefined> => {
+            error, without any session context (telling so in the status message),
+            but held to the schema of its reply, else without it (where refused, like
+            by a Claude Code before 2.1.333)  */
+        const ask = async (prompt: string, stage: string, schema: Record<string, unknown>): Promise<string | undefined> => {
             settle("busy", `${stage}...`)
             const forked = reply(await engine.fork(prompt))
             if (forked !== undefined)
@@ -276,7 +302,10 @@ export const modHelpFind = () => {
             if (intent !== current)
                 return undefined
             settle("busy", `${stage} (without session context)...`)
-            return reply(await engine.complete({ model: FALLBACK, prompt, maxTokens: 4096 }))
+            const request = { model: FALLBACK, prompt, maxTokens: 4096 }
+            return reply(await engine.complete({ ...request, schema })
+                .then((r) => !r.isAnswered && r.reason === "api-error" && r.status === 400 ? engine.complete(request) : r,
+                    () => engine.complete(request)))
         }
 
         /*  match the intent in two stages: select the fitting skills out of
@@ -285,7 +314,8 @@ export const modHelpFind = () => {
             const skills  = corpus ??= helps(await engine.read(CORPUS))
             const catalog = [ ...skills ].map(([ name, help ]) =>
                 `<skill name="${name}">\n${help.catalog}\n</skill>`).join("\n")
-            const names = (array(await ask(selection(draft, catalog), "matching intent")) ?? [])
+            const names = (array(await ask(selection(draft, catalog), "matching intent",
+                selected([ ...skills.keys() ])), "skills") ?? [])
                 .filter((name, i, all): name is string =>
                     typeof name === "string" && skills.has(name) && all.indexOf(name) === i)
                 .slice(0, PROPOSALS)
@@ -297,7 +327,8 @@ export const modHelpFind = () => {
             }
             const manuals = names.map((name) =>
                 `<skill name="${name}">\n${skills.get(name)!.manual}\n</skill>`).join("\n")
-            const proposals = (array(await ask(generation(draft, manuals), `generating commands for ${names.join(", ")}`)) ?? [])
+            const proposals = (array(await ask(generation(draft, manuals), `generating commands for ${names.join(", ")}`,
+                generated), "commands") ?? [])
                 .flatMap((item): Proposal[] => {
                     const { command, rationale } = (item ?? {}) as { command?: unknown, rationale?: unknown }
                     const text  = typeof command === "string" ? command.trim() : ""

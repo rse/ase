@@ -58,6 +58,11 @@ ChangeLog
     `$.model.complete({ from })` with a reply token cap and a 60s time limit (instead of an
     unbounded fork), fall back to a fork where refused, and count a cap-cut reply as a ping.
 
+-   IMPROVEMENT [code]: Structured Intent Matching
+    The intent band mod asks for JSON objects in both stages and holds its fallback completion
+    (without session context) to a JSON schema, restricting the selection to the known skill
+    names, and retries without the schema where refused (like before Claude Code 2.1.333).
+
 -   IMPROVEMENT [code]: Additional and Sharpened Tenets
     Added the tenets Least Astonishment, Document the WHAT and WHY, Acyclic Dependencies,
     Business/Technology Separation, Encapsulated Complexity, Dependency Reuse, Boundary Defense,
