@@ -18,7 +18,7 @@ import type { JSONRPCMessage }           from "@modelcontextprotocol/sdk/types.j
 import type Log                 from "./ase-lib-log.js"
 import { sessionState }         from "./ase-config-core.js"
 import ServiceCommand           from "./ase-service.js"
-import { SERVICE_HOST as HOST, probe, isConnRefused, loadServiceContext, serviceAuth } from "./ase-service.js"
+import { SERVICE_HOST as HOST, MCP_CLIENT_HEADER, probe, isConnRefused, loadServiceContext, serviceAuth } from "./ase-service.js"
 
 /*  the innermost reason of a failed HTTP send, and whether it failed on the socket level  */
 const sendFailure = (err: unknown): { reason: string, socket: boolean } => {
@@ -118,6 +118,10 @@ export default class MCPCommand {
         let port:  number | null = null
         let token: string | null = null
 
+        /*  the MCP client of the handshake ("<name>/<version>"), told to the
+            service, which never sees the handshake  */
+        let peer: string | null = null
+
         /*  create MCP STDIO server (lives for the entire bridge lifetime)  */
         const server = new StdioServerTransport()
 
@@ -140,7 +144,10 @@ export default class MCPCommand {
         const STREAM_GRACE_MS = 1000
         const open = new Set<string | number>()
         const fetchWatched = async (url: string | URL, init?: RequestInit): Promise<Response> => {
-            const response = await fetch(url, init)
+            const headers = new Headers(init?.headers)
+            if (peer !== null)
+                headers.set(MCP_CLIENT_HEADER, peer)
+            const response = await fetch(url, { ...init, headers })
             const msg = init?.method === "POST" && typeof init.body === "string" ?
                 JSON.parse(init.body) as JSONRPCMessage : null
             if (msg === null || !isJSONRPCRequest(msg) || !response.ok || response.body === null)
@@ -426,6 +433,14 @@ export default class MCPCommand {
 
         /*  wire stdio server  */
         server.onmessage = (msg: JSONRPCMessage) => {
+            /*  record the MCP client of the handshake (if plain printable ASCII, as a header takes)  */
+            if ("method" in msg && msg.method === "initialize") {
+                const info  = (msg.params as { clientInfo?: { name?: unknown, version?: unknown } } | undefined)?.clientInfo
+                const value = `${String(info?.name ?? "")}/${String(info?.version ?? "")}`
+                if (/^[\x21-\x2E\x30-\x7E]+\/[\x21-\x7E]+$/.test(value))
+                    peer = value
+            }
+
             /*  drop a held request on its cancellation, as it otherwise
                 still runs once the service is connected  */
             if ("method" in msg && msg.method === "notifications/cancelled") {

@@ -66,7 +66,8 @@ const controller = ($: EngineInterface): Controller => ({
 })
 
 /*  bind the engine service of the hint band for the option aliases and option
-    defaults of a skill, an app-only MCP tool hidden from the model (at the top
+    defaults of a skill, an MCP tool app-only (hidden from the model) under Claude
+    Code 2.1.353+ only, as an older one ignores "asApp" and calls it plainly (at the top
     level of this module, as the engine follows "$" only into such a function)  */
 const tuning = ($: EngineInterface): Engine["tuning"] => async (skill) => {
     type Tuning  = Awaited<ReturnType<Engine["tuning"]>>

@@ -8,6 +8,7 @@ import type { McpServer }     from "@modelcontextprotocol/sdk/server/mcp.js"
 import { z }                  from "zod"
 import { Command, Option }    from "commander"
 import { quote as shQuote }   from "shell-quote"
+import semver                 from "semver"
 
 import type Log               from "./ase-lib-log.js"
 import {
@@ -359,9 +360,22 @@ export const getopt = (name: string, spec: string, args: string | string[],
     return { opts, argv, args: argsVerbatim, info }
 }
 
+/*  the client of an MCP connection, as its handshake names it  */
+export type McpClient = { name: string, version: string }
+
+/*  the first Claude Code version calling app-only MCP tools (via "$.mcp.call(..., { asApp: true })"),
+    and the metadata hiding such a tool from the model  */
+const APP_ONLY_SINCE = "2.1.353"
+const APP_ONLY       = { ui: { visibility: [ "app" ] } }
+
+/*  whether an MCP client calls app-only MCP tools  */
+const appOnly = (client: McpClient | undefined): boolean =>
+    client?.name === "claude-code" && semver.valid(client.version) !== null
+        && semver.gte(client.version, APP_ONLY_SINCE)
+
 /*  MCP registration entry point for the option-parser tool  */
 export class GetoptMCP {
-    constructor (private log: Log) {}
+    constructor (private log: Log, private client?: McpClient) {}
 
     register (mcp: McpServer): void {
         mcp.registerTool("ase_getopt", {
@@ -438,10 +452,12 @@ export class GetoptMCP {
                 }
             }
         })
-        /*  app-only tool of the ASE mod (hidden from the model)  */
-        mcp.registerTool("ase_alias_tuning", {
+        /*  tool of the ASE mod, app-only (hidden from the model) only for a client calling
+            such tools (as an older Claude Code could not call it at all), where the client
+            is known from the "ase mcp" bridge resp. from the MCP handshake  */
+        const tuning = mcp.registerTool("ase_alias_tuning", {
             title: "ASE option aliases",
-            _meta: { ui: { visibility: [ "app" ] } },
+            ...(appOnly(this.client) ? { _meta: APP_ONLY } : {}),
             description:
                 "Return the effective option aliases and option defaults, configured via " +
                 "`ase alias` in the alias files of the user and the project, of the skill " +
@@ -472,6 +488,16 @@ export class GetoptMCP {
                 }
             }
         })
+
+        /*  follow the client of a handshake answered by this server itself (as the
+            "ase mcp" bridge does in-process), without announcing a tool list change  */
+        const initialized = mcp.server.oninitialized
+        mcp.server.oninitialized = () => {
+            initialized?.()
+            const client = mcp.server.getClientVersion()
+            if (client !== undefined)
+                tuning._meta = appOnly(client) ? APP_ONLY : undefined
+        }
     }
 }
 

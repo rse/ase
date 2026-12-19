@@ -84,8 +84,9 @@ The service provides the `ase_*` MCP tools of the skills, e.g.,
 `ase_markdown_prepare`, `ase_timestamp`,
 `ase_text_diff`, `ase_stage_diff`, `ase_stage_select`, `ase_sleep`,
 `ase_compat`, `ase_component_info`, and `ase_decision_matrix`, plus the
-app-only tool `ase_alias_tuning` of the Claude Code mod, which is hidden
-from the model.
+tool `ase_alias_tuning` of the Claude Code mod, which is app-only and
+hence hidden from the model under Claude Code 2.1.353 and later, as
+told by the MCP handshake of the agent tool.
 
 ## OPTIONS
 

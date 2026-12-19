@@ -48,7 +48,7 @@ import { TimestampMCP }                  from "./ase-service-timestamp.js"
 import { DiffMCP }                       from "./ase-service-diff.js"
 import { StageMCP }                      from "./ase-service-stage.js"
 import { SleepMCP }                      from "./ase-service-sleep.js"
-import { GetoptMCP }                     from "./ase-service-getopt.js"
+import { GetoptMCP, type McpClient }     from "./ase-service-getopt.js"
 import { SkillsMCP }                     from "./ase-service-skills.js"
 import { WorktreeMCP }                   from "./ase-util-worktree.js"
 import { MintMCP }                       from "./ase-util-mint.js"
@@ -88,6 +88,14 @@ const startToken = (ctx: Context): string =>
     of an older ASE version persists no token and authenticates no request)  */
 export const serviceAuth = (token: string | null): Record<string, string> =>
     token !== null ? { Authorization: `Bearer ${token}` } : {}
+
+/*  the request header by which the "ase mcp" bridge names its MCP client ("<name>/<version>"),
+    as the service never sees the handshake, and its parsing  */
+export const MCP_CLIENT_HEADER = "x-ase-mcp-client"
+export const mcpClient = (value: unknown): McpClient | undefined => {
+    const m = typeof value === "string" ? /^([^/\s]+)\/(\S+)$/.exec(value) : null
+    return m !== null ? { name: m[1]!, version: m[2]! } : undefined
+}
 
 /*  distinguish ECONNREFUSED from other ofetch transport errors  */
 export const isConnRefused = (err: unknown): boolean => {
@@ -307,7 +315,8 @@ export default class ServiceCommand {
     /*  build a fresh MCP server instance with all registered tools
         (also used by the "ase mcp" bridge for answering the MCP handshake
         and tool listing in-process before the service is started)  */
-    static buildMcpServer (log: Log, ctx: { projectId: string, port: number }, startTime: number, usage?: UsageTracker): McpServer {
+    static buildMcpServer (log: Log, ctx: { projectId: string, port: number }, startTime: number,
+        usage?: UsageTracker, client?: McpClient): McpServer {
         const mcp = new McpServer({ name: "ase", version: pkg.version })
         new ServiceMCP({ projectId: ctx.projectId, port: ctx.port, startTime }).register(mcp)
         new CompatMCP().register(mcp)
@@ -321,7 +330,7 @@ export default class ServiceCommand {
         new DiffMCP().register(mcp)
         new StageMCP().register(mcp)
         new SleepMCP().register(mcp)
-        new GetoptMCP(log).register(mcp)
+        new GetoptMCP(log, client).register(mcp)
         new SkillsMCP(log).register(mcp)
         new WorktreeMCP().register(mcp)
         new MintMCP().register(mcp)
@@ -578,7 +587,8 @@ export default class ServiceCommand {
                 return h.response({ jsonrpc: "2.0", id, error }).code(200)
             }
             const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
-            const mcp       = ServiceCommand.buildMcpServer(this.log, ctx, startTime, usage)
+            const client    = mcpClient(request.headers[MCP_CLIENT_HEADER])
+            const mcp       = ServiceCommand.buildMcpServer(this.log, ctx, startTime, usage, client)
             request.raw.res.on("close", () => {
                 transport.close().catch(() => {})
                 mcp.close().catch(() => {})

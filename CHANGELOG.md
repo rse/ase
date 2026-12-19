@@ -49,8 +49,9 @@ ChangeLog
 
 -   IMPROVEMENT [code, docs]: App-Only MCP Tool `ase_alias_tuning`
     The MCP tool `ase_alias_tuning`, used by the Claude Code mod only, is marked app-only and
-    hence hidden from the model, called by the mod via `$.mcp.call(..., { asApp: true })`
-    (Claude Code 2.1.353+), and returns its result as typed `structuredContent`, too.
+    hence hidden from the model, called by the mod via `$.mcp.call(..., { asApp: true })`, but
+    only for Claude Code 2.1.353+ (as told by the MCP handshake, passed on by `ase mcp` to the
+    service), and returns its result as typed `structuredContent`, too.
 
 -   IMPROVEMENT [code]: Capped Prompt Cache Pings
     The auto-warm pings of the cache controller mod continue the conversation via
