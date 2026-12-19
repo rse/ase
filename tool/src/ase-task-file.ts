@@ -116,8 +116,8 @@ export const fileList = (log: Log, id: string): Promise<FileInfo[] | null> =>
         type: att.Type ?? "", desc: att.Desc ?? "", created: att.Created, modified: att.Modified, data: att.Data
     }))))
 
-/*  read a file of a task, with its MIME type; returns null if no such file exists, and throws if
-    no task exists  */
+/*  read a file of a task, with its MIME type; returns null if no such file exists (or its content
+    is missing, as its blob of the task store is lost), and throws if no task exists  */
 export const fileRead = async (log: Log, id: string, name: string): Promise<{ type: string, content: Buffer } | null> => {
     validateName(name)
     const found = await Task.inspect(log, id, (plan) => {
@@ -126,10 +126,10 @@ export const fileRead = async (log: Log, id: string, name: string): Promise<{ ty
     })
     if (found === null)
         throw new FileError(404, `no task "${id}"`)
-    if (found.att === undefined)
+    if (found.att === undefined || found.att.Data === undefined)
         return null
     const type = found.att.Type ?? ""
-    return { type: fileMime(type), content: fileContent(type, found.att.Data ?? "") }
+    return { type: fileMime(type), content: fileContent(type, found.att.Data) }
 }
 
 /*  write a file of a task, either adding it ("create", failing if it exists) or replacing it

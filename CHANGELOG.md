@@ -22,6 +22,11 @@ ChangeLog
     `ase_task_file`, the new skill `ase-task-file`, and the `▶ files` tab of both task boards, where
     task plans may now take up to 16 MiB (instead of the former implicit 1 MiB) in all requests.
 
+-   IMPROVEMENT [code, docs]: Externalized Attachment Data
+    The built-in `ase` task storage stores the data of non-text attachments as raw bytes and of
+    text attachments over 256 KiB verbatim as content-addressed blobs in `TASK-<id>/` beside the
+    plan file, referenced by `File:`, while all APIs keep seeing the data inline.
+
 -   IMPROVEMENT [code, docs]: Read-Only Task Sketches
     Without `sketchbook`, or with attached sketch pages whose book `sk://project/task-<id>` fails
     the check of `sketchbook info --json`, the task boards offer no sketch editing (no `s`, key

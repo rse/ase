@@ -6,6 +6,7 @@
 
 import path                   from "node:path"
 import fs                     from "node:fs"
+import { createHash }         from "node:crypto"
 import { StringDecoder }      from "node:string_decoder"
 import type { FileHandle }    from "node:fs/promises"
 
@@ -36,6 +37,15 @@ const PROJECT_FILE = "PROJECT.yaml"
 /*  the chunk size of reading the head of a task plan file for its listing entry  */
 const HEAD_CHUNK = 64 * 1024
 
+/*  the externalized attachment data: the UTF-8 size a text "Data" has to exceed for being
+    moved out of its task plan file, the length of the content hash prefix of a blob name,
+    a blob reference ("TASK-<id>/<hash>-<label>", relative to the project directory),
+    and the blob directory "TASK-<id>" of a task  */
+const BLOB_TEXT_MIN = 256 * 1024
+const BLOB_HASH_LEN = 16
+const BLOB_REF_RE   = /^TASK-([A-Za-z0-9#][A-Za-z0-9#_-]*)\/([0-9a-f]{16}-[A-Za-z0-9._-]+)$/
+const BLOB_DIR_RE   = /^TASK-[A-Za-z0-9#][A-Za-z0-9#_-]*$/
+
 /*  the maximum duration of waiting for the cross-process lock of a project  */
 const LOCK_WAIT_MS = 30 * 1000
 
@@ -43,13 +53,55 @@ const LOCK_WAIT_MS = 30 * 1000
 const exists = (p: string): Promise<boolean> =>
     fs.promises.access(p).then(() => true, () => false)
 
+/*  a parameter of an attachment type (else empty), where a quoted value is unescaped
+    (like "typeParam" of "ase-task-request.ts", which the storage layer does not depend on)  */
+const typeParam = (type: string, name: string): string => {
+    const key = name.toLowerCase()
+    for (const m of type.matchAll(/;\s*([^=;\s]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]+))/g))
+        if (m[1].toLowerCase() === key)
+            return m[2] !== undefined ? m[2].replace(/\\(.)/g, "$1") : m[3]
+    return ""
+}
+
+/*  the canonical base64 encoding of a binary content: lines of 76 characters,
+    each ending with a newline (as written by "fileWrite" of "ase-task-file.ts")  */
+const base64Of = (content: Buffer): string =>
+    (content.toString("base64").match(/.{1,76}/g) ?? []).map((line) => `${line}\n`).join("")
+
+/*  the raw content of an attachment to be externalized (else null): a non-text "Data" only in
+    canonical base64 encoding, and a text one only beyond BLOB_TEXT_MIN bytes and surviving the
+    UTF-8 encoding, so loading reproduces the "Data" byte-for-byte  */
+const blobContent = (att: API.TaskAttachment): Buffer | null => {
+    const data = att.Data
+    if (data === undefined || data === "" || TaskFormat.isElided(data))
+        return null
+    if (typeParam(att.Type ?? "", "encoding") === "base64") {
+        const content = Buffer.from(data, "base64")
+        return base64Of(content) === data ? content : null
+    }
+    const content = Buffer.from(data, "utf8")
+    return content.length > BLOB_TEXT_MIN && content.toString("utf8") === data ? content : null
+}
+
+/*  the blob name of a content: its content hash prefix and a label derived from the attachment
+    type (the name of a file, else its kind plus page, else "data"), sanitized like a file name  */
+const blobName = (type: string, content: Buffer): string => {
+    const kind  = typeParam(type, "kind")
+    const page  = typeParam(type, "page")
+    const label = (kind === "file" ? typeParam(type, "name") : kind + (kind !== "" && page !== "" ? `-${page}` : ""))
+        .replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[.-]+/, "").slice(0, 100)
+    const hash  = createHash("sha256").update(content).digest("hex").slice(0, BLOB_HASH_LEN)
+    return `${hash}-${label !== "" ? label : "data"}`
+}
+
 /*  the built-in storage plugin: task plans persisted as "TASK-<id>.md"
     files in the textual task format (see "ase-format-task.md"), either
     flat in the base directory ("solo" mode, accepting any project id)
     or below "<basedir>/<prjId>/", with the "PROJECT.yaml" file of the
     directory serving as the project registry entry and carrying the
     lifecycle model name, the task id scheme, and the sequence number
-    high-water mark  */
+    high-water mark, and with the non-text and large text attachment
+    data stored as immutable blobs in the "TASK-<id>/" directory  */
 class FileTaskStoragePlugin implements API.TaskStoragePlugin {
     readonly name     = "ase"
     readonly verbatim = true
@@ -263,6 +315,59 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
     private file (prjId: string, taskId: string): string {
         return path.join(this.dir(prjId), `TASK-${taskId}.md`)
     }
+
+    /*  the blob directory of a task  */
+    private blobDir (prjId: string, taskId: string): string {
+        return path.join(this.dir(prjId), `TASK-${taskId}`)
+    }
+
+    /*  externalize the qualifying attachment data of a task plan into the immutable
+        blobs of its blob directory (writing only the missing ones), and return the
+        plan referencing them instead (a dangling blob reference passes unchanged)  */
+    private async externalize (prjId: string, taskId: string, plan: API.TaskPlan): Promise<API.TaskPlan> {
+        const dir = this.blobDir(prjId, taskId)
+        const attachment: API.TaskAttachment[] = []
+        for (const att of plan.attachment) {
+            const content = blobContent(att)
+            if (content === null)
+                attachment.push(att)
+            else {
+                const blob = blobName(att.Type ?? "", content)
+                const file = path.join(dir, blob)
+                if (!await exists(file)) {
+                    await fs.promises.mkdir(dir, { recursive: true })
+                    await writeFileAtomic(file, content)
+                }
+                const ref: API.TaskAttachment = { ...att, File: `TASK-${taskId}/${blob}` }
+                delete ref.Data
+                attachment.push(ref)
+            }
+        }
+        return { ...plan, attachment }
+    }
+
+    /*  internalize the blobs referenced by a task plan into the data of their attachments
+        (the raw content re-encoded as canonical base64 for a non-text attachment), where a
+        blob missing at its referenced place is looked up in the blob directory of the task
+        (as left by a crash during a rename), and a still missing one keeps its reference  */
+    private async internalize (prjId: string, taskId: string, plan: API.TaskPlan): Promise<API.TaskPlan> {
+        const attachment: API.TaskAttachment[] = []
+        for (const att of plan.attachment) {
+            const m = BLOB_REF_RE.exec(att.File ?? "")
+            const content = m === null ? null : await fs.promises.readFile(path.join(this.dir(prjId), m[0]))
+                .catch(() => fs.promises.readFile(path.join(this.blobDir(prjId, taskId), m[2])))
+                .catch(() => null)
+            if (content === null)
+                attachment.push(att)
+            else {
+                const data = typeParam(att.Type ?? "", "encoding") === "base64" ? base64Of(content) : content.toString("utf8")
+                const inline: API.TaskAttachment = { ...att, Data: data }
+                delete inline.File
+                attachment.push(inline)
+            }
+        }
+        return { ...plan, attachment }
+    }
     private async model (prjId: string): Promise<TaskFormat.TaskLifecycle> {
         const name = (await this.projectOf(this.dir(prjId))).lifecycle
         return Object.hasOwn(TaskFormat.taskLifecycles, name) ? TaskFormat.taskLifecycles[name] : TaskFormat.taskLifecycles[this.lifecycle]
@@ -348,23 +453,48 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
     }
     async taskLoad (prjId: string, taskId: string): Promise<API.TaskPlan | null> {
         const file = this.file(prjId, taskId)
+        for (let retry = true; ; retry = false) {
+            /*  a missing or empty task file reads as no task (as before the task store)  */
+            const text = await fs.promises.readFile(file, "utf8").catch((err: NodeJS.ErrnoException) => {
+                if (err.code === "ENOENT")
+                    return ""
+                throw err
+            })
+            if (text === "")
+                return null
+            const plan = await this.internalize(prjId, taskId, TaskFormat.parseTaskText(taskId, text, await this.model(prjId)))
 
-        /*  a missing or empty task file reads as no task (as before the task store)  */
-        const text = await fs.promises.readFile(file, "utf8").catch((err: NodeJS.ErrnoException) => {
-            if (err.code === "ENOENT")
-                return ""
-            throw err
-        })
-        if (text === "")
-            return null
-        return TaskFormat.parseTaskText(taskId, text, await this.model(prjId))
+            /*  read once more on a missing blob, as a concurrent save may have just replaced it  */
+            const missing = plan.attachment.filter((att) => BLOB_REF_RE.test(att.File ?? ""))
+            if (missing.length > 0 && retry)
+                continue
+            for (const att of missing)
+                this.ctx.log("warning", `task "${taskId}" of project "${prjId}": missing blob "${att.File}"`)
+            return plan
+        }
     }
     async taskSave (prjId: string, taskId: string, plan: API.TaskPlan): Promise<API.WriteResult> {
         const file   = this.file(prjId, taskId)
         const result = await exists(file) ? "updated" : "created"
         await fs.promises.mkdir(path.dirname(file), { recursive: true })
-        await writeFileAtomic(file, TaskFormat.formatTaskText(plan), { encoding: "utf8" })
+
+        /*  write the missing blobs first, then the plan, and finally remove the blobs no longer
+            referenced, so a crash leaves at worst an orphan blob, but never a dangling reference  */
+        const stored = await this.externalize(prjId, taskId, plan)
+        await writeFileAtomic(file, TaskFormat.formatTaskText(stored), { encoding: "utf8" })
         await this.written(prjId, taskId)
+        const dir  = this.blobDir(prjId, taskId)
+        const keep = new Set<string>()
+        for (const att of stored.attachment) {
+            const m = BLOB_REF_RE.exec(att.File ?? "")
+            if (m !== null && m[1] === taskId)
+                keep.add(m[2])
+        }
+        for (const blob of await fs.promises.readdir(dir).catch(() => [] as string[]))
+            if (!keep.has(blob))
+                await fs.promises.rm(path.join(dir, blob), { recursive: true, force: true })
+        if (keep.size === 0)
+            await fs.promises.rmdir(dir).catch(() => undefined)
         return result
     }
     async taskDelete (prjId: string, taskId: string): Promise<boolean> {
@@ -372,6 +502,7 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
         if (!await exists(file))
             return false
         await fs.promises.rm(file, { force: true })
+        await fs.promises.rm(this.blobDir(prjId, taskId), { recursive: true, force: true })
         await this.written(prjId, taskId)
         return true
     }
@@ -381,10 +512,23 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
         if (!await exists(oldFile))
             return false
 
-        /*  move atomically first and rewrite the header afterwards, as a crash
-            in between is harmless: parsing takes the "Id" from the filename  */
+        /*  move atomically first, then the blob directory (replacing an orphan one of the new
+            id), and rewrite the header and the blob references afterwards, as a crash in between
+            is harmless: parsing takes the "Id" from the filename, and loading looks up a blob
+            missing at its referenced place in the blob directory of the task  */
         await fs.promises.rename(oldFile, newFile)
+        const oldDir = this.blobDir(prjId, oldId)
+        const newDir = this.blobDir(prjId, newId)
+        if (await exists(oldDir)) {
+            await fs.promises.rm(newDir, { recursive: true, force: true })
+            await fs.promises.rename(oldDir, newDir)
+        }
         const plan = TaskFormat.parseTaskText(newId, await fs.promises.readFile(newFile, "utf8"), await this.model(prjId))
+        for (const att of plan.attachment) {
+            const m = BLOB_REF_RE.exec(att.File ?? "")
+            if (m !== null && m[1] === oldId)
+                att.File = `TASK-${newId}/${m[2]}`
+        }
         await writeFileAtomic(newFile, TaskFormat.formatTaskText(plan), { encoding: "utf8" })
         await this.written(prjId, oldId, newId)
         return true
@@ -423,6 +567,8 @@ class FileTaskStoragePlugin implements API.TaskStoragePlugin {
                 depth:         this.solo ? 0 : 1,
                 ignored:       (file, stats) => (file !== dir && file.endsWith(".lock"))
                     || (stats?.isFile() === true && !TASK_FILE_RE.test(path.basename(file)))
+                    || (stats?.isDirectory() === true && BLOB_DIR_RE.test(path.basename(file))
+                        && (this.solo || path.dirname(file) !== dir))
             })
             w.on("all", () => this.schedule())
         }

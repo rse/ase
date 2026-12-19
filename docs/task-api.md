@@ -1533,8 +1533,22 @@ first registered under, which a later registration under a different
 id does not rewrite), and *any* project id is accepted, so it is the
 caller's responsibility to use such a store for one project only --
 which is exactly what the `ase:`*path* form of `project.task.store.url`
-does. Every plugin reports the task *title* (see *Task titles* above)
-in its listing, as only the plugin knows how to obtain it efficiently: the
+does. The built-in plugin stores the `Data` of an attachment of any kind
+*outside* of `TASK-<taskId>.md`, as a *blob* in the reserved directory
+`TASK-<taskId>/` beside it, if it is *non-text* (its `Type` carries
+`encoding="base64"`, then stored as its decoded raw bytes, but only if
+in canonical base64 of 76-character lines) or *text over 256 KiB* (in
+UTF-8 bytes, stored verbatim). The attachment block then carries
+`File: TASK-<taskId>/<hash>-<label>` instead of `Data`, with `<hash>`
+the first 16 hex digits of the SHA-256 of the content and `<label>` the
+file name of a `kind="file"` attachment, else its `kind` (plus `-<page>`),
+else `data`. Blobs are immutable: a save writes the missing blobs
+first, then the plan, and finally removes the blobs no longer
+referenced, so a crash leaves at worst an orphan blob. This is a pure
+storage representation: loading puts the `Data` back inline (and a
+still missing blob keeps its `File` reference, logged as a warning), so
+the JSON task plan structure is unaffected. Every plugin reports the
+task *title* (see *Task titles* above) in its listing, as only the plugin knows how to obtain it efficiently: the
 built-in plugin fully parses every task plan file on listing and
 derives it from the body, which is sufficient for the typical number
 of plans, while a database plugin would extract it on save and persist

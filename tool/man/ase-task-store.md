@@ -259,7 +259,9 @@ built-in storage plugins exist:
   single project is stored flat in *basedir* itself, with a single
   `PROJECT.yaml` there, and any project id is accepted -- which is
   exactly what the local `ase:`*path* form of `project.task.store.url`
-  uses in-process, without any server.
+  uses in-process, without any server. The data of non-text attachments
+  and of text attachments over 256 KiB is stored as raw files in the
+  directory `TASK-`*id*`/` beside the task plan file.
 
 - `github`:
   Persists the task plans as the *issues* of GitHub repositories,
