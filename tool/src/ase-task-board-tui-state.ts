@@ -24,7 +24,7 @@ import type { GraphLayout }                   from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, flowState }      from "./ase-task-board-flow.js"
 import type { Flow }                          from "./ase-task-board-flow.js"
 import { fitGroups }                          from "./ase-task-board-tui-view.js"
-import { dialogTabs, planLines, planDiffLines, attachmentLines, dialogFoot } from "./ase-task-board-tui-popup.js"
+import { dialogTabs, dialogSketchable, planLines, planDiffLines, attachmentLines, dialogFoot } from "./ase-task-board-tui-popup.js"
 import { pulseFrames }                        from "./ase-task-board-tui-style.js"
 import { assignOptions, relocate, transferEntries, mouseReporting } from "./ase-task-board-tui-model.js"
 import type { Sel, Carry, DialogState, Confirm, PromptState, AssignState, NewChatState } from "./ase-task-board-tui-model.js"
@@ -773,6 +773,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const dialogBodyH = geo.plan.h
     const dialogParts = dialog !== null && plan?.id === dialog.id ? plan.parts : undefined
     const tabLabels   = dialogTabs(dialogParts)
+    const sketchable  = dialogSketchable(dialogParts)
     const dialogSel   = Math.min(dialogTab, tabLabels.length - 1)
     const dialogAtts  = dialogSel > 0 && dialogParts !== undefined && dialogParts !== null && !(dialogParts instanceof Error) ?
         attachmentGroups(dialogParts.atts)[dialogSel - 1]?.map((n) => dialogParts.atts[n]) : undefined
@@ -897,7 +898,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         sel, setSel, dialog, setDialog, scroll, layout, notice, setNotice, carry, setCarry, cycle,
         confirm, setConfirm, answerConfirm, transfer, setTransfer, assign, setAssign, prompt, setPrompt, mouse, setMouse, lastClick, grown, setGrow,
         cardBoxes, laneBoxes, groupBoxes, headBoxes, agentBoxes, rangeBoxes, cardRef, laneRef, groupRef, headRef, agentRef, rangeRef, boxAt, graphView,
-        places, graphTitles, boardH, dialogW, dialogBodyH, tabLabels, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
+        places, graphTitles, boardH, dialogW, dialogBodyH, tabLabels, sketchable, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
         panes, geo, areas, inDialog, cursor,
         transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, online, store, busy, busyTick,
         agents, working, cycleView, viewMenu, setViewMenu, viewMenuViews, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,

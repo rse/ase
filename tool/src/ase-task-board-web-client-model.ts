@@ -20,7 +20,7 @@ export type Split   = { below: number, beside: number }
 export type Board   = { mode: string, project: string, version: string, warnings: string[], users: string[], self: string, moves: Record<string, string[]>, groups: Group[] }
 export type Tone    = "active" | "done" | "idle"
 export type Ref     = { id: string, tone: Tone }
-export type Task    = { id: string, title: string, tone: Tone, status: string, group: string, epic: string, doc: string, plan: { keys: [ string, string ][], body: string }, tabs: string[], pred: Ref[], succ: Ref[] }
+export type Task    = { id: string, title: string, tone: Tone, status: string, group: string, epic: string, doc: string, plan: { keys: [ string, string ][], body: string }, tabs: string[], sketchable: boolean, pred: Ref[], succ: Ref[] }
 export type View    = "lanes" | "graph" | "stats" | "agents" | "flow" | "chats"
 
 /*  the displayed names of the views (the persisted view ids being kept short)  */

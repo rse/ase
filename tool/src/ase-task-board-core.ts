@@ -524,8 +524,9 @@ export const sketchTab = (atts: { type: string }[]): number =>
     a change set snapshot older than the "Modified" timestamp of the plan (as it was captured for
     an earlier plan), and their description (if any, with full commit ids abbreviated to 7 hex
     digits, those of the pages of a sketch joined, and cut after 30 characters) behind a hollow
-    arrow (all made safe for the terminal)  */
-export const attachmentTabs = (atts: { type: string, desc: string, modified?: string }[], modified = ""): string[] => {
+    arrow (all made safe for the terminal), and a trailing "(RO)" marker for the pages of a sketch
+    which is not editable (see "sketchEditable")  */
+export const attachmentTabs = (atts: { type: string, desc: string, modified?: string }[], modified = "", editable = true): string[] => {
     const safe = (s: string) => s.replace(/\t/g, " ").replace(/\p{Cc}/gu, "").trim()
     return [
         "0 ▶ plan",
@@ -535,7 +536,9 @@ export const attachmentTabs = (atts: { type: string, desc: string, modified?: st
             const desc  = safe(group.map((k) => atts[k].desc).join(" ")).replace(/\b([0-9a-f]{7})(?:[0-9a-f]{33}|[0-9a-f]{57})\b/g, "$1")
             const text  = desc.length > 30 ? desc.slice(0, 30) + "…" : desc
             const stale = isDiff(att.type) && kind === "changeset" && modified !== "" && (att.modified ?? "") < modified
-            return `${i + 1}` + (kind !== "" ? ` ▶ ${kind}` : "") + (stale ? " (stale)" : "") + (text !== "" ? ` ▷ ${text}` : "")
+            const ro    = !editable && sketchPage(att.type) !== null
+            return `${i + 1}` + (kind !== "" ? ` ▶ ${kind}` : "") + (stale ? " (stale)" : "") + (text !== "" ? ` ▷ ${text}` : "") +
+                (ro ? " (RO)" : "")
         })
     ]
 }

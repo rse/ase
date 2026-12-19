@@ -103,7 +103,7 @@ const renderStatus = (ctx: BoardCtx) => {
 const renderScreen = (ctx: BoardCtx, project: string) => {
     const {
         columns, rows, all, board, surface, view, dialog, notice, confirm, transfer, assign, prompt, newChat,
-        tabLabels, dialogW, dialogSel, dialogLines, dialogDiff, transferCard, transferList, dim, busy, busyTick,
+        tabLabels, sketchable, dialogW, dialogSel, dialogLines, dialogDiff, transferCard, transferList, dim, busy, busyTick,
         watched, panes, geo, inDialog, chatShown, chatsGeo, boardH, viewMenu, viewMenuViews, headBoxes
     } = ctx
 
@@ -166,6 +166,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
             notice,
             viewer:  watched !== undefined,
             diffed:  dialogDiff,
+            sketch:  sketchable,
             editor,
             pane,
             keys:    paneKeys,

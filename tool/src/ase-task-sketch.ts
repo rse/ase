@@ -6,9 +6,8 @@
 
 /*  the sketch of a task, a drawing board of the tool "sketchbook" of SketchBook, whose drawn pages
     hang on the task as SVG attachments (free of any transport, as the boards reach it through the
-    service)  */
+    service), where its book is accessed through the CLI of "sketchbook" only  */
 
-import * as fs          from "node:fs"
 import * as path        from "node:path"
 
 import { execa }        from "execa"
@@ -18,16 +17,17 @@ import type Log         from "./ase-lib-log.js"
 import { Task }         from "./ase-task.js"
 import { attachmentTime, typeParam } from "./ase-task-request.js"
 
-/*  the timeout of "sketchbook" (which starts its local service on demand), the length limit of the
-    names of its books, the budget in bytes for the SVGs of all pages of a sketch together (as a
-    remote task store takes a plan of at most 1 MiB), the files of the pages of a book, and the SVG
-    of a blank page  */
+/*  the timeout of "sketchbook" (which starts its local service on demand), the budget in bytes for
+    the SVGs of all pages of a sketch together (as a remote task store takes a plan of at most
+    1 MiB), and the SVG of the attachment of a just added page  */
 const SKETCH_MS = 30 * 1000
-const BOOK_MAX  = 64
 const SVG_MAX   = 512 * 1024
-const PAGE_RE   = /^(\d+)(?:-([a-z][a-z0-9_-]*))?\.svg$/
 const SVG_BLANK = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\" viewBox=\"0 0 1 1\">" +
     "<rect width=\"1\" height=\"1\" fill=\"#ffffff\"/></svg>\n"
+
+/*  a page of the book of a sketch, as listed by "sketchbook info --json" resp. (with its SVG
+    rendering) by "sketchbook export --json"  */
+type BookPage = { page: number, alias: string | null, blank: boolean }
 
 /*  whether an attachment type is the one of the page of a sketch  */
 const isSketchPage = (type: string): boolean =>
@@ -42,73 +42,82 @@ export const sketchPageOf = (type: string): number | null => {
 
 /*  fold the id of a task into the name of its book "task-<id>", which allows lower-case letters,
     digits, "_", and "-" only, so task ids differing only in case resp. in characters outside
-    [a-z0-9_-] share a sketch  */
-const sketchBook = (id: string): string => {
-    const book = `task-${id.toLowerCase().replace(/[^a-z0-9_-]/g, "-")}`
-    if (book.length > BOOK_MAX)
-        throw new Error(`sketch: task id "${id}" cannot name a sketch`)
-    return book
-}
+    [a-z0-9_-] share a sketch (where "sketchbook" itself rejects a too long name)  */
+const sketchBook = (id: string): string =>
+    `task-${id.toLowerCase().replace(/[^a-z0-9_-]/g, "-")}`
 
-/*  run "sketchbook" (which starts its local service on demand) with a command on the book of a
-    task (its book "task-<id>" on the shelf of the project, which "sketchbook" keeps below
-    ".sketchbook/" of the project root), optionally on one of its pages, resolving its JSON report  */
-const sketchbook = async (command: string, id: string, page?: number): Promise<unknown> => {
+/*  run "sketchbook" (which starts its local service on demand) with a command and its arguments on
+    the book of a task (its book "task-<id>" on the shelf of the project, pinned to ".sketchbook/" of
+    the project root), optionally on one of its pages, resolving its exit code and its JSON report
+    (null if none), and the reason of a failure, resp. rejecting if it is not installed  */
+type SketchbookRun = { code: number, data: unknown, reason: string }
+const sketchbookRun = async (command: string, id: string, page?: number, args: string[] = []): Promise<SketchbookRun> => {
     await which("sketchbook").catch(() => {
         throw new Error("sketch: requires \"sketchbook\", which was not found in $PATH " +
             "(install it with \"npm install -g @rse/sketchbook\")")
     })
-
-    /*  outside of a Git working copy, a running "sketchbook" service falls back to its own project  */
-    if (!fs.existsSync(path.join(Task.projectRoot(), ".git")))
-        throw new Error("sketch: requires a Git working copy")
-
     const uri = `sk://project/${sketchBook(id)}${page !== undefined ? `#${page}` : ""}`
+    const dir = path.join(Task.projectRoot(), ".sketchbook")
+    const res = await execa("sketchbook", [ command, "--json", ...args, "--project-dir", dir, uri ],
+        { cwd: Task.projectRoot(), env: { FORCE_COLOR: "0" }, timeout: SKETCH_MS, reject: false })
+    let data: unknown = null
     try {
-        const { stdout } = await execa("sketchbook", [ command, "--json", ...(command === "open" ? [ "--no-open" ] : []), uri ],
-            { cwd: Task.projectRoot(), env: { FORCE_COLOR: "0" }, timeout: SKETCH_MS })
-        return JSON.parse(stdout) as unknown
+        data = JSON.parse(String(res.stdout)) as unknown
     }
-    catch (err: unknown) {
-        const stderr = (err as { stderr?: unknown }).stderr
-        const reason = typeof stderr === "string" && stderr.trim() !== "" ?
-            stderr.trim().split("\n").pop()! : err instanceof Error ? err.message : String(err)
-        throw new Error(`sketch: "sketchbook" failed: ${reason}`, { cause: err })
+    catch (_err: unknown) {
+        /*  no JSON report (e.g. on a failure)  */
     }
+    const stderr = String(res.stderr ?? "").trim()
+    const reason = stderr !== "" ? stderr.split("\n").pop()! : `exit code ${res.exitCode ?? "none"}`
+    return { code: res.exitCode ?? -1, data, reason }
+}
+
+/*  run "sketchbook" like "sketchbookRun", but resolving its JSON report only on success  */
+const sketchbook = async (command: string, id: string, page?: number, args: string[] = []): Promise<unknown> => {
+    const { code, data, reason } = await sketchbookRun(command, id, page, args)
+    if (code !== 0)
+        throw new Error(`sketch: "sketchbook" failed: ${reason}`)
+    return data
+}
+
+/*  the pages of the book of a sketch, as listed by its index (none if the book is missing), in
+    the order of the pages  */
+const sketchIndex = async (id: string): Promise<BookPage[]> => {
+    const { code, data, reason } = await sketchbookRun("info", id)
+    if (code === 1)
+        return []
+    if (code !== 0)
+        throw new Error(`sketch: "sketchbook" failed: ${reason}`)
+    return [ ...(data as { index?: BookPage[] } | null)?.index ?? [] ].sort((a, b) => a.page - b.page)
+}
+
+/*  whether the sketch of a task is editable: "sketchbook" has to be installed, and the check of
+    its book with "info" has to succeed, where a missing book (exit code 1) is fine only while no
+    pages of a sketch are attached (as a new sketch creates it), so attached pages without their
+    book (e.g. drawn in another working copy) are read-only  */
+export const sketchEditable = async (id: string, attached: boolean): Promise<boolean> => {
+    if (await which("sketchbook").catch(() => null) === null)
+        return false
+    if (!attached)
+        return true
+    return (await sketchbookRun("info", id)).code === 0
 }
 
 /*  open the sketch of a task, optionally on one of its pages, resolving the URL of its editor  */
 export const sketchOpen = async (log: Log, id: string, page?: number): Promise<string> => {
-    const url = (await sketchbook("open", id, page) as { url?: { direct?: unknown } } | null)?.url?.direct
+    const url = (await sketchbook("open", id, page, [ "--no-open" ]) as { url?: { direct?: unknown } } | null)?.url?.direct
     if (typeof url !== "string" || !/^https?:\/\//.test(url))
         throw new Error("sketch: \"sketchbook\" failed: no editor URL reported")
     log.write("debug", `sketch: opened sketch of task "${id}" at ${url}`)
     return url
 }
 
-/*  the files "<n>[-<alias>].svg" of the pages of the book of a sketch below the project root (the
-    layout the section "Book Storage Format" of the README of SketchBook documents, so neither its
-    index nor the attachment files "<n>@.svg" of a page matter), in the order of the pages (none if
-    the book is missing)  */
-const sketchFiles = async (id: string): Promise<{ file: string, page: number, alias?: string }[]> => {
-    const dir   = path.join(Task.projectRoot(), ".sketchbook", "books", sketchBook(id))
-    const files = await fs.promises.readdir(dir).catch((err: NodeJS.ErrnoException) => {
-        if (err.code === "ENOENT")
-            return []
-        throw err
-    })
-    return files.flatMap((file) => {
-        const m = PAGE_RE.exec(file)
-        return m !== null ? [ { file: path.join(dir, file), page: Number(m[1]), alias: m[2] } ] : []
-    }).sort((a, b) => a.page - b.page)
-}
-
 /*  add an empty page to the sketch of a task, together with its attachment of the blank SVG
     (removed again by "sketchAttach" while the page stays blank), where a blank last page is
     reused instead (so unused new pages do not pile up), resolving the page  */
 export const sketchCreate = async (log: Log, id: string): Promise<number> => {
-    const last  = (await sketchFiles(id)).at(-1)
-    const blank = last !== undefined && await fs.promises.readFile(last.file, "utf8") === SVG_BLANK
+    const last  = (await sketchIndex(id)).at(-1)
+    const blank = last?.blank === true
     const page  = last === undefined ? 1 : blank ? last.page : last.page + 1
     if (!blank)
         await sketchbook("create", id, page)
@@ -136,9 +145,10 @@ const sketchPages = async (log: Log, id: string): Promise<{ pages: Pages, drawn:
     let   drawn = false
     let   rest  = SVG_MAX
     try {
-        for (const { file, page, alias } of await sketchFiles(id)) {
-            const svg = await fs.promises.readFile(file, "utf8")
-            if (svg === SVG_BLANK)
+        const exported = (await sketchIndex(id)).length > 0 ?
+            await sketchbook("export", id, undefined, [ "--format", "svg" ]) as (BookPage & { svg: string })[] : []
+        for (const { page, alias, blank, svg } of [ ...exported ].sort((a, b) => a.page - b.page)) {
+            if (blank)
                 continue
             drawn = true
             if (Buffer.byteLength(svg) > rest)

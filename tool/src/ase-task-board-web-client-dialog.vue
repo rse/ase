@@ -15,7 +15,7 @@
                 <span v-if="editing?.id !== ''" class="where"><span class="val">{{ task.group }}</span> ▷ <span class="val">{{ task.status }}</span></span>
                 <span class="dgap"></span>
                 <button v-if="chatTask !== task.id" class="dbtn" title="show chat (x)" @mousedown.prevent @click="toggleChat(task.id)">❯</button>
-                <button v-if="editing === null && !chatFocused" class="dbtn" :title="sketching ? 'hide sketch (s)' : 'show sketch (s)'" @mousedown.prevent @click="toggleSketch(task.id)">▢</button>
+                <button v-if="editing === null && !chatFocused && task.sketchable" class="dbtn" :title="sketching ? 'hide sketch (s)' : 'show sketch (s)'" @mousedown.prevent @click="toggleSketch(task.id)">▢</button>
                 <button v-if="watched === null" class="dbtn" title="close (ESC)" @mousedown.prevent @click="leaveEdit(true)">✕</button>
             </div>
 
@@ -160,9 +160,9 @@ const placeSketch = () => {
 const slotObserver = new ResizeObserver(placeSketch)
 
 /*  the button of the tab bar: on the task plan tab editing the plan, on the tab of the pages of the
-    sketch showing the sketch, and while one of them is active leaving it again (the plan editor
-    resp. the sketch, back to the page previews), else disabled  */
-const sketchTabbed = computed(() => /^\d+ ▶ sketch(?: |$)/.test(task.value?.tabs[tab.value] ?? ""))
+    sketch showing the sketch (if editable), and while one of them is active leaving it again (the
+    plan editor resp. the sketch, back to the page previews), else disabled  */
+const sketchTabbed = computed(() => task.value?.sketchable === true && /^\d+ ▶ sketch(?: |$)/.test(task.value.tabs[tab.value] ?? ""))
 const tabEdit = computed(() =>
     editing.value !== null ? { icon: "✕", title: "leave editor (ESC)", disabled: false } :
         sketching.value ? { icon: "✕", title: "hide sketch (s)", disabled: false } :
@@ -218,7 +218,7 @@ const hintLines = computed<Hint[][]>(() => {
         { keys: [ "R" ],                       action: "requests by prompt" }
     ], [
         { keys: [ "x" ],                       action: "chats", finger: true },
-        { keys: [ "s" ],                       action: "sketches", finger: true },
+        ...(task.value?.sketchable === true ? [ { keys: [ "s" ], action: "sketches", finger: true } ] : []),
         ...(chatTask.value === task.value?.id ? [
             { keys: [ "X" ],                   action: "places chat", finger: true },
             { keys: [ "+", "/", "-", "/", "0" ], action: "resizes plan", finger: true },

@@ -16,6 +16,16 @@ ChangeLog
     with the agent, and exports, imports, or converts its pages into high-fidelity SVG, like the
     `/sketchbook` skill of *SketchBook*, but in the ASE skill conventions.
 
+-   IMPROVEMENT [code, docs]: Read-Only Task Sketches
+    Without `sketchbook`, or with attached sketch pages whose book `sk://project/task-<id>` fails
+    the check of `sketchbook info --json`, the task boards offer no sketch editing (no `s`, key
+    hint, or button) and mark the sketch tab with `(RO)`.
+
+-   IMPROVEMENT [code, docs]: Task Sketches through the SketchBook CLI Only
+    The task sketch reads the pages of its book through `sketchbook info --json` and `sketchbook
+    export -f svg --json` (SketchBook 1.0.0), pinned by `--project-dir`, instead of the book files,
+    and hence no longer requires a Git working copy.
+
 -   IMPROVEMENT [code, docs]: Image Attachments Seen Instead of Read
     `ase_task_attachment` returns an `image/*` attachment (like a sketch page) rasterized as image
     with the verbatim texts of an SVG (its markup only with `raw`), and skills look at sketch pages.

@@ -544,7 +544,7 @@ const onDialogKey = (ev: KeyboardEvent) => {
         ev.preventDefault()
         toggleChat(task.value.id)
     }
-    else if (ev.key === "s" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && task.value !== null) {
+    else if (ev.key === "s" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && task.value !== null && task.value.sketchable) {
         ev.preventDefault()
         toggleSketch(task.value.id)
     }

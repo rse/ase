@@ -401,10 +401,13 @@ dialog widened to nearly the entire window, until it is closed by `▢`,
 `✕`, another tab, or by `ESC` resp. `s` as long as the sketch itself does
 not have the keys (which it takes by a click into it).
 
-The task sketch requires the tool `sketchbook` of *SketchBook* (with
-support for `sketchbook open --json` and `sketchbook create`) on the
-host of the *ASE* service and a Git working copy, else `s` is refused
-with a notice naming the reason. The sketches are kept below
+The task sketch requires the tool `sketchbook` of *SketchBook* 1.0.0 or
+newer (accessed only through its commands `open`, `create`, `info`, and
+`export` with `--json` and `--project-dir`) on the host of the *ASE*
+service, and, for a task with attached sketch pages, its book
+`sk://project/task-<id>`. Else the sketch is read-only: `s`, its key
+hint, and its buttons are not offered, and the sketch tab is marked
+`(RO)`, while its attached pages are still shown. The sketches are kept below
 `.sketchbook/` of the project. The web board reaches the sketch through
 a proxy below the path `/sketchbook/` of the *ASE* service, so the
 *SketchBook* service may listen on any address and needs no further

@@ -286,7 +286,11 @@ export const agentLogKey = (line: AgentLine): string =>
 /*  the tab labels of the read dialog: the task content, followed by its attachments  */
 export const dialogTabs = (parts: PlanParts): string[] =>
     parts !== undefined && parts !== null && !(parts instanceof Error) ?
-        attachmentTabs(parts.atts, parts.keys.get("Modified") ?? "") : attachmentTabs([])
+        attachmentTabs(parts.atts, parts.keys.get("Modified") ?? "", parts.sketchable) : attachmentTabs([])
+
+/*  whether the sketch of the task of the read dialog is editable (see "sketchEditable")  */
+export const dialogSketchable = (parts: PlanParts): boolean =>
+    parts !== undefined && parts !== null && !(parts instanceof Error) && parts.sketchable
 
 /*  the first visible tab of the tab bar, starting at a previous first
     tab, but moved so that the selected tab fits into the width  */
@@ -329,10 +333,10 @@ export const tabLayout = (tabs: string[], first: number, tab: number, innerW: nu
 export const dialogChrome = (foot: number): number => 9 + foot
 
 /*  the key hints of the read dialog itself  */
-export const dialogHints = (o: { diffed: boolean, chat: boolean, viewer: boolean }): string[] => [
+export const dialogHints = (o: { diffed: boolean, chat: boolean, viewer: boolean, sketch: boolean }): string[] => [
     ...(o.diffed ? [ "#: clear diff" ] : []),
     "←/→/⇤/⇥: switch tab", "↑/↓/⇈/⇊: scroll", "e: edit", "E: edit by prompt", "R: request by prompt", "x: chat",
-    "s: sketch",
+    ...(o.sketch ? [ "s: sketch" ] : []),
     ...(o.chat ? [ "X: place chat", "+/-/0: resize plan", "⌥Y: switch focus" ] : []),
     "T: transition", "A: assign", "D: delete", "M: toggle mouse", "?: hide key hints",
     o.viewer ? "q: quit" : "⏎/ESC: close"
@@ -363,7 +367,7 @@ export const fillHints = (items: string[], innerW: number): string[] => {
     itself (always counting the optional ones, so that the layout stays the same), resp. one
     line without them  */
 export const dialogFoot = (width: number, hints: boolean, chat: boolean, viewer: boolean): number =>
-    hints ? fillHints(dialogHints({ diffed: true, chat, viewer }), width - 2).length : 1
+    hints ? fillHints(dialogHints({ diffed: true, chat, viewer, sketch: true }), width - 2).length : 1
 
 /*  the screen row of the first content row of the read dialog (below its top border, two
     header lines, the tab bar, and three separators)  */
@@ -378,11 +382,13 @@ export const DIALOG_WIDTH  = 110
 /*  the parameters of the read dialog, with the rendered editor pane replacing the plan (if
     any), the rendered rows of a chat pane below the plan (with the rows of the plan)
     resp. beside it (with the columns of the plan), the key hints of a focused pane, whether
-    the key hints are shown at all, and the number of footer lines (see "dialogFoot")  */
+    the key hints are shown at all, the number of footer lines (see "dialogFoot"), and whether
+    the sketch is editable  */
 type DialogArgs = {
     card: Card | undefined, group: string | undefined, id: string, pred: string[], succ: string[],
     tint: (id: string) => string | undefined, tabs: string[], tab: number, first: number, scroll: number,
     lines: DialogLine[], width: number, columns: number, rows: number, notice: string | null, viewer: boolean, diffed: boolean,
+    sketch: boolean,
     editor: React.ReactElement | null, pane: { below: boolean, size: number, rows: React.ReactElement[] } | null, keys: string | null,
     hints: boolean, foot: number
 }
@@ -950,7 +956,7 @@ export const renderViewMenu = (views: SurfaceView[], view: SurfaceView, hover: S
     a chat pane beside it), where an editor pane replaces the plan  */
 export const renderDialog = ({
     card, group, id, pred, succ, tint, tabs, tab, first, scroll, lines, width, columns, rows, notice, viewer, diffed,
-    editor, pane, keys: paneKeys, hints, foot: footN
+    sketch, editor, pane, keys: paneKeys, hints, foot: footN
 }: DialogArgs) => {
     /*  without a background fill, every inner cell has to be written
         explicitly (with spaces) to hide the dimmed board underneath  */
@@ -1024,7 +1030,7 @@ export const renderDialog = ({
         hidden, only the status notice resp. the hint for showing them (where a focused pane
         takes "?" itself), each line centered  */
     const filled = fillHints(paneKeys !== null ? paneKeys.split(" · ") :
-        dialogHints({ diffed, chat: pane !== null, viewer }), innerW)
+        dialogHints({ diffed, chat: pane !== null, viewer, sketch }), innerW)
     const texts  = !hints ? [ notice !== null ? sanitize(notice) : paneKeys !== null ? "⌥Y, then ?: show key hints" : "?: show key hints" ] :
         notice !== null ? [ sanitize(notice) ] : filled
     const foot   = Array.from({ length: footN }, (_, k) => ({ text: texts[k] ?? "", signal: notice !== null && k === 0 }))

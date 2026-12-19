@@ -33,7 +33,7 @@ export type EditorKeymap = "default" | "vim" | "emacs"
 /*  an attachment of a task plan and the parts of a task plan (its frontmatter keys,
     its body, and its attachments), as served  */
 export type TaskAttachment = { type: string, desc: string, created?: string, modified?: string, file?: string, data?: string }
-export type TaskParts      = { keys: Map<string, string>, body: string, atts: TaskAttachment[] }
+export type TaskParts      = { keys: Map<string, string>, body: string, atts: TaskAttachment[], sketchable: boolean }
 
 /*  the board chats, as pushed by the service: whether its pseudo-terminal sessions are enabled,
     and the names of the running board chats, in the order of their start  */
@@ -148,12 +148,12 @@ export class BoardClient {
 
     /*  the parts of a task plan (null if not existing)  */
     async parts (id: string): Promise<TaskParts | null> {
-        const res = await this.call<{ keys: [ string, string ][], body: string, atts: TaskAttachment[] }>("GET", `${BoardClient.task(id)}/parts`)
+        const res = await this.call<{ keys: [ string, string ][], body: string, atts: TaskAttachment[], sketchable: boolean }>("GET", `${BoardClient.task(id)}/parts`)
         if (res.status === 404)
             return null
         if (res.status !== 200)
             throw this.failure(res)
-        return { keys: new Map(res.data.keys), body: res.data.body ?? "", atts: res.data.atts ?? [] }
+        return { keys: new Map(res.data.keys), body: res.data.body ?? "", atts: res.data.atts ?? [], sketchable: res.data.sketchable === true }
     }
 
     /*  the file content of an attachment of a task plan (null if not existing)  */

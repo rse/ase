@@ -66,10 +66,11 @@ SketchBook
 
 -   The *index* `index.json` of a book lists all its pages in the form
     `{ "index": [ { "page": <N>, "alias": <alias>|null, "hash":
-    <sha1>|null, "attachment": "png"|"svg"|null }, ... ] }`, where the
-    page PNG file is `<N>.png` (or `<N>-<alias>.png` with an alias) in
-    the book directory (the directory of `index.json`), and `hash` is
-    the SHA-1 hash of this file. It is rewritten on every change of a
+    <sha1>|null, "attachment": "png"|"svg"|null, "blank": <boolean> },
+    ... ] }`, where the page PNG file is `<N>.png` (or `<N>-<alias>.png`
+    with an alias) in the book directory (the directory of `index.json`),
+    `hash` is the SHA-1 hash of this file, and `blank` marks a page still
+    empty. It is rewritten on every change of a
     page, so it always reflects the current state.
 
 -   Your agent tool reports changes of a file only if you have written

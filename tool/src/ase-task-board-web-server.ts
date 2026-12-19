@@ -36,7 +36,7 @@ import type { PtySpec }          from "./ase-pty-process.js"
 import { PTY_KEY_RE }            from "./ase-pty-server.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
 import { chatKey, chatTaskStart, chatBoardChatStart, validateSessionName } from "./ase-chat-core.js"
-import { sketchOpen, sketchAttach, sketchCreate, sketchPageOf } from "./ase-task-sketch.js"
+import { sketchOpen, sketchAttach, sketchCreate, sketchPageOf, sketchEditable } from "./ase-task-sketch.js"
 import { sketchFrame, sketchRequest, SKETCH_PREFIX } from "./ase-task-sketch-proxy.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
 import pkg                       from "../package.json" with { type: "json" }
@@ -720,6 +720,8 @@ const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): voi
                 return c !== undefined ? toneOf(board, c) : "idle"
             }
             const ref = (ids: string[]) => ids.map((x) => ({ id: x, tone: tone(x) }))
+            const atts       = await Task.attachments(log, id)
+            const sketchable = await sketchEditableOf(id, atts)
             return h.response({
                 id,
                 title:  card.title,
@@ -729,7 +731,8 @@ const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): voi
                 epic:   card.group,
                 doc:    await taskDocument(parts.keys, parts.body),
                 plan:   { keys: [ ...parts.keys ].filter(([ k ]) => k !== "Type"), body: parts.body },
-                tabs:   attachmentTabs(await Task.attachments(log, id), parts.keys.get("Modified") ?? ""),
+                tabs:   attachmentTabs(atts, parts.keys.get("Modified") ?? "", sketchable),
+                sketchable,
                 pred:   ref(board.pred.get(id) ?? []),
                 succ:   ref(board.succ.get(id) ?? [])
             })
@@ -748,7 +751,7 @@ const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): voi
             const [ parts, atts ] = await Promise.all([ Task.parts(log, id), Task.attachments(log, id) ])
             if (parts === null)
                 return h.response({ error: `no task "${id}"` }).code(404)
-            return h.response({ keys: [ ...parts.keys ], body: parts.body, atts })
+            return h.response({ keys: [ ...parts.keys ], body: parts.body, atts, sketchable: await sketchEditableOf(id, atts) })
         })
     })
 
@@ -1005,11 +1008,17 @@ const registerUpdateRoutes = (server: Hapi.Server, log: Log): void => {
     })
 }
 
+/*  whether the sketch of a task with its attachments is editable (see "sketchEditable", where a
+    failing check counts as not editable)  */
+const sketchEditableOf = (id: string, atts: { type: string }[]): Promise<boolean> =>
+    sketchEditable(id, atts.some((att) => sketchPageOf(att.type) !== null)).catch(() => false)
+
 /*  register the sketch routes of the web board: open the sketch of a task with "sketchbook" on its
     last attached page, else a new empty page, answering the editor URL, its "frame" path through
     the sketch proxy, its page, and the tab of all sketch pages (0 if none, see "sketchTab"),
     after attaching the sketch pages first (a failure only warns), and attach these pages (as the
-    web board does on closing the sketch), each with 404 for a missing task and 500 on failures  */
+    web board does on closing the sketch), each with 404 for a missing task, 409 for a sketch which
+    is not editable, and 500 on failures  */
 const registerSketchRoutes = (server: Hapi.Server, log: Log): void => {
     server.route({
         method:  "POST",
@@ -1021,6 +1030,8 @@ const registerSketchRoutes = (server: Hapi.Server, log: Log): void => {
                 return h.response({ error: `invalid task id "${id}"` }).code(400)
             if (await Task.parts(log, id) === null)
                 return h.response({ error: `no task "${id}"` }).code(404)
+            if (!await sketchEditableOf(id, await Task.attachments(log, id)))
+                return h.response({ error: `sketch of task "${id}" not editable (requires "sketchbook" and its book)` }).code(409)
             await sketchAttach(log, id).catch((err: unknown) => {
                 log.write("warning", err instanceof Error ? err.message : String(err))
             })
