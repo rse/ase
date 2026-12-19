@@ -119,7 +119,18 @@ Procedure
 
 1.  **Determine Operation:**
 
-    1.  Set <arguments><getopt-arguments/></arguments>, with any leading
+    1.  <if condition="any of the SketchBook MCP tools `sketchbook_open`, `sketchbook_read`, `sketchbook_export`, and `sketchbook_import` is listed neither among your tools nor among your deferred tools">
+        Immediately, before any other work and any other tool call, only
+        output the following <template/> and then immediately *STOP*
+        processing the entire current skill:
+
+        <template>
+        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**, ▶ ERROR: SketchBook MCP tools not available
+        ⧉ **ASE**: ▷ hint: **install *SketchBook* via `npm install -g @rse/sketchbook`, hook it into the agent tool via `sketchbook setup install --tool <ase-agent-tool/>`, and restart the session**
+        </template>
+        </if>
+
+    2.  Set <arguments><getopt-arguments/></arguments>, with any leading
         and trailing whitespace stripped, and split it into
         whitespace-separated tokens, honoring single and double quotes
         (a quoted token is *one* token, with its surrounding quotes
@@ -129,21 +140,12 @@ Procedure
         <arguments/>), set <operation>open</operation> and <operands/> to
         the list of *all* tokens. Do not output anything.
 
-    2.  <if condition="<getopt-option-loop/> is `true` and <operation/> is not `convert`">
+    3.  <if condition="<getopt-option-loop/> is `true` and <operation/> is not `convert`">
         Only output the following <template/> and then immediately
         *STOP* processing the entire current skill:
 
         <template>
         ⧉ **ASE**: ✪ skill: **ase-meta-sketch**, ▶ ERROR: option `--loop` is supported by operation `convert` only
-        </template>
-        </if>
-
-    3.  <if condition="the SketchBook MCP tools `sketchbook_open`, `sketchbook_read`, `sketchbook_export`, and `sketchbook_import` are listed neither among your tools nor among your deferred tools">
-        Only output the following <template/> and then immediately
-        *STOP* processing the entire current skill:
-
-        <template>
-        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**, ▶ ERROR: SketchBook MCP tools not available -- please install *SketchBook* and its MCP server
         </template>
         </if>
 

@@ -67,8 +67,10 @@ The following *operations* exist:
     the assistant from scratch and visually checked against the sketch,
     and with `--loop` again on every change of the page.
 
-The skill requires the MCP server of *SketchBook*, e.g. through its
-agent tool plugin.
+The skill requires the MCP server of *SketchBook*, installed via `npm
+install -g @rse/sketchbook` and hooked into the agent tool via
+`sketchbook setup install`. Without it, the skill immediately stops with
+an error and this installation hint.
 
 ##  OPTIONS
 
