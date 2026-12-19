@@ -106,6 +106,14 @@ const opener = ($: EngineInterface): Opener => ({
     file:   async (path) => (await $.fs.stat(path)).kind === "file"
 })
 
+/*  read the pixel size of a terminal cell, as the terminal last told the engine,
+    resp. nothing inside tmux or for an engine not serving it (at the top level of
+    this module, as the engine follows "$" only into such a function)  */
+const cellPixels = async ($: EngineInterface): Promise<{ width: number, height: number } | undefined> => {
+    const cell = (await $.state.get({ plugin: "engine", key: "cellPixels" }).catch(() => undefined))?.value
+    return cell !== undefined && cell.width > 0 && cell.height > 0 ? cell : undefined
+}
+
 /*  function hook registration entry point  */
 export const register: Register = (on, options) => {
     /*  allow the rendering to be disabled without disabling the plugin  */
@@ -330,26 +338,32 @@ export const register: Register = (on, options) => {
         rasterizing of the image is as harmless  */
     for (const tool of [ "mcp__ase__ase_mods_render_image", "mcp__ase__ase_mods_diagram" ] as const) {
         on("tool.check", { tool }, () => ({ decision: "allow" }))
-        on("tool.call", { tool }, async ($, e) => ({
-            result: await image.call(tool, e.tool_use_id, e, {
+        on("tool.call", { tool }, async ($, e) => {
+            const cell = await cellPixels($)
+            return { result: await image.call(tool, e.tool_use_id, e, {
                 rasterize: (args) => $.mcp.call("plugin_ase_ase", "ase_rasterize", args),
                 diagram:   (args) => $.mcp.call("plugin_ase_ase", "ase_diagram", args),
                 bytes:     async (file) => (await $.fs.read(file, { as: "bytes" })).base64,
-                graphics:  () => probed
-            })
-        }))
+                graphics:  () => probed,
+                cell:      () => cell
+            }) }
+        })
     }
 
     /*  draw nothing for a call of the tool of the answer details of the grill
         table, resp. the image below the row of a call of the tools of the image
-        and diagram rendering (terminal only)  */
+        and diagram rendering (terminal only), for the pixel size of the cells
+        read while drawing (so a change of it, usually also changing the viewport
+        width, draws and rasterizes the image again)  */
     on("ui.render", { component: "ToolUse", surface: "terminal" }, async ($, e, next) => {
         const drawn = await next(e)
+        const cell  = /^mcp__ase__ase_mods_(?:render_image|diagram)$/.test(e.props.tool) ? await cellPixels($) : undefined
         return grill.hide(e.props.tool, e.props.isErrored, $.ui.resolve(e)) ?? image.render(e, $.ui.resolve(e), drawn, {
             rasterize:  (args) => $.mcp.call("plugin_ase_ase", "ase_rasterize", args),
             diagram:    (args) => $.mcp.call("plugin_ase_ase", "ase_diagram", args),
             bytes:      async (file) => (await $.fs.read(file, { as: "bytes" })).base64,
             graphics:   () => probed,
+            cell:       () => cell,
             invalidate: () => $.ui.invalidate("ui.render"),
             sleep:      (ms) => $.clock.sleep(ms),
             blit:       (args) => $.ui.blit(args)
@@ -613,18 +627,23 @@ export const register: Register = (on, options) => {
     /*  draw the intent band resp. the synopsis form, else the manual page, else
         the task, else the thumbnails of the pasted images above the argument hint,
         else above the cache escalation (on top of the drawing beneath), into the
-        band above the prompt (terminal only)  */
+        band above the prompt (terminal only), with the thumbnails laid out for the
+        pixel size of the cells read while drawing (only when it comes to them)  */
     on("ui.render", { component: "AbovePrompt", surface: "terminal" }, async ($, e, next) => {
         const drawn = await next(e)
         const ui    = $.ui.resolve(e)
         image.track(e.viewport)
         if (e.viewport?.isFullscreen !== undefined)
             layout(e.viewport.isFullscreen)
-        return shown()?.render(e, ui) ?? manual.render(e, ui) ?? task.render(e, ui)
-            ?? thumb.render(e, ui, hint.render(e, ui) ?? cache.render(e, ui, drawn, controller($)) ?? drawn, {
-                sleep: (ms) => $.clock.sleep(ms),
-                blit:  (args) => $.ui.blit(args)
-            })
+        const band = shown()?.render(e, ui) ?? manual.render(e, ui) ?? task.render(e, ui)
+        if (band !== undefined)
+            return band
+        const cell = await cellPixels($)
+        return thumb.render(e, ui, hint.render(e, ui) ?? cache.render(e, ui, drawn, controller($)) ?? drawn, {
+            sleep: (ms) => $.clock.sleep(ms),
+            blit:  (args) => $.ui.blit(args),
+            cell:  () => cell
+        })
     }).catch(($, e, next) => {
         /*  close a failed intent band resp. synopsis form, restore the prompt
             resp. the command as typed (instead of the held prompt), resp. close

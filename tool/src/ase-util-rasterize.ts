@@ -34,6 +34,7 @@ export interface RasterizeRenderOpts {
     font:       string[]
     smart:      boolean
     maximum?:   number
+    cell?:      { width: number, height: number }
 }
 
 /*  the terminal cell box of an image fitted into the terminal,
@@ -172,9 +173,12 @@ const tmuxITerm2 = (info: TmuxInfo): boolean => {
         || iterm2(info.env.LC_TERMINAL, info.env.LC_TERMINAL_VERSION)
 }
 
-/*  pixel size of a terminal character cell: as reported by tmux, else
-    assumed (as the terminal pixel geometry cannot be queried portably)  */
-const cellSize = (): { width: number, height: number } => {
+/*  pixel size of a terminal character cell: as given by the caller, else as
+    reported by tmux, else assumed (as the terminal pixel geometry cannot be
+    queried portably)  */
+const cellSize = (cell?: { width: number, height: number }): { width: number, height: number } => {
+    if (cell !== undefined && cell.width > 0 && cell.height > 0)
+        return cell
     const info = tmux()
     return info !== null && info.cellWidth > 0 && info.cellHeight > 0 ?
         { width: info.cellWidth, height: info.cellHeight } :
@@ -454,13 +458,14 @@ export class Rasterize {
 
     /*  fit an image of the given pixel dimensions into the terminal (all
         its columns and all its rows except two), or null if unknown, where
-        the terminal size is the given one or else the detected one  */
-    static fitTerminal (width: number, height: number, termWidth = 0, termHeight = 0): RasterizeCells | null {
+        the terminal size and cell size are the given ones or else the detected ones  */
+    static fitTerminal (width: number, height: number, termWidth = 0, termHeight = 0,
+        termCell?: { width: number, height: number }): RasterizeCells | null {
         const columns = termWidth  > 0 ? termWidth  : Diagram.detectTermWidth()
         const rows    = (termHeight > 0 ? termHeight : Diagram.detectTermHeight()) - 2
         if (columns <= 0 || rows <= 0 || width <= 0 || height <= 0)
             return null
-        const cell    = cellSize()
+        const cell    = cellSize(termCell)
         const fitRows = Math.ceil(columns * (height / width) * (cell.width / cell.height))
         if (fitRows <= rows)
             return { columns, rows: fitRows, by: "columns" }
@@ -495,8 +500,8 @@ export class Rasterize {
         if (opts.scale === "auto" || opts.maximum !== undefined) {
             const probe = new Resvg(svg, options)
             if (opts.scale === "auto") {
-                cells = Rasterize.fitTerminal(probe.width, probe.height, opts.width, opts.height)
-                const cell = cellSize()
+                cells = Rasterize.fitTerminal(probe.width, probe.height, opts.width, opts.height, opts.cell)
+                const cell = cellSize(opts.cell)
                 if (cells !== null)
                     zoom = cells.by === "columns" ?
                         cells.columns * cell.width  * opts.density / probe.width :
@@ -528,12 +533,12 @@ export class Rasterize {
 
     /*  convert the (premultiplied) RGBA pixels of a rasterized image into the
         Unicode half-block text art of its cell box (else of its pixels in the
-        assumed cells), with ANSI truecolor escapes, where each cell shows two
+        given or assumed cells), with ANSI truecolor escapes, where each cell shows two
         stacked pixels as the foreground of the upper half block and its
         background, each the area average of the image pixels it covers  */
-    static textify (image: RasterizeImage): RasterizeText {
+    static textify (image: RasterizeImage, termCell?: { width: number, height: number }): RasterizeText {
         const { pixels, width, height } = image
-        const cell    = cellSize()
+        const cell    = cellSize(termCell)
         const columns = Math.max(1, image.cells?.columns ?? Math.ceil(width  / cell.width))
         const rows    = Math.max(1, image.cells?.rows    ?? Math.ceil(height / cell.height))
 
@@ -937,6 +942,12 @@ export class RasterizeMCP {
                     .describe("width of terminal in characters (for `scale` \"auto\", 0 = ASE_TERM_WIDTH env var)"),
                 height: z.number().int().nonnegative().default(0)
                     .describe("height of terminal in lines (for `scale` \"auto\", 0 = ASE_TERM_HEIGHT env var)"),
+                cellWidth: z.number().positive().optional()
+                    .describe("pixel width of a terminal cell (with `cellHeight`, for `scale` \"auto\" " +
+                        "and `output` \"text\"; default: as reported by tmux, else 10)"),
+                cellHeight: z.number().positive().optional()
+                    .describe("pixel height of a terminal cell (with `cellWidth`, for `scale` \"auto\" " +
+                        "and `output` \"text\"; default: as reported by tmux, else 20)"),
                 background: z.string().default("auto")
                     .describe("CSS color to fill transparent areas with, or \"auto\" to keep transparency"),
                 smart: z.boolean().default(false)
@@ -964,7 +975,9 @@ export class RasterizeMCP {
                 const image = await Rasterize.renderIsolated(input.svg, {
                     scale: args.scale, width: args.width, height: args.height, density: 1,
                     background: args.background, font: [], smart: args.smart,
-                    ...(args.maximum !== undefined ? { maximum: args.maximum } : {})
+                    ...(args.maximum !== undefined ? { maximum: args.maximum } : {}),
+                    ...(args.cellWidth !== undefined && args.cellHeight !== undefined ?
+                        { cell: { width: args.cellWidth, height: args.cellHeight } } : {})
                 }, args.output === "text")
                 if (image.text !== undefined) {
                     const { lines, columns, rows } = image.text

@@ -14,7 +14,7 @@
     "claude-image-view" (MIT, Copyright (c) 2026 Jarrod Watts).  */
 
 import type { Elements, RenderElement } from "claude-code"
-import type { Engine, BandRender } from "./ase-mods-common"
+import { type Engine, type BandRender, aspect } from "./ase-mods-common"
 
 /*  the interval of polling the prompt (as a fallback only, as its edits and
     changes poll it at once, but an image paste might raise neither), the
@@ -47,13 +47,11 @@ const RESEND   = [ 250, 1000, 3000 ]
 const REFRESH  = 2000
 
 /*  the geometry of a tile: the rows of its picture, its largest and smallest
-    columns, the height of a cell relative to its width, the size assumed for an
-    image without one, the rows and columns taken by its border (carrying its
-    label), and the gap between the tiles  */
+    columns, the size assumed for an image without one, the rows and columns
+    taken by its border (carrying its label), and the gap between the tiles  */
 const TILE_ROWS      = 6
 const MAX_COLUMNS    = 32
 const MIN_COLUMNS    = 4
-const CELL_ASPECT    = 2
 const FALLBACK       = { width: 16, height: 10 }
 const CHROME_ROWS    = 2
 const CHROME_COLUMNS = 2
@@ -91,15 +89,15 @@ type Tile = { n: number, thumb: Thumb | null | undefined }
 type Cells = { columns: number, rows: number }
 
 /*  fit a picture into a cell box of the given rows and largest columns,
-    keeping its aspect ratio  */
-const fitCells = (size: { width: number, height: number } | null, tileRows: number,
+    keeping its aspect ratio for cells of the given height relative to their width  */
+const fitCells = (size: { width: number, height: number } | null, tileRows: number, aspect: number,
     maxColumns = MAX_COLUMNS): Cells => {
     const { width, height } = size ?? FALLBACK
     let rows    = tileRows
-    let columns = Math.round(rows * CELL_ASPECT * width / height)
+    let columns = Math.round(rows * aspect * width / height)
     if (columns > maxColumns) {
         columns = maxColumns
-        rows    = Math.max(1, Math.round(maxColumns * height / (CELL_ASPECT * width)))
+        rows    = Math.max(1, Math.round(maxColumns * height / (aspect * width)))
     }
     return { columns: Math.max(MIN_COLUMNS, columns), rows: Math.min(rows, tileRows) }
 }
@@ -122,12 +120,12 @@ const rowWidth = (cells: Cells[], labels: string[], hidden: number): number => {
     the hidden ones, resp. none if not even a single tile fits, where the tile of
     the given index is enlarged, as far as the given rows of an enlarged one allow  */
 const fitRow = (sizes: ({ width: number, height: number } | null)[], labels: string[], big: number,
-    maxRows: number, bigRows: number, columns: number): Cells[] => {
+    maxRows: number, bigRows: number, columns: number, aspect: number): Cells[] => {
     if (maxRows < CHROME_ROWS + 1)
         return []
     const fits = (tileRows: number) => sizes.map((size, i) => i === big ?
-        fitCells(size, Math.max(tileRows, Math.min(ZOOM * tileRows, bigRows - CHROME_ROWS)), ZOOM * MAX_COLUMNS) :
-        fitCells(size, tileRows))
+        fitCells(size, Math.max(tileRows, Math.min(ZOOM * tileRows, bigRows - CHROME_ROWS)), aspect, ZOOM * MAX_COLUMNS) :
+        fitCells(size, tileRows, aspect))
     for (let tileRows = Math.min(TILE_ROWS, maxRows - CHROME_ROWS); tileRows > 1; tileRows--) {
         const cells = fits(tileRows)
         if (rowWidth(cells, labels, 0) <= columns)
@@ -388,7 +386,7 @@ export const modRenderThumbnail = () => {
         out enlarged, and every other one reveals an enlarged copy over itself
         while hovered (as a hover can only reveal, but never re-layout)  */
     const render = (e: BandRender, ui: Elements["terminal"], below: RenderElement,
-        engine: Pick<Engine, "sleep" | "blit">): RenderElement => {
+        engine: Pick<Engine, "sleep" | "blit" | "cell">): RenderElement => {
         mounted = []
         if (tiles.length === 0 || e.props.hasSurvey)
             return below
@@ -397,8 +395,9 @@ export const modRenderThumbnail = () => {
         const bigRows = Math.max(height, Math.min(e.props.maxRows, Math.floor(screen * BAND_BIG)))
         const labels  = tiles.map((tile) => tag(tile.n))
         const big     = tiles.findIndex((tile) => tile.n === active && !!tile.thumb)
+        const cell    = engine.cell()
         const cells   = fitRow(tiles.map((tile) => tile.thumb ?? null), labels, big,
-            height, bigRows, e.props.bodyColumns)
+            height, bigRows, e.props.bodyColumns, aspect(cell))
         if (cells.length === 0)
             return below
         const hidden  = tiles.length - cells.length

@@ -25,7 +25,8 @@ import type { Elements, Frozen, MatchedEvent, McpToolResult, ModelCompleteReques
     of an image (by the MCP tool "ase_rasterize"), the rendering of a diagram
     (by the MCP tool "ase_diagram"), the reading of a file as bytes (base64),
     the swapping of the source of a drawn keyed image, the probe whether
-    the terminal can show inline images, the id of the session, the listing
+    the terminal can show inline images, the pixel size of a terminal cell
+    (if the terminal told the engine), the id of the session, the listing
     of a directory, the existence of a path, the running of a command, the
     base of the temporary directories of Claude Code ("CLAUDE_CODE_TMPDIR"),
     the option aliases and option defaults of a skill (by the MCP tool
@@ -46,6 +47,7 @@ export type Engine = {
     bytes:      (file: string) => Promise<string>,
     blit:       (args: UiBlitArgs) => Promise<UiBlitResult>,
     graphics:   () => Promise<boolean>,
+    cell:       () => { width: number, height: number } | undefined,
     session:    () => Promise<string>,
     entries:    (dir: string) => Promise<{ name: string, kind: string }[]>,
     exists:     (path: string) => Promise<boolean>,
@@ -54,6 +56,11 @@ export type Engine = {
     tuning:     (skill: string) => Promise<{ options: Record<string, string>, defaults: string[] }>,
     keep:       (band: { id: string, sections: string } | null) => void
 }
+
+/*  the height of a terminal cell relative to its width: for the given pixel
+    size of the cells, else assumed as twice as high as wide  */
+export const aspect = (cell: { width: number, height: number } | undefined): number =>
+    cell !== undefined ? cell.height / cell.width : 2
 
 /*  the colors of a picked (resp. selected or focused) item, of a code span,
     and of a skill command (the theme color of a command inside the prompt)  */

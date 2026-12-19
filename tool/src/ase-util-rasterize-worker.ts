@@ -19,7 +19,7 @@ const post = (reply: RasterizeReply) => {
 parentPort?.on("message", (job: RasterizeJob) => {
     Rasterize.render(job.svg, job.opts).then((image) => {
         const cells = image.cells !== undefined ? { cells: image.cells } : {}
-        const text  = job.text ? { text: Rasterize.textify(image) } : {}
+        const text  = job.text ? { text: Rasterize.textify(image, job.opts.cell) } : {}
         post({ id: job.id, png: image.png, width: image.width, height: image.height, ...cells, ...text })
     }).catch((err: unknown) => {
         post({ id: job.id, error: err instanceof Error ? err.message : String(err) })

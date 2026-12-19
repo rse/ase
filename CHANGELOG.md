@@ -42,6 +42,11 @@ ChangeLog
     and a local WezTerm, under the fullscreen rendering of Claude Code, and inside tmux only
     with its option `focus-events` not switched off, as Claude Code needs it.
 
+-   IMPROVEMENT [code, docs]: Inline Images for the Actual Terminal Cell Size
+    Inline images, diagrams, and thumbnails are fitted for the pixel size of the terminal cells
+    reported by Claude Code (instead of assuming cells twice as high as wide), passed to the MCP
+    tool `ase_rasterize` through its new parameters `cellWidth` and `cellHeight`.
+
 -   IMPROVEMENT [code]: Additional and Sharpened Tenets
     Added the tenets Least Astonishment, Document the WHAT and WHY, Acyclic Dependencies,
     Business/Technology Separation, Encapsulated Complexity, Dependency Reuse, Boundary Defense,

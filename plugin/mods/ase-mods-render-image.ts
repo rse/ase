@@ -15,7 +15,7 @@
     text art of the image instead (but no diagram tool at all).  */
 
 import type { Elements, Frozen, ImageSource, MatchedEvent, RenderElement, RenderViewport } from "claude-code"
-import { type Engine, type Char, edge, paint } from "./ase-mods-common"
+import { type Engine, type Char, aspect, edge, paint } from "./ase-mods-common"
 
 /*  the tool showing an image, as listed for the model  */
 export const TOOL = {
@@ -225,12 +225,14 @@ const size = (png: string): { width: number, height: number } => {
 }
 
 /*  fit an image of the given pixel size into a box of cells, by its columns or
-    else by its rows (as "ase_rasterize" does, with cells twice as high as wide)  */
-const fit = (width: number, height: number, columns: number, rows: number): { columns: number, rows: number } => {
+    else by its rows (as "ase_rasterize" does), with cells of the given height
+    relative to their width  */
+const fit = (width: number, height: number, columns: number, rows: number, aspect: number):
+    { columns: number, rows: number } => {
     const clamp   = (n: number) => Math.max(1, Math.min(CELLS, n))
-    const fitRows = Math.ceil(columns * height / width / 2)
+    const fitRows = Math.ceil(columns * height / width / aspect)
     return fitRows <= rows ? { columns: clamp(columns), rows: clamp(fitRows) } :
-        { columns: clamp(Math.ceil(rows * width / height * 2)), rows: clamp(rows) }
+        { columns: clamp(Math.ceil(rows * width / height * aspect)), rows: clamp(rows) }
 }
 
 /*  the image rendering: its state and its operations  */
@@ -256,9 +258,10 @@ export const modRenderImage = () => {
     /*  rasterize the image of a tool call for the current viewport width (once
         per width, joining a still running rasterizing), fitted into the
         terminal width, with an unbounded height (as the transcript scrolls
-        vertically), resp. the requested cells, and keep the latest images only  */
+        vertically), resp. the requested cells, for the pixel size of the cells
+        (if known, else for cells twice as high as wide), and keep the latest images only  */
     const load = (id: string, input: Input,
-        engine: Pick<Engine, "rasterize" | "diagram" | "bytes" | "graphics">): Promise<Shown> => {
+        engine: Pick<Engine, "rasterize" | "diagram" | "bytes" | "graphics" | "cell">): Promise<Shown> => {
         const width = viewport.columns
         const known = images.get(id)
         if (known !== undefined && known.width === width)
@@ -272,9 +275,12 @@ export const modRenderImage = () => {
             columns: cap(input.columns, Math.min(width - MARGIN - BORDER, CELLS)),
             rows:    cap(input.rows, CELLS)
         }
-        const args = Object.fromEntries(Object.entries({
+        const cell   = engine.cell()
+        const ratio  = aspect(cell)
+        const args   = Object.fromEntries(Object.entries({
             file: input.file, data: input.data, background: input.background, smart: input.smart,
-            scale: "auto", width: box.columns, height: box.rows + FREE, output: "file"
+            scale: "auto", width: box.columns, height: box.rows + FREE, output: "file",
+            cellWidth: cell?.width, cellHeight: cell?.height
         }).filter(([ , value ]) => value !== undefined))
 
         /*  rasterize the image, bounded by a pixel width and height, into a PNG
@@ -335,7 +341,7 @@ export const modRenderImage = () => {
                 if (result.png.length <= LIMIT)
                     return { width, source: { png: result.png }, pixels, ...(result.cells !== undefined ?
                         { columns: clamp(result.cells.columns, box.columns), rows: clamp(result.cells.rows, box.rows) } :
-                        fit(pixels.width, pixels.height, box.columns, box.rows)) }
+                        fit(pixels.width, pixels.height, box.columns, box.rows, ratio)) }
                 if (attempt >= ATTEMPTS)
                     return { width, error: `PNG image of ${pixels.width}x${pixels.height} pixels too large` }
                 maximum = Math.floor(Math.max(pixels.width, pixels.height)
@@ -364,7 +370,7 @@ export const modRenderImage = () => {
     /*  serve a call of either tool, rasterizing its image for the drawing of its
         row, and determine the answer of the tool  */
     const call = async (tool: string, id: string, e: unknown,
-        engine: Pick<Engine, "rasterize" | "diagram" | "bytes" | "graphics">): Promise<string> => {
+        engine: Pick<Engine, "rasterize" | "diagram" | "bytes" | "graphics" | "cell">): Promise<string> => {
         const input = parse(tool, e)
         if (tool === NAME_DIAGRAM && typeof input.diagram !== "string")
             return "ERROR: `diagram` has to be given"
@@ -391,7 +397,7 @@ export const modRenderImage = () => {
         image meanwhile, but only for a resolved call, as before its input can
         still be partial  */
     const render = (e: ImageRender, ui: Elements["terminal"], row: RenderElement,
-        engine: Pick<Engine, "rasterize" | "diagram" | "bytes" | "graphics" | "invalidate" | "sleep" | "blit">):
+        engine: Pick<Engine, "rasterize" | "diagram" | "bytes" | "graphics" | "cell" | "invalidate" | "sleep" | "blit">):
         RenderElement | undefined => {
         if (e.props.tool !== NAME && e.props.tool !== NAME_DIAGRAM)
             return undefined

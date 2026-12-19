@@ -43,7 +43,10 @@ an SVG document or PNG/GIF/JPEG image, given either by its content
 (parameter `file`, relative to the project root), e.g., of a diagram
 rendered by `ase util diagram`, with the same scale (default *factor*
 `1`), width, height, background, and smart options, plus a parameter
-`maximum`, bounding the width and height of the image in pixels, and a
+`maximum`, bounding the width and height of the image in pixels, the
+parameters `cellWidth` and `cellHeight`, giving the pixel size of a
+terminal cell for fitting the image into the terminal (else as reported
+by tmux, resp. assumed as 10x20), and a
 parameter `output`, returning the PNG image as image content (`inline`,
 the default), as a temporary file (`file`), as a temporary file only
 above 2 MiB (`auto`), or as the text art of format `text` (`text`).
