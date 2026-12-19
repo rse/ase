@@ -47,6 +47,11 @@ ChangeLog
     reported by Claude Code (instead of assuming cells twice as high as wide), passed to the MCP
     tool `ase_rasterize` through its new parameters `cellWidth` and `cellHeight`.
 
+-   IMPROVEMENT [code, docs]: App-Only MCP Tool `ase_alias_tuning`
+    The MCP tool `ase_alias_tuning`, used by the Claude Code mod only, is marked app-only and
+    hence hidden from the model, called by the mod via `$.mcp.call(..., { asApp: true })`
+    (Claude Code 2.1.353+), and returns its result as typed `structuredContent`, too.
+
 -   IMPROVEMENT [code]: Additional and Sharpened Tenets
     Added the tenets Least Astonishment, Document the WHAT and WHY, Acyclic Dependencies,
     Business/Technology Separation, Encapsulated Complexity, Dependency Reuse, Boundary Defense,

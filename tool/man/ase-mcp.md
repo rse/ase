@@ -81,9 +81,11 @@ The service provides the `ase_*` MCP tools of the skills, e.g.,
 `ase_specbook_export`, `ase_specbook_query`, `ase_specbook_search`,
 `ase_diagram`, `ase_rasterize`, `ase_worktree_path`, `ase_mint`,
 `ase_text_metric`, `ase_cve`, `ase_vex`, `ase_session`, `ase_getopt`,
-`ase_alias_tuning`, `ase_markdown_prepare`, `ase_timestamp`,
+`ase_markdown_prepare`, `ase_timestamp`,
 `ase_text_diff`, `ase_stage_diff`, `ase_stage_select`, `ase_sleep`,
-`ase_compat`, `ase_component_info`, and `ase_decision_matrix`.
+`ase_compat`, `ase_component_info`, and `ase_decision_matrix`, plus the
+app-only tool `ase_alias_tuning` of the Claude Code mod, which is hidden
+from the model.
 
 ## OPTIONS
 

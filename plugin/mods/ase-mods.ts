@@ -65,15 +65,16 @@ const controller = ($: EngineInterface): Controller => ({
 })
 
 /*  bind the engine service of the hint band for the option aliases and option
-    defaults of a skill (at the top level of this module, as the engine follows
-    "$" only into such a function)  */
+    defaults of a skill, an app-only MCP tool hidden from the model (at the top
+    level of this module, as the engine follows "$" only into such a function)  */
 const tuning = ($: EngineInterface): Engine["tuning"] => async (skill) => {
-    const result = await $.mcp.call("plugin_ase_ase", "ase_alias_tuning", { name: skill })
+    type Tuning  = Awaited<ReturnType<Engine["tuning"]>>
+    const result = await $.mcp.call("plugin_ase_ase", "ase_alias_tuning", { name: skill }, { asApp: true })
     const block  = result.content.find((c) => c.type === "text")
     const text   = block !== undefined && "text" in block ? String(block.text) : ""
     if (result.isError)
         throw new Error(`ase_alias_tuning failed: ${text}`)
-    return JSON.parse(text) as Awaited<ReturnType<Engine["tuning"]>>
+    return (result.structuredContent as Tuning | undefined) ?? JSON.parse(text) as Tuning
 }
 
 /*  the task band kept with the conversation (see "../types/ase.d.ts")  */

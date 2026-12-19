@@ -438,23 +438,30 @@ export class GetoptMCP {
                 }
             }
         })
+        /*  app-only tool of the ASE mod (hidden from the model)  */
         mcp.registerTool("ase_alias_tuning", {
             title: "ASE option aliases",
+            _meta: { ui: { visibility: [ "app" ] } },
             description:
                 "Return the effective option aliases and option defaults, configured via " +
                 "`ase alias` in the alias files of the user and the project, of the skill " +
-                "`name` as `{ options, defaults }` JSON `text`, where `options` maps each " +
+                "`name` as `{ options, defaults }`, where `options` maps each " +
                 "option alias `--<name>` to its expansion and `defaults` is the array of " +
                 "the option default tokens.",
             inputSchema: {
                 name: z.string()
                     .describe("Name of the skill (e.g. `ase-code-lint`, optionally prefixed with `ase:`)")
+            },
+            outputSchema: {
+                options:  z.record(z.string(), z.string()).describe("option aliases and their expansions"),
+                defaults: z.array(z.string()).describe("option default tokens")
             }
         }, async (args) => {
             try {
-                const tuning = Aliases.load().tuning(args.name.replace(/^ase:/, ""))
+                const tuning: AliasTuning = Aliases.load().tuning(args.name.replace(/^ase:/, ""))
                 return {
-                    content: [ { type: "text", text: JSON.stringify(tuning) } ]
+                    structuredContent: tuning,
+                    content:           [ { type: "text", text: JSON.stringify(tuning) } ]
                 }
             }
             catch (err: unknown) {
