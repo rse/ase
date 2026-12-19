@@ -564,6 +564,13 @@ const toolTabs = (cmd: string, prefix: string[] = []) => [
                     harness model identifier (or the special value{" "}
                     <code>default</code> for the default model of the harness).
                 </p>
+                <p class="text-foreground-secondary ase-indent-p ase-justify">
+                    For hand-drawn sketches with the <code>ase-meta-sketch</code> skill,
+                    <b>ASE</b> additionally leverages the MCP server of{" "}
+                    <a href="https://sketchbook.tools/">SketchBook</a>.
+                    Install it with NPM, and optionally hook it into the
+                    Agentic AI Coding tool via <code>sketchbook setup install</code>.
+                </p>
                 <blockquote class="mt-4 rounded-r-md border-l-4 border-accent bg-background-elevated/80 px-6 py-4 text-foreground-secondary ase-justify">
                     <b class="text-accent">NOTICE:</b>
                     <span class="mt-1 block text-foreground-secondary">
@@ -594,6 +601,19 @@ const toolTabs = (cmd: string, prefix: string[] = []) => [
                         copy={true}
                         title="MCP Uninstallation"
                         tabs={toolTabs("setup mcp deactivate")}
+                    />
+                </div>
+
+                <div data-reveal="left">
+                    <Terminal
+                        class="mx-auto mt-8 max-w-2xl"
+                        copy={true}
+                        title="SketchBook Installation"
+                        tabs={[
+                            { label: "Claude",  commands: [ "**npm** install -g @rse/sketchbook", "**sketchbook** setup install" ] },
+                            { label: "Copilot", commands: [ "**npm** install -g @rse/sketchbook", "**sketchbook** setup install --tool copilot" ] },
+                            { label: "Codex",   commands: [ "**npm** install -g @rse/sketchbook", "**sketchbook** setup install --tool codex" ] }
+                        ]}
                     />
                 </div>
             </div>
