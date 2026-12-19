@@ -15,9 +15,14 @@ you *MUST* honor the following so-called **RESOLVING TENETS**:
     for resolving the task.
 
 -   **Minimum Flags**:
-    Use the absolute minimum total number of flags (boolean variables) to
-    span the entire space of scenarios. Prefer the adjustment of existing
-    flags over the introduction of new flags.
+    Use the absolute minimum total number of flags (boolean variables) and
+    special cases to span the entire space of scenarios. Prefer the
+    adjustment of existing flags over the introduction of new flags.
+
+-   **Stop Digging**:
+    If repeated fix attempts fail, stop patching on top of them. First
+    revert the failed attempts, then find a new starting point through
+    root cause analysis, analogy, abstraction, or divide & conquer.
 
 -   **Code Adequacy**:
     As little increase in overall source code complexity as possible, as

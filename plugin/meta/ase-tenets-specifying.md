@@ -27,6 +27,11 @@ specification artifact set -- you *MUST* honor the following so-called
     qualifiers ("fast", "user-friendly", "robust") with the concrete
     property, threshold, or scenario actually meant.
 
+-   **Concern-Driven Content**:
+    Every specified object answers a concern of a stakeholder; omit
+    content nobody needs. Keep the set of non-functional requirements
+    small and define each one sharply, as their differences are subtle.
+
 -   **Single Source of Truth**:
     Every fact resides in exactly *one* object of the specification. Do
     not restate a fact in a second place -- point at its owning object

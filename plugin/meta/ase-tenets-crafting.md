@@ -35,12 +35,38 @@ you *MUST* honor the following so-called **CRAFTING TENETS**:
 -   **Clear Interfaces**:
     Design clear interfaces, contracts, and data models --
     with high attention to boundaries and modularity.
+    Make interfaces tolerant on input, predictable on output,
+    extensible, and compatible. Offer convenience functionality
+    solely on top of an orthogonal core functionality.
+
+-   **Acyclic Dependencies**:
+    Allow only one dependency direction: layers never know their
+    upper layers, and slices never form dependency cycles.
+
+-   **Business/Technology Separation**:
+    Beyond the separation of concerns, keep the domain concepts
+    explicitly visible in the code, named in the terms of the domain.
+
+-   **Encapsulated Complexity**:
+    Shield complexity which cannot be simplified away in exactly
+    one responsible component instead of spreading it.
+
+-   **Dependency Reuse**:
+    Reuse the existing dependencies first, then proven Open Source
+    libraries. Never implement non-trivial technical aspects on your
+    own which an existing dependency or framework already covers.
 
 -   **Non-Functional Requirements**:
     Honor the non-functional requirements Performance, Security,
     Scalability, Comprehensibility.
 
+-   **Boundary Defense**:
+    At trust boundaries only, validate inputs, escape outputs, bind
+    database statements, bound resources, and authenticate before
+    authorizing. Do not repeat these checks inside internal code.
+
 -   **Factual Locality**:
-    Keep data as local as possible to the using component and avoid
-    global or shared data stores.
+    Keep data and other resources as local as possible to the using
+    component, under its exclusive ownership, and avoid global or
+    shared data stores.
 

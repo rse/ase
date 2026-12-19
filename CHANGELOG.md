@@ -37,6 +37,12 @@ ChangeLog
     export -f svg --json` (SketchBook 1.0.0), pinned by `--project-dir`, instead of the book files,
     and hence no longer requires a Git working copy.
 
+-   IMPROVEMENT [code]: Additional and Sharpened Tenets
+    Added the tenets Least Astonishment, Document the WHAT and WHY, Acyclic Dependencies,
+    Business/Technology Separation, Encapsulated Complexity, Dependency Reuse, Boundary Defense,
+    Stop Digging, and Concern-Driven Content, and sharpened Clear Interfaces, Factual Locality,
+    and Minimum Flags.
+
 -   IMPROVEMENT [code, docs]: Image Attachments Seen Instead of Read
     `ase_task_attachment` returns an `image/*` attachment (like a sketch page) rasterized as image
     with the verbatim texts of an SVG (its markup only with `raw`), and skills look at sketch pages.

@@ -31,8 +31,21 @@ you *MUST* honor the following so-called **REFACTORING TENETS**:
 -   **Clear Interfaces**:
     Design clear interfaces, contracts, and data models -- with high
     attention to boundaries and modularity.
+    Only where no observable behavior changes, make interfaces
+    tolerant on input, predictable on output, extensible, and
+    compatible. Offer convenience functionality
+    solely on top of an orthogonal core functionality.
+
+-   **Acyclic Dependencies**:
+    Allow only one dependency direction: layers never know their
+    upper layers, and slices never form dependency cycles.
+
+-   **Encapsulated Complexity**:
+    Shield complexity which cannot be simplified away in exactly
+    one responsible component instead of spreading it.
 
 -   **Factual Locality**:
-    Keep data as local as possible to the using component and avoid
-    global or shared data stores.
+    Keep data and other resources as local as possible to the using
+    component, under its exclusive ownership, and avoid global or
+    shared data stores.
 

@@ -70,6 +70,17 @@ you *MUST* honor the following so-called **GENERIC TENETS**:
     -   Reuse the prevailing naming conventions, patterns, and libraries.
     -   When in doubt, imitate the nearest similar code rather than inventing anew.
 
+-   **Least Astonishment**:
+    *No surprises. The design documents itself.*
+    -   Make names, signatures, and behavior do what a reader expects.
+    -   Avoid hidden side effects, implicit magic, and surprising special cases.
+    -   Prefer a self-explaining structure over an explaining comment.
+
+-   **Document the WHAT and WHY**:
+    *The code shows the HOW only, the documentation should show the WHAT and WHY.*
+    -   Document rationales, intents, constraints, and non-obvious trade-offs.
+    -   In comments, only *very briefly* paraphrase what the code already says.
+
 -   **Goal-Driven Execution**:
     *Define success criteria. Loop until verified.*
     Transform tasks into verifiable goals:
