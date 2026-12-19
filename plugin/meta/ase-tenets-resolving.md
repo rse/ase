@@ -9,6 +9,14 @@ you *MUST* honor the following so-called **RESOLVING TENETS**:
     Find and fix the root cause of a problem before too hastily applying a
     "band-aid" fix just for the symptom.
 
+-   **Close the Class**:
+    When the root cause turns out to be a recurring pattern instead of
+    a single slip, search the entire code base for further instances of
+    this defect class and resolve them all -- this is part of the
+    resolution, not a cleanup (see *No Cleanups*). Where the project
+    already has a mechanism for it (lint rule, test, check), add a
+    detector which keeps the class from reappearing.
+
 -   **No Cleanups**:
     Strictly focus on resolving the problem and do not mix the task with
     any other code cleanups, unless they are really necessary

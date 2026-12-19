@@ -15,6 +15,12 @@ you *MUST* honor the following so-called **REFACTORING TENETS**:
     cleaner than you found it. Beyond that scope, only mention
     further cleanup candidates instead of performing them.
 
+-   **Close the Class**:
+    When a refactoring introduces a shared helper or replaces a
+    pattern, migrate *all* occurrences of the old pattern across the
+    code base, not only those which motivated it: a half-migrated
+    code base carries two forms of one thing, which silently drift.
+
 -   **Don't Repeat Yourself (DRY)**:
     Avoid redundancies, but honor the *Rule of Three*: Don't
     abstract on the first occurrence -- tolerate a small

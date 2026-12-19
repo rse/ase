@@ -18,6 +18,14 @@ you *MUST* honor the following so-called **CRAFTING TENETS**:
     Avoid premature optimizations, premature abstractions,
     over-configurability, etc.
 
+-   **Baseline Hygiene**:
+    Do not use *YAGNI* against the standard hygiene of the medium,
+    which a professional builds in even if unrequested: e.g., resizing,
+    keyboard operation, hover and focus states, and empty and error
+    states in user interfaces, or usage help, exit codes, and error
+    messages on `stderr` in command-line tools. A request silent about
+    them has a gap, not a scope limit.
+
 -   **Don't Repeat Yourself (DRY)**:
     Avoid redundancies, but honor the *Rule of Three*: Don't
     abstract on the first occurrence -- tolerate a small
@@ -56,6 +64,15 @@ you *MUST* honor the following so-called **CRAFTING TENETS**:
 -   **Encapsulated Complexity**:
     Shield complexity which cannot be simplified away in exactly
     one responsible component instead of spreading it.
+
+-   **Search Before Building**:
+    Before adding a new module, function, endpoint, option, or even
+    just a new name or key, search the code base for an existing
+    capability. Search by its *effect* (e.g., "write out and read
+    back"), not by the terms of your intended solution, as existing
+    code is named after the purpose it was built for. When you hit a
+    restriction, search for an existing exception to it before
+    treating it as a gap.
 
 -   **Dependency Reuse**:
     Reuse the existing dependencies first, then proven Open Source

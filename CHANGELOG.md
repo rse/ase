@@ -49,6 +49,10 @@ ChangeLog
     the reconciliation of target-only content), and added a rule for operations of mixed kinds
     and the precedence of the operation-specific over the generic tenets on conflicts.
 
+-   IMPROVEMENT [code]: Further Tenets
+    Added the generic tenets Justified Omission and Fail Loudly, the crafting tenets Baseline
+    Hygiene and Search Before Building, and the resolving and refactoring tenet Close the Class.
+
 -   IMPROVEMENT [code, docs]: Image Attachments Seen Instead of Read
     `ase_task_attachment` returns an `image/*` attachment (like a sketch page) rasterized as image
     with the verbatim texts of an SVG (its markup only with `raw`), and skills look at sketch pages.

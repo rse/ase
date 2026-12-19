@@ -49,6 +49,17 @@ you *MUST* honor the following so-called **GENERIC TENETS**:
     Ask yourself: "Would a senior software developer say this is
     overcomplicated?" If yes, simplify.
 
+-   **Justified Omission**:
+    *Leave out only what does not belong, never what is merely more work.*
+    -   Thoroughness which used to be too costly for a human (documentation
+        updates, tests, edge cases, a second pass over names) is cheap for you.
+    -   Before leaving out such an integral part of a change, state its reason
+        in one clause: either "does not belong here" (e.g., it is covered
+        elsewhere, or the change does not touch it) or "is more work".
+    -   Only the first is a valid reason.
+    This concerns integral parts of the requested change only, never
+    features beyond the request (see *Simplicity First*).
+
 -   **Practical Relevance**:
     *Error handling for practically relevant cases only. No theoretical assumptions.*
     -   No error handling for impossible scenarios.
@@ -56,6 +67,15 @@ you *MUST* honor the following so-called **GENERIC TENETS**:
     -   Handle possible, but unexpected errors generically in parent scopes.
     -   Avoid dedicated state variables for individual error cases: span the
         maximum of error space with the minimum number of state variables.
+
+-   **Fail Loudly**:
+    *No silent failures. A loud error beats a wrong result.*
+    -   Never swallow an error and continue with incomplete or wrong results:
+        prefer an explicit failure over a false output.
+    -   No defensive defaults (like `|| []` or `?? {}`) on values which must
+        exist: they turn a defect into a silent no-op.
+    -   Let a failure which blocks a user's action reach the user, naming
+        what failed, and never fold distinct failures into one generic message.
 
 -   **Surgical Changes**:
     *Keep changes as small as possible.*
