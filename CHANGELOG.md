@@ -46,7 +46,8 @@ ChangeLog
 -   BUGFIX [code]: Contradiction-Free Tenets
     Resolved the contradictions and ambiguities among the tenets (Boy Scout Rule vs. Surgical
     Changes, interfaces vs. Behavior Preservation and YAGNI, rationales vs. No Fabrication, and
-    the reconciliation of target-only content), and added a rule for operations of mixed kinds.
+    the reconciliation of target-only content), and added a rule for operations of mixed kinds
+    and the precedence of the operation-specific over the generic tenets on conflicts.
 
 -   IMPROVEMENT [code, docs]: Image Attachments Seen Instead of Read
     `ase_task_attachment` returns an `image/*` attachment (like a sketch page) rasterized as image

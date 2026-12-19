@@ -18,6 +18,12 @@ e.g., *Behavior Preservation* binds only the re-structuring parts,
 while the parts which deliberately change behavior follow the
 Crafting or Resolving Tenets.
 
+The Operation-Specific Tenets refine the Generic Tenets: when both
+conflict, the Operation-Specific Tenet wins for the part of the change
+of its kind (e.g., the *Boy Scout Rule* of a requested refactoring
+overrides "Don't refactor things that aren't broken" of *Surgical
+Changes*), while the Generic Tenets keep governing everything else.
+
 GENERIC TENETS
 --------------
 
