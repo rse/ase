@@ -5,40 +5,27 @@ NEWS
 ASE 2.1 to ASE 2.2
 ------------------
 
-*ASE 2.2 brings the conversation with the agent tool right into the task boards!*
+*ASE 2.2 brings the conversation with the agent tool and hand-drawn sketches right into the task
+boards!*
 
-The new **chat** command `ase chat` talks with the agent tool in a new resp. a named session,
-which every later chat under the name resumes, and `ase task chat` talks about a task in a session
-of its own. Such chats can even be **detachable**: they keep running in the ASE service while no
-terminal is attached, and show their entire output again on the next attach.
+The new **chat** command `ase chat` talks with the agent tool in a new or resumable named session,
+and `ase task chat` talks directly about a task. Chats can optionally be **detachable**: they keep
+running in the ASE service and replay their output on the next attach. Both **task boards** chat
+about the selected task in an embedded terminal pane and also offer **board chats** not bound to any
+task.
 
-Both **task boards** now chat about the selected task in a terminal pane right inside its task
-dialog, and a new view offers **board chats**, not bound to any task. The terminal task board also
-edits the task plan in an embedded editor, like the web board, and both boards now behave alike.
+Tasks now carry **sketches** and **files**: each task gets a
+[*SketchBook*](https://sketchbook.tools) drawing board, whose pages the agents see as SVG images,
+and a new skill converts hand-drawn pages into clean SVGs. The web board additionally became
+**touch-friendly**.
 
-The **hint band** of a typed skill command additionally shows the option aliases and option
-defaults of the skill, the **statusline** shows the auto-compact window of Claude Code, and the
-**cache controller** notifies natively about a big cache cooling down. Finally, the task band of
-`ase-task-edit --interactive` is kept with the conversation, and plan saves recover from
-concurrent changes on their own.
+The **hint band** shows option aliases and defaults, the **statusline** the auto-compact window,
+and the **cache controller** notifies about a big cache cooling down. The **skills** load optional
+meta parts, tenets, and persona rules on demand, saving thousands of tokens per run.
 
-The **skills** also start considerably leaner: they load the optional parts of the shared meta
-files, the operation-specific tenets, and the persona rules of the active style only on demand,
-which saves several thousand tokens of context per skill run.
-
-#### Agent Tool Chats: Chat in named, resumable, and detachable sessions
-
-The new command `ase chat` runs the interactive agent tool in a new, unnamed session, resp. in a
-named session, which is resumed if it exists, else created, so the conversation continues where it
-ended. The new command `ase task chat` chats about a task in the named session `task:<id>`, with
-the task as the active task.
-
-With `--detachable`, the chat runs in a pseudo-terminal session of the ASE service: `Alt`+`X`
-detaches it, a later chat attaches to it again, and it ends via `--kill` or after its idle time.
-
-```text
-ase chat --detachable --session review
-```
+The **tenets** gained 14 principles, lost their contradictions, and close with a register of when
+they fall due. The **agents** got advisor model support and resilient fleets, and an outdated **ASE
+service** refuses tool calls instead of running stale code.
 
 #### Task Board Chats: Chat about tasks right inside the task boards
 
@@ -53,6 +40,38 @@ each running in a detachable session `board:<name>` of its own.
 ```text
 ase task board --web
 ```
+
+![Task Chat](pages/public/assets/screenshot-task-chat.png)
+
+#### Context Sketches: Sketch concepts directly into your context
+
+The new skill `ase-meta-sketch` allows you to connect [*SketchBook*](https://sketchbook.stools) to
+your AI LLM context and directly sketch concepts into it. You also can export and imports pages, and
+convert a hand-drawn page into a clean, high-fidelity SVG.
+
+```text
+/ase-meta-sketch open sk://user/test
+Give me sk://user/test#1 as a plain TypeScript object type definition
+```
+
+![Context Sketching](pages/public/assets/screenshot-sketching.png)
+
+#### Task Sketches: Sketch concepts directy into task attachments
+
+The key `s` of both task boards opens the **task sketch** of the selected task: a *SketchBook*
+drawing board in the book `sk://project/task-<id>`, which the terminal board opens in the browser
+and the web board shows right inside its widened task dialog. The drawn pages are attached to the
+task as SVG images, shown in its tab `▶ sketch`, and the agents working on it look at them.
+
+The new skill `ase-meta-sketch` sketches concepts together with the agent outside of tasks, too,
+exports and imports pages, and converts a hand-drawn page into a clean, high-fidelity SVG.
+
+```text
+ase task board --web
+```
+
+![Task Sketching](pages/public/assets/screenshot-task-sketch-1.png)
+![Task Sketching](pages/public/assets/screenshot-task-sketch-2.png)
 
 ### FEATURES
 
@@ -79,6 +98,27 @@ ase task board --web
 
 -   **Aligned Task Boards**: both task boards access everything through the ASE service and
     behave alike in popups, notices, chat keys, and the restoring of unsaved drafts.
+
+-   **Task Sketches**: the key `s` of both task boards opens a *SketchBook* drawing board per
+    task, whose drawn pages are attached as SVG images and shown in the tab `▶ sketch`.
+
+-   **Sketch Skill**: the new skill `ase-meta-sketch` sketches concepts together with the agent,
+    and exports, imports, or converts its pages into high-fidelity SVG files.
+
+-   **Task File Attachments**: tasks carry arbitrary text or binary files, managed via `ase task
+    file`, `ase_task_file`, `ase-task-file`, and the tab `▶ files` of both task boards.
+
+-   **Attachment Blobs**: the task store `ase` keeps binary and large text attachments as blobs in
+    `TASK-<id>/` beside the plan file, and task plans may now take up to 16 MiB.
+
+-   **Seen Image Attachments**: `ase_task_attachment` returns image attachments like sketch pages
+    rasterized, so the skills look at them instead of reading their SVG markup.
+
+-   **Plan Editing by Replacement**: the new MCP tool `ase_task_edit` changes single places and
+    attachments of a task plan, without passing the complete plan.
+
+-   **Touch-Friendly Web Board**: a finger drags tasks, scrolls lanes, and pinch-zooms the graphs,
+    key hints become buttons, and the task dialog fits above the on-screen keyboard.
 
 -   **Option Aliases in Bands**: the hint band shows the option aliases and option defaults of
     a skill, and the synopsis form offers the option aliases as flags.
@@ -107,11 +147,35 @@ ase task board --web
 -   **Unchecked Agent Actions**: the agents log each action the auto mode of Claude could not
     check, and pass through `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` to tolerate them.
 
+-   **Advisor Model**: the new agent option `--advisor` selects the advisor model of `claude`,
+    also per `Effort:` size like `--model`, e.g. to stay one tier above the model.
+
+-   **Robust Agent Fleets**: fleets retry failing agent starts, store locks are awaited longer,
+    and `--timeout` again limits the entire processing of a task.
+
+-   **Automatic Approach Round**: the new option `--approach-auto` of the edit skills
+    auto-chooses the recommended approach, without implying `--grill` like `--grill-auto`.
+
+-   **Faster Plan Proofs**: `ase-task-prove` runs the witnesses of all verification claims
+    together, needing 2+n instead of 3n test runner starts.
+
+-   **Inline Images in More Terminals**: inline images, diagrams, and thumbnails are also shown
+    in iTerm2 3.5+ and WezTerm, fitted to the actual pixel size of the terminal cells.
+
 -   **Flicker-Free Terminal UIs**: `ase man` and `ase config edit` render incrementally, so they
     no longer flicker in terminals without synchronized output, like tmux popups.
 
 -   **Leaner Skill Context**: the skills load optional meta file parts, operation-specific tenets,
     and only the persona rules of the active style on demand, saving up to 11k tokens per run.
+
+-   **Sharpened Tenets**: 14 further tenets, resolved contradictions, and a closing TRIGGERS
+    register per tenet set, naming the moments of the work at which each tenet falls due.
+
+-   **Outdated Service Detection**: a service whose ASE code got updated refuses its tool calls
+    with a hint to `ase service restart`, and the agents claim no tasks meanwhile.
+
+-   **Role Overview**: README and website address Requirements Engineers, Software Architects,
+    and Software Developers, with an overview of their main skills and entry points.
 
 ### INCOMPATIBILITIES
 
@@ -129,6 +193,15 @@ ase task board --web
 
 -   **Statusline Tokens**: `%C` now shows the three token counts `<current>/<auto-compact>/<full>`
     for Claude Code (instead of two).
+
+-   **Outdated Service**: after an update of ASE, a still running ASE service refuses all tool
+    calls until it is restarted via `ase service restart`.
+
+-   **Sketch Prerequisites**: the task sketch requires the tool `sketchbook` of *SketchBook*
+    1.0.0+ on the service host, else the sketch tab is read-only and marked `(RO)`.
+
+-   **Attachment Blobs**: the task store `ase` stores binary and large text attachments in the
+    directories `TASK-<id>/` beside the plan files, so version them along with the plans.
 
 ASE 2.0 to ASE 2.1
 ------------------
