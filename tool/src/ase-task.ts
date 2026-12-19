@@ -298,6 +298,9 @@ export class Task {
                     for (const [ i, att ] of attach.entries()) {
                         if (TaskFormat.isUsage({ Type: att.type }))
                             throw new Error("task: the usage attachment of a task plan can be changed by a booking only")
+                        if (/;\s*kind\s*=\s*(?:"file"|file)\s*(?:;|$)/i.test(att.type))
+                            throw new Error("task: the files of a task plan can be changed through its files only " +
+                                "(see \"ase_task_file\" resp. \"ase task file\")")
                         if (TaskFormat.isElided(att.data))
                             throw new Error(`task: attach ${i + 1} is an elision marker, not a payload`)
                         const at   = plan.attachment.findLastIndex((a) => a.Type === att.type)

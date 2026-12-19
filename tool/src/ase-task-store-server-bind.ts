@@ -29,10 +29,10 @@ export type TaskStoreServerOptions = ServerConfig & {
     restricted to a set of task ids  */
 type Subscription = { ws: WebSocket, tasks: Set<string> | null }
 
-/*  the route path templates and the JSON payload route options  */
+/*  the route path templates and the JSON payload route options (taking an entire task plan)  */
 const P    = "/projects/{prjId}"
 const T    = `${P}/tasks/{taskId}`
-const json = { payload: { parse: true, allow: "application/json" } }
+const json = { payload: { parse: true, allow: "application/json", maxBytes: 2 * TaskFormat.PLAN_MAX } }
 
 /*  the interval of the keepalive pings of the subscribers, the maximum size of the
     messages of the subscribers (which send none at all), the maximum amount of not
@@ -41,7 +41,7 @@ const json = { payload: { parse: true, allow: "application/json" } }
     subscribers per project and in total  */
 const PING_MS        = 15 * 1000
 const PAYLOAD_MAX    = 4 * 1024
-const BUFFER_MAX     = 16 * 1024 * 1024
+const BUFFER_MAX     = 4 * TaskFormat.PLAN_MAX
 const SUBS_MAX       = 128
 const SUBS_TOTAL_MAX = 1024
 

@@ -38,6 +38,7 @@ import { CompatMCP }                     from "./ase-util-compat.js"
 import { DiagramMCP }                    from "./ase-util-diagram.js"
 import { Task }                          from "./ase-task.js"
 import { TaskMCP }                       from "./ase-task-mcp.js"
+import { PLAN_MAX }                      from "./ase-task-format.js"
 import { MarkdownMCP }                   from "./ase-service-markdown.js"
 import { ArtifactMCP }                   from "./ase-artifact.js"
 import { SpecMCP }                       from "./ase-spec.js"
@@ -597,7 +598,7 @@ export default class ServiceCommand {
         server.route({
             method:  "POST",
             path:    "/mcp",
-            options: { payload: { parse: true, allow: "application/json" } },
+            options: { payload: { parse: true, allow: "application/json", maxBytes: 2 * PLAN_MAX } },
             handler: (request, h) => mcpHandler(request, h, request.payload)
         })
         server.route({

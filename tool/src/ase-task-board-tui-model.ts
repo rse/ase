@@ -22,7 +22,7 @@ export type DialogState = { id: string, tab: number, first: number, scrolls: Rec
 /*  the confirmation popup: of a task deletion, resp. of restoring the draft of a task plan which
     failed to save earlier (under the empty id for a new task), with its selected button (the
     "delete" resp. "restore" one, else the "cancel" resp. "discard" one)  */
-export type Confirm = { kind: "delete" | "draft", id: string, yes: boolean }
+export type Confirm = { kind: "delete" | "draft" | "file", id: string, yes: boolean, name?: string }
 
 /*  the prompt popup of a task: its prompt with the cursor position, its focused field (the
     request name, the prompt, or the request or cancel button), and, for a request by prompt
@@ -55,6 +55,12 @@ export type AssignState  = { id: string, name: string, typed: string, choices: A
     if it runs already), and the focused field (the name, resp. the start or cancel button)  */
 export type NewChatFocus = "name" | "start" | "cancel"
 export type NewChatState = { name: string, focus: NewChatFocus }
+
+/*  the state of the file popup of the read dialog: the task, the file it replaces (else null for
+    an upload, which takes the name of the local file), the path of the local file, and the
+    focused field (the path, and the upload and cancel buttons)  */
+export type FileFocus = "path" | "upload" | "cancel"
+export type FileState = { id: string, name: string | null, path: string, focus: FileFocus }
 
 /*  the suggested assignees of the assign popup (with "none" first, then the users, then the
     agents, each sorted, where the users win on name clashes), and those matching the assignee

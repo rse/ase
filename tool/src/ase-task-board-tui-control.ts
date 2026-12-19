@@ -14,7 +14,7 @@ import type { PromptFocus }                   from "./ase-task-board-tui-model.j
 import type { BoardCtx }                      from "./ase-task-board-tui-state.js"
 import { gridColumns }                        from "./ase-task-board-tui-view.js"
 import {
-    refSegs, tabFirst, tabLayout, confirmBox, transferBox, assignBox, promptBox, promptIgnored, promptNext, dropFirst, newChatBox, viewMenuBox,
+    refSegs, tabFirst, tabLayout, confirmBox, transferBox, assignBox, promptBox, promptIgnored, promptNext, dropFirst, newChatBox, fileBox, viewMenuBox,
     CONFIRM_BUTTON, DIALOG_CLOSE, DROP_ROWS
 }                                             from "./ase-task-board-tui-popup.js"
 import { paneBar, chatsTabs }                 from "./ase-task-board-tui-term.js"
@@ -153,8 +153,25 @@ const handlePopupMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): b
     const {
         columns, rows, dialog, setNotice, confirm, answerConfirm, transfer, setTransfer,
         assign, setAssign, assignTo, prompt, setPrompt, cancelPrompt, submitPrompt,
-        transferList, transferTo, newChat, setNewChat, cancelNewChat, submitNewChat
+        transferList, transferTo, newChat, setNewChat, cancelNewChat, submitNewChat,
+        filePrompt, setFilePrompt, cancelFile, submitFile, fileReplace
     } = ctx
+
+    if (filePrompt !== null) {
+        /*  a click onto the upload (resp. replace) or cancel button of the file popup presses it, a
+            click onto the input box of the path focuses it, and a click outside the popup cancels  */
+        const box = fileBox(columns, rows, fileReplace(filePrompt))
+        if (btn !== 0)
+            return true
+        if (my === box.buttonY && mx >= box.okX && mx < box.okX + box.okW)
+            submitFile()
+        else if ((my === box.buttonY && mx >= box.cancelX && mx < box.cancelX + box.cancelW)
+            || mx < box.left || mx >= box.left + box.width || my < box.top || my >= box.top + box.height)
+            cancelFile()
+        else if (mx >= box.pathX && mx < box.pathX + box.pathW && my >= box.pathY - 1 && my <= box.pathY + 1)
+            setFilePrompt({ ...filePrompt, focus: "path" })
+        return true
+    }
 
     if (newChat !== null) {
         /*  a click onto the start or cancel button of the new chat popup presses it, a click onto
@@ -621,6 +638,33 @@ const handleNewChatKey = (ctx: BoardCtx, newChat: NonNullable<BoardCtx["newChat"
         setNewChat({ ...newChat, name: (newChat.name + input.replace(/\p{Cc}/gu, "")).slice(0, 100) })
 }
 
+/*  answer the file popup like the new chat popup (see "handleNewChatKey"), on its path of the local
+    file (with all other input appended, also pasted text, without control characters)  */
+const handleFileKey = (ctx: BoardCtx, file: NonNullable<BoardCtx["filePrompt"]>, input: string, key: Key): void => {
+    const { setFilePrompt, cancelFile, submitFile } = ctx
+    const fields = [ "path", "upload", "cancel" ] as const
+    if (key.tab) {
+        const i = fields.indexOf(file.focus)
+        setFilePrompt({ ...file, focus: fields[(i + (key.shift ? fields.length - 1 : 1)) % fields.length] })
+    }
+    else if (key.escape)
+        cancelFile()
+    else if (file.focus !== "path") {
+        if ((key.return || input === " ") && file.focus === "upload")
+            submitFile()
+        else if (key.return || input === " ")
+            cancelFile()
+        else if (key.leftArrow || key.rightArrow)
+            setFilePrompt({ ...file, focus: file.focus === "upload" ? "cancel" : "upload" })
+    }
+    else if (key.return)
+        submitFile()
+    else if (key.backspace || key.delete)
+        setFilePrompt({ ...file, path: [ ...file.path ].slice(0, -1).join("") })
+    else if (!key.ctrl && !key.meta && input.replace(/\p{Cc}/gu, "") !== "")
+        setFilePrompt({ ...file, path: (file.path + input.replace(/\p{Cc}/gu, "")).slice(0, 1000) })
+}
+
 /*  answer the assign popup: TAB resp. Shift+TAB switch the focus to the next resp. previous
     field (the assignee, and the assign and cancel buttons), ESC cancels in every field,
     and on a button RETURN (or SPACE) presses it and the left/right arrows switch between
@@ -664,17 +708,23 @@ const handleAssignKey = (ctx: BoardCtx, assign: NonNullable<BoardCtx["assign"]>,
         name(assign.name + input.replace(/[\p{Cc},]/gu, ""))
 }
 
-/*  handle a key press onto the prompt popup, the new chat popup, the confirmation popup, the
-    transfer popup, the assign popup, or the filter field (outside of the read dialog)  */
+/*  handle a key press onto the prompt popup, the file popup, the new chat popup, the confirmation
+    popup, the transfer popup, the assign popup, or the filter field (outside of the read dialog)  */
 const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
     const {
         dialog, setFilter, typing, setTyping, setNotice, confirm, setConfirm, answerConfirm,
-        transfer, setTransfer, transferList, transferTo, assign, prompt, newChat
+        transfer, setTransfer, transferList, transferTo, assign, prompt, newChat, filePrompt
     } = ctx
 
     /*  operate the prompt popup  */
     if (prompt !== null) {
         handlePromptKey(ctx, prompt, input, key)
+        return
+    }
+
+    /*  answer the file popup (see "handleFileKey")  */
+    if (filePrompt !== null) {
+        handleFileKey(ctx, filePrompt, input, key)
         return
     }
 
@@ -746,10 +796,33 @@ const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
 }
 
 /*  handle a key press within the read dialog (where "X", which arrives as "x" with the shift
-    modifier under the kitty keyboard protocol, places the chat pane below resp. beside the plan)  */
+    modifier under the kitty keyboard protocol, places the chat pane below resp. beside the plan),
+    where "u" uploads a file, and on the files tab, the up/down arrows select a file, "U" replaces,
+    "o" downloads, and "d" deletes the selected file  */
 const handleDialogKey = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>, input: string, key: Key): void => {
     const { setDialog, dialogW, dialogBodyH, tabLabels, sketchable, dialogSel, dialogScroll, dialogDiff, clearDiff, startEdit, startSketch, watched, panes, toggleFlag } = ctx
+    const { setConfirm, startFileUpload, downloadFile, filesShown, fileName, selectFile } = ctx
     const page = Math.max(1, dialogBodyH - 2)
+    if (input === "u" && !key.shift && !key.meta) {
+        startFileUpload(dialog.id, null)
+        return
+    }
+    if (filesShown && fileName !== null) {
+        const plain = !key.shift && !key.meta
+        let handled = true
+        if (input === "U" || (input === "u" && key.shift))
+            startFileUpload(dialog.id, fileName)
+        else if (input === "o" && plain)
+            downloadFile(dialog.id, fileName)
+        else if (input === "d" && plain)
+            setConfirm({ kind: "file", id: dialog.id, name: fileName, yes: false })
+        else if (key.upArrow || key.downArrow)
+            selectFile(key.upArrow ? -1 : 1)
+        else
+            handled = false
+        if (handled)
+            return
+    }
 
     /*  (under the kitty keyboard protocol, "+" may arrive as "=" with the shift modifier)  */
     const plus = !key.meta && (input === "+" || (input === "=" && key.shift))
@@ -1071,14 +1144,15 @@ const handleViewKey = (ctx: BoardCtx, input: string, key: Key): void => {
 export const handleKey = (ctx: BoardCtx, input: string, key: Key): void => {
     const {
         exit, board, surface, view, typing, setTyping, sel, setSel, dialog, setDialog, notice, setNotice,
-        carry, confirm, transfer, assign, prompt, newChat, mouse, setMouse, places, nodes, toggleFlag, startEdit, cycleView
+        carry, confirm, transfer, assign, prompt, newChat, filePrompt, mouse, setMouse, places, nodes, toggleFlag, startEdit, cycleView
     } = ctx
     if (notice !== null)
         setNotice(null)
 
     /*  answer the deletion confirmation, the transfer popup, the assign popup, the prompt popup,
-        the new chat popup, or the filter field  */
-    if (confirm !== null || transfer !== null || assign !== null || prompt !== null || newChat !== null || (typing && dialog === null)) {
+        the new chat popup, the file popup, or the filter field  */
+    if (confirm !== null || transfer !== null || assign !== null || prompt !== null || newChat !== null || filePrompt !== null
+        || (typing && dialog === null)) {
         handlePopupKey(ctx, input, key)
         return
     }

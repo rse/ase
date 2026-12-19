@@ -19,7 +19,7 @@ import { userId }                from "./ase-service-otel-common.js"
 import { Config }                from "./ase-config-core.js"
 import { configSchema, webColorDefaults, webColorNames } from "./ase-config-schema.js"
 import { paletteColors }         from "./ase-task-board-tui-style.js"
-import { buildBoard, boardToWire, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, attachmentGroups, sketchTab, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents } from "./ase-task-board-core.js"
+import { buildBoard, boardToWire, watchTasks, toneOf, laneMoves, cardMoves, attachmentTabs, attachmentGroups, sketchTab, filesTab, isDiff, diffTones, dataLang, dataLoad, dataSpans, newTaskText, createTask, saveTask, TaskConflict, watchAgents } from "./ase-task-board-core.js"
 import { diffHunks, diffMarkdown, diffMarksToHTML } from "./ase-task-board-diff.js"
 import { layoutGraph, drawGraphSVG } from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, drawFlowSVG } from "./ase-task-board-flow.js"
@@ -39,6 +39,7 @@ import { chatKey, chatTaskStart, chatBoardChatStart, validateSessionName } from 
 import { sketchOpen, sketchAttach, sketchCreate, sketchPageOf, sketchEditable } from "./ase-task-sketch.js"
 import { sketchFrame, sketchRequest, SKETCH_PREFIX } from "./ase-task-sketch-proxy.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
+import { filesOf, fileNameOf, fileRead, fileWrite, fileDelete, FileError, FILE_MAX, FILE_NAME_RE } from "./ase-task-file.js"
 import pkg                       from "../package.json" with { type: "json" }
 
 /*  the build stamp of the loaded code (version and content hash of the board modules
@@ -273,12 +274,16 @@ const diffDocument = async (before: PlanText, after: PlanText): Promise<string> 
     ]), await renderPlan(diffMarkdown(before.body, after.body)))
 
 /*  render the attachments of an attachment tab of a task plan (see "attachmentGroups", e.g. all the
-    pages of a sketch) as a standalone document, one after another  */
+    pages of a sketch) as a standalone document, one after another, where the files are listed
+    (with their name, size, MIME type, modification time, and description) instead  */
 const attachmentDocument = async (log: Log, auth: BoardAuth, id: string, tab: number): Promise<string | null> => {
     const atts  = await Task.attachments(log, id)
     const group = attachmentGroups(atts)[tab]
     if (group === undefined)
         return null
+    if (fileNameOf(atts[group[0]].type) !== null)
+        return fieldsDocument(filesOf(group.map((n) => atts[n])).map((f): [ string, string ] =>
+            [ f.name, `${f.size} bytes · ${f.type} · ${f.modified}` + (f.desc !== "" ? ` · ${f.desc}` : "") ]), "")
     return partsDocument(await Promise.all(group.map((n) => attachmentPart(log, auth, id, n, atts[n]))))
 }
 
@@ -733,6 +738,8 @@ const registerViewRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): voi
                 plan:   { keys: [ ...parts.keys ].filter(([ k ]) => k !== "Type"), body: parts.body },
                 tabs:   attachmentTabs(atts, parts.keys.get("Modified") ?? "", sketchable),
                 sketchable,
+                files:  filesOf(atts),
+                filesTab: filesTab(atts),
                 pred:   ref(board.pred.get(id) ?? []),
                 succ:   ref(board.succ.get(id) ?? [])
             })
@@ -897,7 +904,7 @@ const registerUpdateRoutes = (server: Hapi.Server, log: Log): void => {
     server.route({
         method:  "POST",
         path:    "/task-board/api/task/{id}/source",
-        options: { payload: { parse: true, allow: "application/json" } },
+        options: { payload: { parse: true, allow: "application/json", maxBytes: 2 * TaskFormat.PLAN_MAX } },
         handler: guarded(async (request, h) => {
             const id = String(request.params.id)
             const p  = request.payload as { text?: unknown, base?: unknown } | null
@@ -923,7 +930,7 @@ const registerUpdateRoutes = (server: Hapi.Server, log: Log): void => {
     server.route({
         method:  "PUT",
         path:    "/task-board/api/task/{id}/source",
-        options: { payload: { parse: true, allow: "application/json" } },
+        options: { payload: { parse: true, allow: "application/json", maxBytes: 2 * TaskFormat.PLAN_MAX } },
         handler: guarded(async (request, h) => {
             const id = String(request.params.id)
             const p  = request.payload as { text?: unknown } | null
@@ -1063,6 +1070,95 @@ const registerSketchRoutes = (server: Hapi.Server, log: Log): void => {
             if (await Task.parts(log, id) === null)
                 return h.response({ error: `no task "${id}"` }).code(404)
             await sketchAttach(log, id)
+            return h.response({ ok: true })
+        })
+    })
+}
+
+/*  register the file routes of the web board (and of the terminal board): get (download), add,
+    replace, and delete a file of a task (see "ase-task-file"), the content of add and replace as
+    the raw request body (of at most the maximum file size, else answered with 413 by the
+    server) with the MIME type and the description as query parameters, answering 400 for an
+    invalid task id or file name, and the status of a refused file operation (see "FileError")  */
+const registerFileRoutes = (server: Hapi.Server, log: Log): void => {
+    const route = "/task-board/api/task/{id}/file/{name}"
+    const params = (request: Hapi.Request) => {
+        const id   = String(request.params.id)
+        const name = String(request.params.name)
+        return TaskFormat.TASK_ID_RE.test(id) && FILE_NAME_RE.test(name) ? { id, name } : null
+    }
+    const refused = (h: Hapi.ResponseToolkit, err: unknown) => {
+        if (!(err instanceof FileError))
+            throw err
+        return h.response({ error: err.message }).code(err.status)
+    }
+
+    /*  get a file as an attachment to save (confined like an attachment, see above)  */
+    server.route({
+        method:  "GET",
+        path:    route,
+        handler: guarded(async (request, h) => {
+            const p = params(request)
+            if (p === null)
+                return h.response({ error: "invalid task id or file name" }).code(400)
+            let found: Awaited<ReturnType<typeof fileRead>>
+            try {
+                found = await fileRead(log, p.id, p.name)
+            }
+            catch (err: unknown) {
+                return refused(h, err)
+            }
+            if (found === null)
+                return h.response({ error: `no file "${p.name}" in task "${p.id}"` }).code(404)
+            return h.response(found.content).type(found.type.split(";")[0].trim().toLowerCase())
+                .header("Content-Security-Policy", "sandbox; default-src 'none'")
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Disposition", `attachment; filename="${p.name}"`)
+        })
+    })
+
+    /*  add (POST) resp. replace (PUT) a file  */
+    for (const [ method, mode ] of [ [ "POST", "create" ], [ "PUT", "replace" ] ] as const) {
+        server.route({
+            method,
+            path:    route,
+            options: { payload: { parse: false, output: "data", allow: "application/octet-stream", maxBytes: FILE_MAX } },
+            handler: guarded(async (request, h) => {
+                const p = params(request)
+                if (p === null)
+                    return h.response({ error: "invalid task id or file name" }).code(400)
+                const query   = request.query as Record<string, string | string[] | undefined>
+                const type    = typeof query.type === "string" && query.type !== "" ? query.type : undefined
+                const desc    = typeof query.desc === "string" ? query.desc : undefined
+                const content = Buffer.isBuffer(request.payload) ? request.payload : Buffer.alloc(0)
+                try {
+                    await fileWrite(log, p.id, p.name, content, { type, desc, mode })
+                }
+                catch (err: unknown) {
+                    return refused(h, err)
+                }
+                return h.response({ ok: true, size: content.length })
+            })
+        })
+    }
+
+    /*  delete a file  */
+    server.route({
+        method:  "DELETE",
+        path:    route,
+        handler: guarded(async (request, h) => {
+            const p = params(request)
+            if (p === null)
+                return h.response({ error: "invalid task id or file name" }).code(400)
+            let found: boolean
+            try {
+                found = await fileDelete(log, p.id, p.name)
+            }
+            catch (err: unknown) {
+                return refused(h, err)
+            }
+            if (!found)
+                return h.response({ error: `no file "${p.name}" in task "${p.id}"` }).code(404)
             return h.response({ ok: true })
         })
     })
@@ -1290,6 +1386,7 @@ export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAu
     registerViewRoutes(server, log, auth)
     registerUpdateRoutes(server, log)
     registerSketchRoutes(server, log)
+    registerFileRoutes(server, log)
     registerStreamRoutes(server, log, pty)
     registerChatRoutes(server, log, auth, pty)
 }

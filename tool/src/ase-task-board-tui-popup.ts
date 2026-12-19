@@ -11,11 +11,12 @@ import type { TaskParts, TaskAttachment }    from "./ase-task-board-client.js"
 import { cardLabel, groupLabel, attachmentTabs, isDiff, diffTones, dataLang, dataSpans, clampLines, viewLabels } from "./ase-task-board-core.js"
 import type { Card, SurfaceView }             from "./ase-task-board-core.js"
 import { diffHunks, changedWords }            from "./ase-task-board-diff.js"
+import { filesOf }                            from "./ase-task-file.js"
 import type { DiffSpan }                      from "./ase-task-board-diff.js"
 import type { AgentPresence, AgentLine }      from "./ase-agent-relay-core.js"
 import { h }                                  from "./ase-task-board-tui-view.js"
 import { palette, cx, spinnerFrames, eighths } from "./ase-task-board-tui-style.js"
-import type { TransferEntry, BusyLabel, PromptState, PromptFocus, AssignState, AssignChoice, Confirm, NewChatState } from "./ase-task-board-tui-model.js"
+import type { TransferEntry, BusyLabel, PromptState, PromptFocus, AssignState, AssignChoice, Confirm, NewChatState, FileState } from "./ase-task-board-tui-model.js"
 
 /*  a text line with a per-character mask of its inline style
     (bit 0: bold, bit 1: italic, bit 2: code, bit 3: accent, bit 4: signal, bit 5: dim, bit 6: changed)  */
@@ -238,6 +239,26 @@ export const attachmentLines = (att: TaskAttachment, content: Buffer | Error | u
     return out
 }
 
+/*  the lines of the files tab of the read dialog: a heading line, and per file its name, size,
+    media type (without its parameters), modification time, and description (cut by the
+    rendering), with the selected file marked and accented  */
+export const filesLines = (atts: TaskAttachment[], sel: number, width: number): DialogLine[] => {
+    const files = filesOf(atts)
+    const nameW = Math.min(40, Math.max(4, ...files.map((f) => f.name.length)))
+    const row   = (mark: string, name: string, size: string, type: string, modified: string, desc: string) =>
+        `${mark} ${name.padEnd(nameW)}  ${size.padStart(9)}  ${type.slice(0, 24).padEnd(24)}  ${modified.padEnd(16)}  ${desc}`
+    return [
+        { text: row(" ", "name", "size", "type", "modified", "description"), color: palette.dim },
+        { text: "─".repeat(width), color: palette.dim },
+        ...files.map((f, k): DialogLine => ({
+            text:  row(k === sel ? "▶" : " ", sanitize(f.name), `${f.size} B`, sanitize(f.type.split(";")[0].trim()),
+                sanitize(f.modified), sanitize(f.desc)),
+            color: k === sel ? palette.signal : palette.normal,
+            bold:  k === sel
+        }))
+    ]
+}
+
 /*  the full local timestamp of a processing log line as "YYYY-MM-DD HH:MM:SS.mmm"  */
 const logTime = (ms: number): string => {
     const d   = new Date(ms)
@@ -333,10 +354,12 @@ export const tabLayout = (tabs: string[], first: number, tab: number, innerW: nu
 export const dialogChrome = (foot: number): number => 9 + foot
 
 /*  the key hints of the read dialog itself  */
-export const dialogHints = (o: { diffed: boolean, chat: boolean, viewer: boolean, sketch: boolean }): string[] => [
+export const dialogHints = (o: { diffed: boolean, chat: boolean, viewer: boolean, sketch: boolean, files: boolean }): string[] => [
     ...(o.diffed ? [ "#: clear diff" ] : []),
-    "←/→/⇤/⇥: switch tab", "↑/↓/⇈/⇊: scroll", "e: edit", "E: edit by prompt", "R: request by prompt", "x: chat",
+    "←/→/⇤/⇥: switch tab", o.files ? "↑/↓: select file" : "↑/↓/⇈/⇊: scroll", "e: edit", "E: edit by prompt", "R: request by prompt", "x: chat",
     ...(o.sketch ? [ "s: sketch" ] : []),
+    "u: upload file",
+    ...(o.files ? [ "U: replace file", "o: download file", "d: delete file" ] : []),
     ...(o.chat ? [ "X: place chat", "+/-/0: resize plan", "⌥Y: switch focus" ] : []),
     "T: transition", "A: assign", "D: delete", "M: toggle mouse", "?: hide key hints",
     o.viewer ? "q: quit" : "⏎/ESC: close"
@@ -367,7 +390,7 @@ export const fillHints = (items: string[], innerW: number): string[] => {
     itself (always counting the optional ones, so that the layout stays the same), resp. one
     line without them  */
 export const dialogFoot = (width: number, hints: boolean, chat: boolean, viewer: boolean): number =>
-    hints ? fillHints(dialogHints({ diffed: true, chat, viewer, sketch: true }), width - 2).length : 1
+    hints ? fillHints(dialogHints({ diffed: true, chat, viewer, sketch: true, files: true }), width - 2).length : 1
 
 /*  the screen row of the first content row of the read dialog (below its top border, two
     header lines, the tab bar, and three separators)  */
@@ -388,7 +411,7 @@ type DialogArgs = {
     card: Card | undefined, group: string | undefined, id: string, pred: string[], succ: string[],
     tint: (id: string) => string | undefined, tabs: string[], tab: number, first: number, scroll: number,
     lines: DialogLine[], width: number, columns: number, rows: number, notice: string | null, viewer: boolean, diffed: boolean,
-    sketch: boolean,
+    sketch: boolean, files: boolean,
     editor: React.ReactElement | null, pane: { below: boolean, size: number, rows: React.ReactElement[] } | null, keys: string | null,
     hints: boolean, foot: number
 }
@@ -432,6 +455,9 @@ export const refSegs = (pred: string[], succ: string[], tint: (id: string) => st
 const confirmTexts = (kind: Confirm["kind"]) => kind === "delete" ? {
     before: "Delete task ", after: "?", yes: " delete ", no: " cancel ",
     hint:   "y: delete · n/ESC: cancel · ←/→/⇥: select · ⏎/SPACE: press"
+} : kind === "file" ? {
+    before: "Delete file ", after: "?", yes: " delete ", no: " cancel ",
+    hint:   "y: delete · n/ESC: cancel · ←/→/⇥: select · ⏎/SPACE: press"
 } : {
     before: "Restore unsaved draft of ", after: "?", yes: " restore ", no: " discard ",
     hint:   "y: restore · n: discard · ESC: cancel · ←/→/⇥: select · ⏎/SPACE: press"
@@ -460,8 +486,9 @@ export const renderConfirm = (confirm: Confirm, columns: number, rows: number) =
     const blank  = (key: string) => h(Text, { key }, " ".repeat(innerW))
 
     /*  the centered question, with the task id rendered inverse with one extra space on each side
-        (resp. for the draft of a new task, the words "a new task")  */
-    const before = confirm.kind === "draft" && confirm.id === "" ? text.before + "a new task" : text.before
+        (resp. for the draft of a new task, the words "a new task", and for a file, its name before)  */
+    const before = confirm.kind === "draft" && confirm.id === "" ? text.before + "a new task" :
+        confirm.kind === "file" ? `${text.before}${sanitize(confirm.name ?? "")} of task ` : text.before
     const tid    = confirm.kind === "draft" && confirm.id === "" ? "" :
         ` ${sanitize(confirm.id)} `.slice(0, Math.max(0, innerW - before.length - 1))
     const qlen   = before.length + tid.length + text.after.length
@@ -912,6 +939,66 @@ export const renderNewChat = (newChat: NewChatState, columns: number, rows: numb
         h(Text, cx("dim"), keys))
 }
 
+/*  the geometry of the file popup: like the new chat popup, but wider (for a path), with the input
+    box of the path of the local file, and the upload (resp. replace) and cancel buttons below it  */
+const FILE_UPLOAD  = " upload "
+const FILE_REPLACE = " replace "
+const FILE_CANCEL  = " cancel "
+export const fileBox = (columns: number, rows: number, replace: boolean) => {
+    const ok     = replace ? FILE_REPLACE : FILE_UPLOAD
+    const width  = Math.min(columns - 2, 80)
+    const innerW = width - 2
+    const height = 11
+    const top    = Math.floor((rows - height) / 2)
+    const left   = Math.floor((columns - width) / 2)
+    const pad    = Math.max(0, Math.floor((innerW - (ok.length + FILE_CANCEL.length + 1)) / 2))
+    return {
+        width, innerW, height, top, left, pathW: innerW - 2, pathX: left + 2, pathY: top + 4, pad, ok,
+        buttonY: top + 7, okX: left + 1 + pad, okW: ok.length,
+        cancelX: left + 2 + pad + ok.length, cancelW: FILE_CANCEL.length
+    }
+}
+
+/*  render the file popup of the read dialog, in the style of the new chat popup: the question
+    (uploading a file to the task, resp. replacing one of its files, where an upload of the name of
+    an existing file replaces it), the path of the local file in the frame of an input box, and the
+    upload (resp. replace) and cancel buttons  */
+export const renderFile = (file: FileState, replace: boolean, columns: number, rows: number) => {
+    const { width, innerW, height, top, left, pathW, pad, ok } = fileBox(columns, rows, replace)
+    const blank = (key: string) => h(Text, { key }, " ".repeat(innerW))
+    const ask   = (file.name !== null ? `Replace file "${sanitize(file.name)}" of task "${sanitize(file.id)}" from:` :
+        `Upload a file to task "${sanitize(file.id)}" from:`).slice(0, innerW)
+    const qpad  = Math.max(0, Math.floor((innerW - ask.length) / 2))
+    const hint  = (file.focus === "path" ?
+        `⇥: switch field · ⏎: ${ok.trim()} · ESC: cancel` :
+        "⇥/←/→: switch field · ⏎/SPACE: press · ESC: cancel").slice(0, innerW)
+    const keys  = (" ".repeat(Math.floor((innerW - hint.length) / 2)) + hint).padEnd(innerW)
+
+    /*  the path (its end shown if too long)  */
+    const textW = Math.max(1, pathW - 5)
+    const path  = [ ...sanitize(file.path) ].slice(-textW).join("")
+    return h(Box, { key: "file", top, left, width, height, ...cx("popup", "border-dim") },
+        h(Text, cx("normal", "bold"), (" ".repeat(qpad) + ask).padEnd(innerW)),
+        blank("blank-above"),
+        h(Text, { key: "path-top", ...cx("signal") }, ` ╭${"─".repeat(pathW - 2)}╮ `),
+        h(Text, { key: "path" },
+            h(Text, cx("signal"), " │ "),
+            h(Text, cx("signal", "bold"), path),
+            h(Text, cx("signal", file.focus === "path" && "inverse"), " "),
+            " ".repeat(Math.max(0, textW - path.length)),
+            h(Text, cx("signal"), " │ ")),
+        h(Text, { key: "path-bottom", ...cx("signal") }, ` ╰${"─".repeat(pathW - 2)}╯ `),
+        blank("blank-below"),
+        h(Text, {},
+            " ".repeat(pad),
+            h(Text, cx("button", file.focus === "upload" && "button-active"), ok),
+            " ",
+            h(Text, cx("button", file.focus === "cancel" && "button-active"), FILE_CANCEL),
+            " ".repeat(Math.max(0, innerW - pad - ok.length - FILE_CANCEL.length - 1))),
+        blank("blank-buttons"),
+        h(Text, cx("dim"), keys))
+}
+
 /*  render a content row of the read dialog: its line, split into runs of equal inline style
     (cut to the body width, as a wider line would wrap and push the rows of the dialog out of
     place), followed by the cell of the scroll bar  */
@@ -956,7 +1043,7 @@ export const renderViewMenu = (views: SurfaceView[], view: SurfaceView, hover: S
     a chat pane beside it), where an editor pane replaces the plan  */
 export const renderDialog = ({
     card, group, id, pred, succ, tint, tabs, tab, first, scroll, lines, width, columns, rows, notice, viewer, diffed,
-    sketch, editor, pane, keys: paneKeys, hints, foot: footN
+    sketch, files, editor, pane, keys: paneKeys, hints, foot: footN
 }: DialogArgs) => {
     /*  without a background fill, every inner cell has to be written
         explicitly (with spaces) to hide the dimmed board underneath  */
@@ -1030,7 +1117,7 @@ export const renderDialog = ({
         hidden, only the status notice resp. the hint for showing them (where a focused pane
         takes "?" itself), each line centered  */
     const filled = fillHints(paneKeys !== null ? paneKeys.split(" · ") :
-        dialogHints({ diffed, chat: pane !== null, viewer, sketch }), innerW)
+        dialogHints({ diffed, chat: pane !== null, viewer, sketch, files }), innerW)
     const texts  = !hints ? [ notice !== null ? sanitize(notice) : paneKeys !== null ? "⌥Y, then ?: show key hints" : "?: show key hints" ] :
         notice !== null ? [ sanitize(notice) ] : filled
     const foot   = Array.from({ length: footN }, (_, k) => ({ text: texts[k] ?? "", signal: notice !== null && k === 0 }))

@@ -11,7 +11,7 @@ import Mousetrap                                          from "mousetrap"
 import {
     type Board, type Card, type Group, type Sel, type Surface,
     api, groupItems, rowLanes, relocate, setHeights, lanePreview, stopSnap, laneGeometry, snapLane,
-    board, actionError, view, graph, task, sel, grow, editing, confirmDel, transfer, assign, prompt, newChat, watched,
+    board, actionError, view, graph, task, sel, grow, editing, confirmDel, confirmFile, transfer, assign, prompt, newChat, watched,
     tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl, agentList, agentSel, logEl, showFlowAgent,
     surface, growable, grown, openTask, closeTask, clearDiff, selectTab, selectAgent, toggle, cycleView, stepStatsRange,
     notify, notifyStop, notifyClear, popupOpen
@@ -23,6 +23,7 @@ import {
     toggleChat, placeChat, chatTask, chatSel, boardChat, chatShown, onChatsKey, onNewChatKey, stepSplit, focusChat
 } from "./ase-task-board-web-client-chat"
 import { sketch, toggleSketch }           from "./ase-task-board-web-client-sketch"
+import { pickFiles, answerFile, confirmFileYes } from "./ase-task-board-web-client-files"
 import { requestNameInvalid }             from "./ase-task-request-name"
 
 /*  delete a task (after its confirmation), closing its task dialog
@@ -524,7 +525,7 @@ const dialogKeys: Record<string, (id: string) => void> = {
 
 /*  in the task dialog, RETURN and ESC close it (except in the task viewer, as a browser tab
     cannot be closed by its page), "e" edits its plan, "E" edits it by a prompt, "R" requests it by a prompt,
-    "s" shows or hides the sketch of its task,
+    "s" shows or hides the sketch of its task, "u" uploads files to its task,
     "x" shows or hides the chat about it (as does Alt+X within the chat, see "onChatKey"), "X" places it beside resp.
     below the task plan, "D" deletes, "T" transitions, and "A" assigns its task,
     "#" clears the diff of its plan, "L" cycles the color theme, "?" toggles the key hints,
@@ -547,6 +548,10 @@ const onDialogKey = (ev: KeyboardEvent) => {
     else if (ev.key === "s" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && task.value !== null && task.value.sketchable) {
         ev.preventDefault()
         toggleSketch(task.value.id)
+    }
+    else if (ev.key === "u" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && task.value !== null) {
+        ev.preventDefault()
+        pickFiles()
     }
     else if (ev.key === "X" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && task.value !== null && chatTask.value === task.value.id) {
         ev.preventDefault()
@@ -930,6 +935,19 @@ const onConfirmKey = (ev: KeyboardEvent, id: string) => {
     ev.preventDefault()
 }
 
+/*  answer the confirmation of replacing resp. deleting a file, like the one of a task deletion  */
+const onConfirmFileKey = (ev: KeyboardEvent) => {
+    const press = ev.key === "Enter" || ev.key === " "
+    const plain = !ev.ctrlKey && !ev.metaKey && !ev.altKey
+    if ((plain && ev.key === "y") || (press && confirmFileYes.value))
+        answerFile(true)
+    else if (ev.key === "Escape" || (plain && ev.key === "n") || press)
+        answerFile(false)
+    else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Tab")
+        confirmFileYes.value = !confirmFileYes.value
+    ev.preventDefault()
+}
+
 /*  answer the transfer popup: the up/down arrows select the previous/next selectable
     state, RETURN transfers the task to it, and ESC cancels (with every key consumed,
     which also suppresses the single-key bindings)  */
@@ -1140,6 +1158,8 @@ const onKey = (ev: KeyboardEvent) => {
         notifyClear()
     if (confirmDel.value !== null)
         onConfirmKey(ev, confirmDel.value)
+    else if (confirmFile.value !== null)
+        onConfirmFileKey(ev)
     else if (transfer.value !== null)
         onTransferKey(ev, transfer.value)
     else if (assign.value !== null)
@@ -1178,7 +1198,7 @@ export const pressOf = (hint: Hint): string => hint.press ?? hint.key?.split("/"
 /*  the keys of the key hints by purpose (create and change, delete, and view ones), for
     their order on touch devices, where the keys not listed (yet) are ordered last among the view ones  */
 const HINT_ORDER = [
-    [ "N", "e", "E", "R", "x", "A", "T", "⌘+S", "ESC" ],
+    [ "N", "e", "E", "R", "x", "u", "A", "T", "⌘+S", "ESC" ],
     [ "D" ],
     [ "g", "C", "t", "s", "#" ]
 ]

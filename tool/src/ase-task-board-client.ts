@@ -158,7 +158,12 @@ export class BoardClient {
 
     /*  the file content of an attachment of a task plan (null if not existing)  */
     async attachment (id: string, n: number): Promise<Buffer | null> {
-        const res = await ofetch.raw<ArrayBuffer, "arrayBuffer">(`${this.base}${BoardClient.task(id)}/attachment/${n}`, {
+        return this.bytes(`${BoardClient.task(id)}/attachment/${n}`)
+    }
+
+    /*  the raw content of a route of the board API (null if not existing)  */
+    private async bytes (route: string): Promise<Buffer | null> {
+        const res = await ofetch.raw<ArrayBuffer, "arrayBuffer">(`${this.base}${route}`, {
             headers: this.headers, responseType: "arrayBuffer", ignoreResponseError: true, timeout: REQUEST_MS
         }).catch((err: unknown) => {
             throw new Error("board: ASE service not reachable", { cause: err })
@@ -254,6 +259,30 @@ export class BoardClient {
         resolving the URL of its editor and the tab of its pages  */
     async sketchOpen (id: string): Promise<{ url: string, tab: number }> {
         return this.data<{ url: string, tab: number }>("POST", `${BoardClient.task(id)}/sketch`, {})
+    }
+
+    /*  get the content of a file of a task (null if not existing), add (resp. replace) it, and delete
+        it, resolving whether it existed (see "ase-task-file")  */
+    async fileGet (id: string, name: string): Promise<Buffer | null> {
+        return this.bytes(`${BoardClient.task(id)}/file/${encodeURIComponent(name)}`)
+    }
+    async filePut (id: string, name: string, content: Buffer, replace: boolean): Promise<void> {
+        const res = await ofetch.raw<{ error?: string }>(`${this.base}${BoardClient.task(id)}/file/${encodeURIComponent(name)}`, {
+            method: replace ? "PUT" : "POST", headers: { ...this.headers, "Content-Type": "application/octet-stream" },
+            body: content, ignoreResponseError: true, timeout: REQUEST_MS
+        }).catch((err: unknown) => {
+            throw new Error("board: ASE service not reachable", { cause: err })
+        })
+        if (res.status !== 200)
+            throw new Error(res._data?.error ?? `ASE service failed (HTTP status ${res.status})`)
+    }
+    async fileDelete (id: string, name: string): Promise<boolean> {
+        const res = await this.call<{ ok: boolean }>("DELETE", `${BoardClient.task(id)}/file/${encodeURIComponent(name)}`)
+        if (res.status === 404)
+            return false
+        if (res.status !== 200)
+            throw this.failure(res)
+        return true
     }
 
     /*  start the board chat of a name at a terminal size (unless it runs already), like the web

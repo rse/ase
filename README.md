@@ -23,7 +23,7 @@ Code](https://claude.com/product/claude-code) — and with reduced support also 
 tool [GitHub Copilot CLI](https://github.com/features/copilot/cli) or
 [OpenAI Codex CLI](https://github.com/openai/codex).
 
-**ASE** ships with 66 agent skills, agent hooks, agent sub-agents, an
+**ASE** ships with 67 agent skills, agent hooks, agent sub-agents, an
 underlying Model-Context-Protocol (MCP) service and a Command-Line Interface
 (CLI) with a task store, task boards, and autonomous agents, incorporating
 reasonable methodology and automation aspects, to support the recurring
@@ -287,13 +287,14 @@ see whether **ASE** is right for you:
 
 - **Task Plan Life-Cycle**:
   You want your named, persisted task plans switched, listed, viewed,
-  status-changed, assigned (with their AI usage accounted), renamed, condensed, rebooted, or
-  deleted right from within the session?
+  status-changed, assigned (with their AI usage accounted), renamed, condensed, rebooted,
+  deleted, or carrying attached files right from within the session?
   &rarr; [`/ase-task-id`](plugin/skills/ase-task-id/help.md),
   [`/ase-task-list`](plugin/skills/ase-task-list/help.md),
   [`/ase-task-view`](plugin/skills/ase-task-view/help.md),
   [`/ase-task-status`](plugin/skills/ase-task-status/help.md),
   [`/ase-task-assign`](plugin/skills/ase-task-assign/help.md),
+  [`/ase-task-file`](plugin/skills/ase-task-file/help.md),
   [`/ase-task-rename`](plugin/skills/ase-task-rename/help.md),
   [`/ase-task-condense`](plugin/skills/ase-task-condense/help.md),
   [`/ase-task-reboot`](plugin/skills/ase-task-reboot/help.md),

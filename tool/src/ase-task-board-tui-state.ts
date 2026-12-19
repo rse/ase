@@ -4,6 +4,10 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
+import fs                                     from "node:fs"
+import os                                     from "node:os"
+import path                                   from "node:path"
+
 import React                                  from "react"
 import open                                   from "open"
 import { useApp, useWindowSize }              from "ink"
@@ -24,10 +28,11 @@ import type { GraphLayout }                   from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, flowState }      from "./ase-task-board-flow.js"
 import type { Flow }                          from "./ase-task-board-flow.js"
 import { fitGroups }                          from "./ase-task-board-tui-view.js"
-import { dialogTabs, dialogSketchable, planLines, planDiffLines, attachmentLines, dialogFoot } from "./ase-task-board-tui-popup.js"
+import { dialogTabs, dialogSketchable, planLines, planDiffLines, attachmentLines, filesLines, dialogFoot } from "./ase-task-board-tui-popup.js"
+import { fileNameOf, fileNameFor }           from "./ase-task-file.js"
 import { pulseFrames }                        from "./ase-task-board-tui-style.js"
 import { assignOptions, relocate, transferEntries, mouseReporting } from "./ase-task-board-tui-model.js"
-import type { Sel, Carry, DialogState, Confirm, PromptState, AssignState, NewChatState } from "./ase-task-board-tui-model.js"
+import type { Sel, Carry, DialogState, Confirm, PromptState, AssignState, NewChatState, FileState } from "./ase-task-board-tui-model.js"
 import {
     useBusy, useHitBoxes, boxAt, placesOf, useAgentsView, useBeats, usePromptActions, useEditorActions,
     useDialogContent
@@ -126,6 +131,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const [ prompt,  setPrompt  ] = React.useState<PromptState | null>(null)
     const [ assign,  setAssign  ] = React.useState<AssignState | null>(null)
     const [ newChat, setNewChat ] = React.useState<NewChatState | null>(null)
+    const [ filePrompt, setFilePrompt ] = React.useState<FileState | null>(null)
     const [ chats,   setChats   ] = React.useState<BoardChats | null>(null)
     const [ online,  setOnline  ] = React.useState(false)
     const [ store,   setStore   ] = React.useState<StoreState | null>(null)
@@ -382,6 +388,19 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const dialogTab = dialog?.tab ?? 0
     const { plan, setPlan, files } = useDialogContent({ log, client, all, dialogId, dialogTab, track })
 
+    /*  the selected file of the files tab of the read dialog (reset for another task)  */
+    const [ fileSel, setFileSel ] = React.useState(0)
+    React.useEffect(() => {
+        setFileSel(0)
+    }, [ dialogId ])
+
+    /*  the names of the files of the task of the read dialog (as loaded)  */
+    const dialogFileNames = (id: string): string[] => {
+        const parts = plan?.id === id ? plan.parts : undefined
+        return parts === undefined || parts === null || parts instanceof Error ? [] :
+            parts.atts.flatMap((att) => fileNameOf(att.type) ?? [])
+    }
+
     /*  lay out the dependency graph whenever it is shown, the board changes,
         the showing of task titles is toggled, or the window width changes
         (as every task box gets a fixed quarter of the graph viewport width)  */
@@ -429,7 +448,8 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         editor: panes.editor === null ? null : inDialog ? geo.plan : winArea
     }
     panes.areas.current = { chat: areas.chat }
-    panes.modal.current = confirm !== null || transfer !== null || assign !== null || prompt !== null || newChat !== null || busy !== null
+    panes.modal.current = confirm !== null || transfer !== null || assign !== null || prompt !== null || newChat !== null
+        || filePrompt !== null || busy !== null
 
     /*  the terminal size of an area, and the size of the chat pane of a task to be opened  */
     const sizeOfArea = (area: TermArea): TermSize => ({ cols: area.w, rows: area.h })
@@ -471,7 +491,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const popupLoad = React.useRef(0)
     React.useEffect(() => {
         popupLoad.current++
-    }, [ confirm, transfer, assign, prompt, dialog?.id, sel.id, view ])
+    }, [ confirm, transfer, assign, prompt, filePrompt, dialog?.id, sel.id, view ])
 
     /*  delete a task (after its confirmation), closing its read dialog once it is gone, i.e.,
         not on a failure, like the web board (in the task viewer only once it vanished, as
@@ -488,6 +508,15 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             setNotice(existed ? `task "${id}" deleted` : `task "${id}" no longer exists`)
         }).catch((err: unknown) => {
             setNotice(`deleting task "${id}" failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
+
+    /*  delete a file of a task (after its confirmation)  */
+    const removeFile = (id: string, name: string): void => {
+        track({ text: `deleting file "${name}" of task`, id }, client.fileDelete(id, name)).then((existed) => {
+            setNotice(existed ? `file "${name}" deleted` : `file "${name}" no longer exists`)
+        }).catch((err: unknown) => {
+            setNotice(`deleting file "${name}" failed: ${err instanceof Error ? err.message : String(err)}`)
         })
     }
 
@@ -586,10 +615,76 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             else
                 setNotice(`deleting task "${confirm.id}" cancelled`)
         }
+        else if (confirm.kind === "file") {
+            if (yes === true)
+                removeFile(confirm.id, confirm.name ?? "")
+            else
+                setNotice(`deleting file "${confirm.name ?? ""}" cancelled`)
+        }
         else if (yes !== null)
             startEdit(confirm.id !== "" ? confirm.id : null, yes)
         else
             setNotice(`${confirm.id !== "" ? `editing task "${confirm.id}"` : "creating task"} cancelled (draft kept)`)
+    }
+
+    /*  open the file popup for uploading a file to a task (resp., with a name, replacing one of its
+        files), cancel it, and submit it: read the local file of its path (relative to the current
+        directory, with a leading "~" for the home directory), and add it under its name (see
+        "fileNameFor"), replacing the file of the name, if it exists, showing the files tab afterwards  */
+    const startFileUpload = (id: string, name: string | null) => {
+        setFilePrompt({ id, name, path: "", focus: "path" })
+    }
+    const cancelFile = () => {
+        setFilePrompt(null)
+        setNotice(filePrompt?.name !== null && filePrompt?.name !== undefined ?
+            `replacing file "${filePrompt.name}" cancelled` : "uploading file cancelled")
+    }
+    const fileReplace = (fp: FileState | null): boolean =>
+        fp !== null && (fp.name !== null || dialogFileNames(fp.id).includes(fileNameFor(fp.path.trim())))
+    const submitFile = () => {
+        if (filePrompt === null)
+            return
+        const { id } = filePrompt
+        const local  = filePrompt.path.trim().replace(/^~(?=$|\/)/, os.homedir())
+        const name   = filePrompt.name ?? fileNameFor(local)
+        if (local === "" || name === "") {
+            setFilePrompt({ ...filePrompt, focus: "path" })
+            setNotice(local === "" ? "uploading a file needs its path" : `no usable file name in "${local}"`)
+            return
+        }
+        const replace = fileReplace(filePrompt)
+        setFilePrompt(null)
+        const run = fs.promises.readFile(path.resolve(local)).then(async (content) => {
+            await client.filePut(id, name, content, replace)
+            const parts = await client.parts(id)
+            const tab   = parts !== null ? attachmentGroups(parts.atts).findIndex((group) => fileNameOf(parts.atts[group[0]].type) !== null) + 1 : 0
+            if (tab > 0)
+                setDialog((d) => d?.id === id ? { ...d, tab } : d)
+            return content.length
+        })
+        track({ text: `${replace ? "replacing" : "uploading"} file "${name}" of task`, id }, run).then((size) => {
+            setNotice(`file "${name}" ${replace ? "replaced" : "added"} (${size} bytes)`)
+        }).catch((err: unknown) => {
+            setNotice(`${replace ? "replacing" : "uploading"} file "${name}" failed: ${err instanceof Error ? err.message : String(err)}`)
+        })
+    }
+
+    /*  download a file of a task into the current directory (never overwriting a local file)  */
+    const downloadFile = (id: string, name: string) => {
+        const target = path.resolve(name)
+        const run = client.fileGet(id, name).then(async (content) => {
+            if (content === null)
+                throw new Error("no such file")
+            await fs.promises.writeFile(target, content, { flag: "wx" })
+            return content.length
+        })
+        track({ text: `downloading file "${name}" of task`, id }, run).then((size) => {
+            setNotice(`file "${name}" downloaded to "${target}" (${size} bytes)`)
+        }).catch((err: unknown) => {
+            const reason = (err as NodeJS.ErrnoException).code === "EEXIST" ? "local file exists already" :
+                err instanceof Error ? err.message : String(err)
+            setNotice(`downloading file "${name}" failed: ${reason}`)
+        })
     }
 
     /*  open the sketch of a task in the default browser (naming its URL, as the browser may not open),
@@ -780,10 +875,14 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const planDiff    = React.useMemo(() => plan?.before !== undefined ?
         planDiffLines(plan.before, plan.parts, plan.id, dialogTxtW) : null, [ plan, dialogTxtW ])
     const dialogDiff  = planDiff !== null && dialogSel === 0 && plan?.id === dialog?.id
-    const dialogLines = dialog === null ? [] : dialogAtts !== undefined ?
+    const filesShown  = dialogAtts !== undefined && dialogAtts.length > 0 && fileNameOf(dialogAtts[0].type) !== null
+    const fileCount   = filesShown ? dialogAtts.length : 0
+    const fileAt      = Math.max(0, Math.min(fileSel, fileCount - 1))
+    const dialogLines = dialog === null ? [] : filesShown ? filesLines(dialogAtts, fileAt, dialogTxtW) : dialogAtts !== undefined ?
         dialogAtts.flatMap((att, k) => [ ...(k > 0 ? [ { text: "" } ] : []),
             ...attachmentLines(att, files.get(`${dialog.id}:${dialogSel}`), dialogTxtW) ]) :
         dialogDiff ? planDiff : planLines(dialogParts, dialog.id, dialogTxtW)
+    const fileName    = filesShown ? fileNameOf(dialogAtts[fileAt].type) : null
     const dialogMax   = Math.max(0, dialogLines.length - dialogBodyH)
 
     /*  drop the diff of the last change from the read dialog, so just the latest state remains  */
@@ -801,6 +900,20 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
             return
         const scroll = Math.max(0, Math.min(dialogMax, (dialog.scrolls[dialogSel] ?? 0) + delta))
         setDialog({ ...dialog, scrolls: { ...dialog.scrolls, [dialogSel]: scroll } })
+    }
+
+    /*  select the previous resp. next file of the files tab of the read dialog, scrolling its row
+        (behind the two heading lines) into view  */
+    const selectFile = (delta: number) => {
+        if (dialog === null || fileCount === 0)
+            return
+        const k    = Math.max(0, Math.min(fileCount - 1, fileAt + delta))
+        const row  = k + 2
+        const s    = dialog.scrolls[dialogSel] ?? 0
+        const next = row < s ? row : row >= s + dialogBodyH ? row - dialogBodyH + 1 : s
+        setFileSel(k)
+        if (next !== s)
+            setDialog({ ...dialog, scrolls: { ...dialog.scrolls, [dialogSel]: next } })
     }
 
     /*  determine the visible groups, following the selection
@@ -863,7 +976,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
 
     /*  the board is dimmed while a dialog or popup is shown (incl. the busy popup)  */
     const dim = dialog !== null || confirm !== null || transfer !== null || assign !== null || prompt !== null || newChat !== null
-        || busy !== null || panes.editor !== null
+        || filePrompt !== null || busy !== null || panes.editor !== null
 
     /*  pulse the tasks of active lanes (or the active nodes of the graph, or the busy agents), but only while
         any of them (or its pulse) is actually visible, in order to not needlessly re-render the board  */
@@ -906,7 +1019,9 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         toggle, toggleFlag, setHeights, startEdit, startChat, startSketch, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,
         startAssign, assignTo, drop,
         chats, chatsEnabled, chatShown, chatsGeo, showBoardChat, selectBoardChat, toggleBoardChat, focusBoardChat,
-        newChat, setNewChat, startNewChat, cancelNewChat, submitNewChat
+        newChat, setNewChat, startNewChat, cancelNewChat, submitNewChat,
+        filePrompt, setFilePrompt, startFileUpload, cancelFile, submitFile, fileReplace, downloadFile,
+        filesShown, fileName, selectFile
     }
 }
 

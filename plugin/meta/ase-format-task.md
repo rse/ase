@@ -366,6 +366,18 @@ You *MUST* honor the following hints on this *task* format:
     an image together with its verbatim texts, instead of reading its SVG
     markup (which is given only with `raw` set to `true`).
 
+    The *files* carry arbitrary text or binary files of the task (like
+    screenshots, logs, or data samples), one attachment per file. They carry
+    the `Type` key value `<mime/>; kind="file"; name="<name/>"`, with the MIME
+    type <mime/> of the file and its name <name/> (unique per task), plus
+    `; encoding="base64"` if the `Data` is the base64 encoding of a binary
+    content (else it is the text of the file verbatim). They are managed
+    *exclusively* through the `ase_task_file` MCP tool (resp. the
+    `ase task file` CLI command and the `▶ files` tab of the task boards), so
+    `ase_task_edit` refuses them and `ase_task_attachment` refers to
+    `ase_task_file`, whose `get` operation a skill uses to read a file. As they
+    do not depend on the "body", they are *never* stale.
+
     A skill which changes the content of an attachment refreshes its `Modified`
     key with the current timestamp -- the very same value it writes into the
     `Modified` key of the frontmatter if it changes the "body", too. Hence,

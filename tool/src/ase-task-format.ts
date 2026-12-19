@@ -358,6 +358,11 @@ export const taskTextId = (text: string): string => {
 /*  the fixed value of the "Type" frontmatter key  */
 export const TASK_TYPE = "text/vnd.ase.task"
 
+/*  the maximum size of a task plan (with all its attachments) a request transports, as plans
+    are always loaded and saved as a whole (with a JSON request taking up to twice of it, as
+    its encoding escapes the newlines and quotes of the plan)  */
+export const PLAN_MAX = 16 * 1024 * 1024
+
 /*  the frontmatter keys of the task plan format in their canonical
     order, the array-typed ones among them, and the attachment keys
     in their canonical order (see "ase-format-task.md")  */

@@ -81,6 +81,10 @@ exits with status `1`.
 - `ase task rename` *old-id* *new-id*:
   Rename a task plan and its references. See `ase-task-rename`(1).
 
+- `ase task file` *command* \[...\]:
+  List, add, get, replace, or delete the files of a task. See
+  `ase-task-file`(1).
+
 - `ase task newid` \[`-p`|`--proposal` *id*\] \[`-t`|`--taken` *ids*\] \[`-v`|`--verbose`\] \[*title*\]:
   Print the next free task id. See `ase-task-newid`(1).
 

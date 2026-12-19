@@ -20,7 +20,8 @@ export type Split   = { below: number, beside: number }
 export type Board   = { mode: string, project: string, version: string, warnings: string[], users: string[], self: string, moves: Record<string, string[]>, groups: Group[] }
 export type Tone    = "active" | "done" | "idle"
 export type Ref     = { id: string, tone: Tone }
-export type Task    = { id: string, title: string, tone: Tone, status: string, group: string, epic: string, doc: string, plan: { keys: [ string, string ][], body: string }, tabs: string[], sketchable: boolean, pred: Ref[], succ: Ref[] }
+export type Task    = { id: string, title: string, tone: Tone, status: string, group: string, epic: string, doc: string, plan: { keys: [ string, string ][], body: string }, tabs: string[], sketchable: boolean, files: FileInfo[], filesTab: number, pred: Ref[], succ: Ref[] }
+export type FileInfo = { name: string, type: string, size: number, desc: string, created: string, modified: string }
 export type View    = "lanes" | "graph" | "stats" | "agents" | "flow" | "chats"
 
 /*  the displayed names of the views (the persisted view ids being kept short)  */
@@ -197,6 +198,12 @@ const busyLabel = (url: string, opts?: RequestInit): BusyLabel => {
     const edit   = /\/api\/task\/([^/?]+)\/edit$/.exec(url)?.[1]
     const req    = /\/api\/task\/([^/?]+)\/request$/.exec(url)?.[1]
     const sketch = /\/api\/task\/([^/?]+)\/sketch$/.exec(url)?.[1]
+    const file   = /\/api\/task\/([^/?]+)\/file\/([^/?]+)/.exec(url)
+    if (file !== null) {
+        const name = decodeURIComponent(file[2])
+        const text = method === "DELETE" ? `deleting file "${name}" of` : method !== "GET" ? `uploading file "${name}" to` : `downloading file "${name}" of`
+        return { text: `${text} task`, id: decodeURIComponent(file[1]) }
+    }
     if (req !== undefined)
         return { text: "requesting task", id: decodeURIComponent(req) }
     if (edit !== undefined)
@@ -315,6 +322,24 @@ export const api = async <T>(url: string, opts?: RequestInit, background = false
     }
 }
 
+/*  fetch a binary response of the service (like the content of a file), else its error  */
+export const apiBlob = async (url: string): Promise<{ blob: Blob, error?: undefined } | { error: string }> => {
+    try {
+        const headers = new Headers()
+        if (auth !== null)
+            headers.set("Authorization", `Bearer ${auth.token}`)
+        const res = await fetch(url, { headers })
+        if (res.status === 401)
+            return { error: "not authenticated to the ASE service (open with \"ase task board --web\" again)" }
+        if (!res.ok)
+            return { error: ((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP status ${res.status}` }
+        return { blob: await res.blob() }
+    }
+    catch (err: unknown) {
+        return { error: err instanceof Error ? err.message : String(err) }
+    }
+}
+
 /*  stamp the color theme of the page (see "board.web.theme") onto a
     standalone document, so that it renders in the theme right away  */
 export const themed = (doc: string): string =>
@@ -340,6 +365,7 @@ export const grow        = ref(false)
 export const editing     = ref<{ id: string, orig: string, base: string, keymap: Keymap, dirty: boolean, direct: boolean } | null>(null)
 export const notice      = ref<Notice | null>(null)
 export const confirmDel  = ref<string | null>(null)
+export const confirmFile = ref<{ id: string, name: string, file: File | null } | null>(null)
 export const transfer    = ref<{ id: string, at: string } | null>(null)
 export const assign      = ref<{ id: string, name: string, typed: string } | null>(null)
 export const prompt      = ref<{ id: string, text: string, name: string | null } | null>(null)
@@ -353,7 +379,7 @@ export const tabScrolls  = new Map<number, number>()
 export const filter      = ref("")
 
 /*  whether a popup (resp. the busy popup) is open, which takes all keys  */
-export const popupOpen = computed(() => confirmDel.value !== null || transfer.value !== null
+export const popupOpen = computed(() => confirmDel.value !== null || confirmFile.value !== null || transfer.value !== null
     || assign.value !== null || prompt.value !== null || newChat.value !== null || busy.value !== null)
 
 /*  show a transient (resp. with <keep>, a lasting) non-warning notice of a performed (resp.

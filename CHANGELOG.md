@@ -16,6 +16,12 @@ ChangeLog
     with the agent, and exports, imports, or converts its pages into high-fidelity SVG, like the
     `/sketchbook` skill of *SketchBook*, but in the ASE skill conventions.
 
+-   FEATURE [code, docs]: Task File Attachments
+    Tasks carry arbitrary text or binary files as attachments of kind `file` (binary ones base64),
+    listed, added, got, replaced, and deleted via the CLI `ase task file`, the MCP tool
+    `ase_task_file`, the new skill `ase-task-file`, and the `▶ files` tab of both task boards, where
+    task plans may now take up to 16 MiB (instead of the former implicit 1 MiB) in all requests.
+
 -   IMPROVEMENT [code, docs]: Read-Only Task Sketches
     Without `sketchbook`, or with attached sketch pages whose book `sk://project/task-<id>` fails
     the check of `sketchbook info --json`, the task boards offer no sketch editing (no `s`, key

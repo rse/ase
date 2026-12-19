@@ -4,7 +4,7 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 -->
 
-<!--  the modal popups: the confirmation of a task deletion, the transfer of a
+<!--  the modal popups: the confirmation of a task deletion (resp. of replacing or deleting a file), the transfer of a
       task, the assignment of a task, the prompt of a request of a task, the start of a new
       board chat, and the busy popup  -->
 <template>
@@ -17,6 +17,18 @@
                 <button :class="{ sel: !confirmYes }" @click="cancelDelete">cancel</button>
             </div>
             <div class="keys"><kbd>y</kbd><span class="action">deletes</span><span class="sep">·</span><kbd>n</kbd>/<kbd>ESC</kbd><span class="action">cancels</span><span class="sep">·</span><kbd>←</kbd>/<kbd>→</kbd>/<kbd>⇥</kbd><span class="action">selects</span><span class="sep">·</span><kbd>⏎</kbd>/<kbd>SPACE</kbd><span class="action">presses</span></div>
+        </div>
+    </div>
+
+    <!--  the confirmation of replacing (on an upload) resp. deleting a file of a task  -->
+    <div v-else-if="confirmFile !== null" id="confirm" @click.self="answerFile(false)">
+        <div class="box">
+            <div class="ask">{{ confirmFile.file !== null ? "Replace" : "Delete" }} file <span class="cid">{{ confirmFile.name }}</span> of task <span class="cid">{{ confirmFile.id }}</span>?</div>
+            <div class="buttons">
+                <button :class="{ sel: confirmFileYes }" @click="answerFile(true)">{{ confirmFile.file !== null ? "replace" : "delete" }}</button>
+                <button :class="{ sel: !confirmFileYes }" @click="answerFile(false)">cancel</button>
+            </div>
+            <div class="keys"><kbd>y</kbd><span class="action">{{ confirmFile.file !== null ? "replaces" : "deletes" }}</span><span class="sep">·</span><kbd>n</kbd>/<kbd>ESC</kbd><span class="action">cancels</span><span class="sep">·</span><kbd>←</kbd>/<kbd>→</kbd>/<kbd>⇥</kbd><span class="action">selects</span><span class="sep">·</span><kbd>⏎</kbd>/<kbd>SPACE</kbd><span class="action">presses</span></div>
         </div>
     </div>
 
@@ -113,7 +125,8 @@
 
 <script setup lang="ts">
 import { ref } from "vue"
-import { confirmDel, transfer, assign, prompt, newChat, busy, busyTime } from "./ase-task-board-web-client-model"
+import { confirmDel, confirmFile, transfer, assign, prompt, newChat, busy, busyTime } from "./ase-task-board-web-client-model"
+import { answerFile, confirmFileYes } from "./ase-task-board-web-client-files"
 import {
     deleteTask, cancelDelete, confirmYes, transferList, cancelTransfer, transferTo,
     assignEl, assignOk, assignNo, assignChoices, assignUnknown, typeAssign, cancelAssign, assignTo, submitAssign,

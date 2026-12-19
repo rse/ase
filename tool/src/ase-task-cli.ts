@@ -13,11 +13,12 @@ import { Command }                                        from "commander"
 import { execaSync }                                      from "execa"
 
 import type Log                                           from "./ase-lib-log.js"
-import { readStdin, writeStdout }                         from "./ase-lib-stdio.js"
+import { readStdin, readStdinBuffer, writeStdout }        from "./ase-lib-stdio.js"
 import TaskStoreCommand                                   from "./ase-task-store-server-cli.js"
 import * as Core                                          from "./ase-task-store-core.js"
 import * as TaskFormat                                    from "./ase-task-format.js"
 import { requestsOf }                                     from "./ase-task-request.js"
+import { fileList, fileRead, fileWrite, fileDelete }      from "./ase-task-file.js"
 import type { AssignResult }                              from "./ase-service-otel.js"
 import { Task, usageText }                                from "./ase-task.js"
 
@@ -192,6 +193,7 @@ export default class TaskCommand {
         /*  register the further CLI sub-commands  */
         this.registerRequestCommands(task)
         this.registerPlanCommands(task)
+        this.registerFileCommands(task)
         this.registerProjectCommands(task)
 
         /*  register CLI sub-command group "ase task store"  */
@@ -351,6 +353,96 @@ export default class TaskCommand {
                 else
                     this.log.write("info", `task: no task "${oldId}" to rename`)
                 process.exit(result !== null ? 0 : 1)
+            })
+    }
+
+    /*  read the content of a file to add or replace: from a path, else (without one, or with
+        "-") from stdin, which has to be piped, as an interactive terminal reads as empty  */
+    private async fileInput (source?: string): Promise<Buffer> {
+        if (source !== undefined && source !== "-")
+            return fs.readFileSync(source)
+        if (process.stdin.isTTY)
+            throw new Error("task: file content requires a <path> or piped stdin")
+        return Buffer.from(await readStdinBuffer())
+    }
+
+    /*  register the CLI sub-commands listing, adding, getting, replacing, and deleting the files of a task  */
+    private registerFileCommands (task: Command): void {
+        /*  register CLI sub-command group "ase task file"  */
+        const file = task
+            .command("file")
+            .description("Manage the files attached to a task")
+            .action(() => {
+                file.outputHelp()
+                process.exit(1)
+            })
+
+        /*  register CLI sub-command "ase task file list"  */
+        file
+            .command("list")
+            .description("List the files of a task, one per line, with name, size in bytes, " +
+                "MIME type, modification time, and description (tab-separated)")
+            .argument("<id>", "Task identifier")
+            .action(async (id: string) => {
+                const files = await fileList(this.log, id)
+                if (files === null)
+                    throw new Error(`task: no task "${id}"`)
+                for (const f of files)
+                    await writeStdout(`${f.name}\t${f.size}\t${f.type}\t${f.modified}\t${f.desc}\n`)
+            })
+
+        /*  register CLI sub-commands "ase task file add" and "ase task file replace"  */
+        for (const [ name, mode, text ] of [
+            [ "add",     "create",  "Add a file to a task (failing if a file of the name exists)" ],
+            [ "replace", "replace", "Replace a file of a task (failing if no file of the name exists), " +
+                "keeping its description and MIME type unless given" ]
+        ] as const) {
+            file
+                .command(name)
+                .description(`${text}, reading its content from <path>, else from stdin`)
+                .option("-t, --type <mime>", "MIME type of the file (default: \"text/plain; charset=utf-8\" for " +
+                    "text, else \"application/octet-stream\")")
+                .option("-d, --desc <text>", "single-line description of the file (empty removes it)")
+                .argument("<id>", "Task identifier")
+                .argument("<name>", "File name")
+                .argument("[<path>]", "Local file to read the content from (\"-\" for stdin)")
+                .action(async (id: string, fname: string, source: string | undefined, opts: { type?: string, desc?: string }) => {
+                    const content = await this.fileInput(source)
+                    await fileWrite(this.log, id, fname, content, { ...opts, mode })
+                    this.log.write("info", `task: ${mode === "create" ? "added" : "replaced"} file "${fname}" ` +
+                        `of "${id}" (${content.length} bytes)`)
+                    process.exit(0)
+                })
+        }
+
+        /*  register CLI sub-command "ase task file get"  */
+        file
+            .command("get")
+            .description("Get the content of a file of a task, written to stdout resp. to <path>")
+            .option("-o, --output <path>", "local file to write the content to (default: stdout)")
+            .argument("<id>", "Task identifier")
+            .argument("<name>", "File name")
+            .action(async (id: string, name: string, opts: { output?: string }) => {
+                const found = await fileRead(this.log, id, name)
+                if (found === null)
+                    throw new Error(`task: no file "${name}" in task "${id}"`)
+                if (opts.output !== undefined && opts.output !== "-")
+                    fs.writeFileSync(opts.output, found.content)
+                else
+                    await writeStdout(found.content)
+            })
+
+        /*  register CLI sub-command "ase task file delete"  */
+        file
+            .command("delete")
+            .description("Delete a file of a task")
+            .argument("<id>", "Task identifier")
+            .argument("<name>", "File name")
+            .action(async (id: string, name: string) => {
+                if (!await fileDelete(this.log, id, name))
+                    throw new Error(`task: no file "${name}" in task "${id}"`)
+                this.log.write("info", `task: deleted file "${name}" of "${id}"`)
+                process.exit(0)
             })
     }
 

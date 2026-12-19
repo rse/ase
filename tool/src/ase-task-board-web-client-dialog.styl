@@ -547,6 +547,49 @@
             font-size: 0.8125rem
             padding: 0 20px
 
+    /*  the files of a task on their tab (filling the place of the document of the tab), outlined
+        while files are dragged over it, with a table of the files and the drop zone below it  */
+    #files
+        flex: 1
+        min-height: 0
+        overflow: auto
+        padding: 1.2rem 20px
+        background: var(--c-paper)
+        color: var(--c-text)
+        font-size: 0.875rem
+        &.over
+            outline: 2px dashed var(--c-accent)
+            outline-offset: -6px
+        table
+            width: 100%
+            border-collapse: collapse
+        th
+            text-align: left
+            font-weight: normal
+            color: var(--c-text-soft)
+            border-bottom: 1px solid var(--c-fill)
+        th, td
+            padding: 4px 8px 4px 0
+            vertical-align: middle
+        .name
+            font-family: "DejaVu Sans Mono", Menlo, monospace
+            word-break: break-all
+        .size
+            text-align: right
+            white-space: nowrap
+        .mute
+            color: var(--c-text-soft)
+        .ops
+            white-space: nowrap
+            text-align: right
+        .zone
+            margin-top: 1.2rem
+            padding: 1.2rem
+            border: 1px dashed var(--c-fill)
+            border-radius: 6px
+            text-align: center
+            color: var(--c-text-soft)
+
     /*  the notice of the task plan editor, with its action buttons  */
     .dnote
         display: flex

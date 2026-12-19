@@ -244,6 +244,17 @@ deliberately agnostic of them:
   result conditionally on the entity tag of the loaded plan and retries on
   `412`, so the checks of the task store apply.
 
+- **Files**: the files of a task are attachments of the `Type`
+  `<mime>; kind="file"; name="<name>"` (plus `; encoding="base64"` for a
+  binary content stored base64-encoded), which the client manages through
+  `ase_task_file` (resp. `ase task file`) only: its operations `list`, `add`,
+  `get`, `replace`, and `delete` each change a plan in a single conditional
+  save, enforce the unique file names and the size limits (4 MiB per file,
+  8 MiB stored for all files of a task), and leave its `Modified` alone,
+  while `ase_task_edit` refuses `attach` entries of kind `file` and
+  `ase_task_attachment` refers to `ase_task_file`. For the task store, they
+  are plain attachments.
+
 - **Active task id**: the session-scoped active task id
   (`ase_task_id`) is kept in the internal session state of the client.
 
@@ -265,7 +276,9 @@ CONVENTIONS
   client generates new ids after it and warns about non-conforming ones.
 
 - **Request bodies**: JSON, sent with `Content-Type: application/json`.
-  A malformed body is rejected with `400`.
+  A malformed body is rejected with `400`, a body of more than 32 MiB
+  (twice the maximum task plan size of 16 MiB, as JSON escapes the plan
+  text) with `413`.
 
 - **Response bodies**: JSON (`application/json`) for successful
   responses, *problem details* (`application/problem+json`, RFC 9457)

@@ -18,7 +18,7 @@ import { handleMouse, handleMotion, handleKey } from "./ase-task-board-tui-contr
 import { h, renderLanes, renderGraph, renderAgents, renderFlow, renderStats } from "./ase-task-board-tui-view.js"
 import { palette, applyPalette, cx }          from "./ase-task-board-tui-style.js"
 import {
-    sanitize, renderDialog, renderConfirm, renderTransfer, renderAssign, renderPrompt, renderNewChat, renderBusy, renderViewMenu, viewMenuBox
+    sanitize, renderDialog, renderConfirm, renderTransfer, renderAssign, renderPrompt, renderNewChat, renderFile, renderBusy, renderViewMenu, viewMenuBox
 }                                             from "./ase-task-board-tui-popup.js"
 import { useMouseReports }                    from "./ase-task-board-tui-hooks.js"
 import {
@@ -102,8 +102,8 @@ const renderStatus = (ctx: BoardCtx) => {
 /*  render the whole screen  */
 const renderScreen = (ctx: BoardCtx, project: string) => {
     const {
-        columns, rows, all, board, surface, view, dialog, notice, confirm, transfer, assign, prompt, newChat,
-        tabLabels, sketchable, dialogW, dialogSel, dialogLines, dialogDiff, transferCard, transferList, dim, busy, busyTick,
+        columns, rows, all, board, surface, view, dialog, notice, confirm, transfer, assign, prompt, newChat, filePrompt, fileReplace,
+        tabLabels, sketchable, filesShown, dialogW, dialogSel, dialogLines, dialogDiff, transferCard, transferList, dim, busy, busyTick,
         watched, panes, geo, inDialog, chatShown, chatsGeo, boardH, viewMenu, viewMenuViews, headBoxes
     } = ctx
 
@@ -167,6 +167,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
             viewer:  watched !== undefined,
             diffed:  dialogDiff,
             sketch:  sketchable,
+            files:   filesShown,
             editor,
             pane,
             keys:    paneKeys,
@@ -181,6 +182,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
         assign !== null ? renderAssign(assign, assignChoices(assign), assignUnknown(assign), columns, rows) : null,
         prompt !== null ? renderPrompt(prompt, columns, rows, prompt.request !== null ? requestChoices(prompt.request) : []) : null,
         newChat !== null ? renderNewChat(newChat, columns, rows) : null,
+        filePrompt !== null ? renderFile(filePrompt, fileReplace(filePrompt), columns, rows) : null,
         busy !== null ? renderBusy(busy.label, busy.since, busyTick, columns, rows) : null
     ]
 

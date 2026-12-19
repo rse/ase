@@ -30,6 +30,7 @@ import type { AgentUsage }       from "./ase-agent-relay-core.js"
 import type { AgentPrompt }      from "./ase-agent-relay-core.js"
 import { editOf, typeParam }     from "./ase-task-request.js"
 import { sketchPageOf }          from "./ase-task-sketch.js"
+import { fileNameOf }            from "./ase-task-file.js"
 import type { EditState }        from "./ase-task-request.js"
 
 /*  the kind of a lifecycle state: the initial state, a terminal (finished) state, or else a regular one  */
@@ -496,19 +497,25 @@ const sketchPage = (type: string): number | null => sketchPageOf(type)
 
 /*  the attachments of the attachment tabs of a task view (as indices into its attachments): each
     attachment in a tab of its own, except the pages of a sketch, which share the one tab at the
-    place of the first of them, in the order of their pages  */
+    place of the first of them, in the order of their pages, and the files, which share the one
+    tab at the place of the first of them, in their order  */
 export const attachmentGroups = (atts: { type: string }[]): number[][] => {
     const groups: number[][] = []
     let   sketch: number[] | null = null
+    let   files:  number[] | null = null
     atts.forEach((att, i) => {
-        if (sketchPage(att.type) === null)
-            groups.push([ i ])
-        else if (sketch === null) {
-            sketch = [ i ]
-            groups.push(sketch)
+        if (sketchPage(att.type) !== null) {
+            if (sketch === null)
+                groups.push(sketch = [])
+            sketch.push(i)
+        }
+        else if (fileNameOf(att.type) !== null) {
+            if (files === null)
+                groups.push(files = [])
+            files.push(i)
         }
         else
-            sketch.push(i)
+            groups.push([ i ])
     })
     for (const group of groups)
         group.sort((a, b) => (sketchPage(atts[a].type) ?? 0) - (sketchPage(atts[b].type) ?? 0))
@@ -519,21 +526,28 @@ export const attachmentGroups = (atts: { type: string }[]): number[][] => {
 export const sketchTab = (atts: { type: string }[]): number =>
     attachmentGroups(atts).findIndex((group) => sketchPage(atts[group[0]].type) !== null) + 1
 
+/*  the tab of the files among the tabs of a task view (0 if none)  */
+export const filesTab = (atts: { type: string }[]): number =>
+    attachmentGroups(atts).findIndex((group) => fileNameOf(atts[group[0]].type) !== null) + 1
+
 /*  the tab labels of a task view: the task plan, followed by its attachments (see "attachmentGroups")
     with the "kind" parameter of their type (if any) behind a filled arrow, a "(stale)" marker for
     a change set snapshot older than the "Modified" timestamp of the plan (as it was captured for
     an earlier plan), and their description (if any, with full commit ids abbreviated to 7 hex
-    digits, those of the pages of a sketch joined, and cut after 30 characters) behind a hollow
-    arrow (all made safe for the terminal), and a trailing "(RO)" marker for the pages of a sketch
-    which is not editable (see "sketchEditable")  */
+    digits, for the pages of a sketch and the files their count, like "3 pages" or "1 file",
+    instead, and cut after 30 characters) behind a hollow arrow (all made safe for the terminal),
+    and a trailing "(RO)" marker for the pages of a sketch which is not editable (see "sketchEditable")  */
 export const attachmentTabs = (atts: { type: string, desc: string, modified?: string }[], modified = "", editable = true): string[] => {
     const safe = (s: string) => s.replace(/\t/g, " ").replace(/\p{Cc}/gu, "").trim()
     return [
         "0 ▶ plan",
         ...attachmentGroups(atts).map((group, i) => {
             const att   = atts[group[0]]
-            const kind  = safe(typeKind(att.type))
-            const desc  = safe(group.map((k) => atts[k].desc).join(" ")).replace(/\b([0-9a-f]{7})(?:[0-9a-f]{33}|[0-9a-f]{57})\b/g, "$1")
+            const file  = fileNameOf(att.type) !== null
+            const kind  = file ? "files" : safe(typeKind(att.type))
+            const unit  = file ? "file" : sketchPage(att.type) !== null ? "page" : ""
+            const desc  = unit !== "" ? `${group.length} ${unit}${group.length !== 1 ? "s" : ""}` : safe(att.desc)
+                .replace(/\b([0-9a-f]{7})(?:[0-9a-f]{33}|[0-9a-f]{57})\b/g, "$1")
             const text  = desc.length > 30 ? desc.slice(0, 30) + "…" : desc
             const stale = isDiff(att.type) && kind === "changeset" && modified !== "" && (att.modified ?? "") < modified
             const ro    = !editable && sketchPage(att.type) !== null

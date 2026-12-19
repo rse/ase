@@ -11,6 +11,7 @@ import type Log                                           from "./ase-lib-log.js
 import { Markdown }                                       from "./ase-service-markdown.js"
 import * as Core                                          from "./ase-task-store-core.js"
 import { requestsOf }                                     from "./ase-task-request.js"
+import { fileList, fileRead, fileWrite, fileDelete, fileNameOf } from "./ase-task-file.js"
 import type { UsageTracker }                              from "./ase-service-otel.js"
 import { Task, usageText }                                from "./ase-task.js"
 import type { TaskSaved }                                 from "./ase-task.js"
@@ -111,6 +112,7 @@ export class TaskMCP {
         this.registerSaveTool(mcp)
         this.registerEditTool(mcp)
         this.registerPlanTools(mcp)
+        this.registerFileTool(mcp)
         this.registerStatusTools(mcp)
         this.registerAssignTool(mcp)
         this.registerIdTools(mcp)
@@ -301,7 +303,7 @@ export class TaskMCP {
                 "occur exactly once in the frontmatter and body (as returned by `ase_task_load`, never in an " +
                 "attachment), else nothing is saved. Each of the `attach` entries replaces the last attachment of " +
                 "exactly this `type` (keeping its `Created`, `Desc` unless given, and other keys) or is appended, " +
-                "but never the usage attachment or an elision marker as `data`. At least one of `edits` and " +
+                "but never the usage attachment, a file (see `ase_task_file`), or an elision marker as `data`. At least one of `edits` and " +
                 "`attach` is required. The plan is saved through the task store, which checks its " +
                 "`Status:` key against the task lifecycle model, and `Modified:` is refreshed if the body changed. " +
                 "Returns a status `text` and, if `tag` is `true`, the entity tag of the saved plan in a trailing " +
@@ -348,7 +350,8 @@ export class TaskMCP {
                 "the last one is taken. Returns the payload verbatim as `text`, except for an image type " +
                 "(`image/*`, like the sketch pages), whose payload is returned rasterized as PNG image content " +
                 "(preceded by the verbatim texts of an SVG), unless `raw` is true, " +
-                "or a `WARNING:` if no such attachment with an embedded payload exists.",
+                "or a `WARNING:` if no such attachment with an embedded payload exists, resp. if it is a file " +
+                "(of kind `file`, whose content is got via `ase_task_file`).",
             inputSchema: {
                 id: z.string()
                     .describe("task identifier (allowed characters: A-Z, a-z, 0-9, '#', '_', '-')"),
@@ -359,6 +362,9 @@ export class TaskMCP {
             }
         }, async (args) => {
             try {
+                if (fileNameOf(args.type) !== null)
+                    return mcpText(`WARNING: attachment of type "${args.type}" is a file of task "${args.id}" ` +
+                        `-- get its content via \`ase_task_file\` (op \`get\`, name "${fileNameOf(args.type)}")`)
                 const attachment = (await Task.attachments(this.log, args.id)).findLast((a) => a.type === args.type)
                 if (attachment?.data === undefined)
                     return mcpText(`WARNING: no attachment of type "${args.type}" with an embedded payload in task "${args.id}"`)
@@ -443,6 +449,91 @@ export class TaskMCP {
                     `(updated references in ${result.references} other task(s))` + notice(result.warning) :
                     `WARNING: no task "${args.old}" to rename`
                 return mcpText(msg)
+            }
+            catch (err: unknown) {
+                return mcpError(err)
+            }
+        })
+    }
+
+    /*  register the MCP tool listing, adding, getting, replacing, and deleting the files of a task  */
+    private registerFileTool (mcp: McpServer): void {
+        /*  task file  */
+        mcp.registerTool("ase_task_file", {
+            title: "ASE task file",
+            description:
+                "Manage the files attached to the persisted task `id` (attachments of kind `file`, each identified by " +
+                "its `name`), by the operation `op`: `list` returns a JSON array of the files, each with its `name`, " +
+                "`size` (bytes), MIME `type`, `desc`, `created`, and `modified`; `add` adds the file `name` with the " +
+                "content `data` (failing if it exists); `get` returns the content of the file `name` (UTF-8 text as " +
+                "text, a binary image as image content, and other binary content as an embedded resource blob); " +
+                "`replace` replaces the content of the file `name` (failing if it does not exist, keeping its `desc` " +
+                "and MIME `type` unless given); `delete` deletes the file `name`. The `data` is UTF-8 text, or with " +
+                "`encoding` `base64` binary content. A file has at most 4 MiB, all files of a task together at " +
+                "most 8 MiB stored. For local files prefer the CLI `ase task file`, which reads and writes them directly. " +
+                "Returns a status `text`, or an `ERROR:` if the task or file does not exist or the file is refused.",
+            inputSchema: {
+                id: z.string()
+                    .describe("task identifier (allowed characters: A-Z, a-z, 0-9, '#', '_', '-')"),
+                op: z.enum([ "list", "add", "get", "replace", "delete" ])
+                    .describe("operation on the files of the task"),
+                name: z.string().optional()
+                    .describe("file name (letters, digits, '.', '_', and '-', at most 100 characters, " +
+                        "not starting with '.' or '-'); required for all operations except `list`"),
+                data: z.string().optional()
+                    .describe("content of the file for `add` and `replace`"),
+                encoding: z.enum([ "utf8", "base64" ]).optional()
+                    .describe("encoding of `data`: `utf8` (text, the default) or `base64` (binary content)"),
+                type: z.string().optional()
+                    .describe("MIME type of the file for `add` and `replace` (default: `text/plain; charset=utf-8` " +
+                        "for text, else `application/octet-stream`)"),
+                desc: z.string().optional()
+                    .describe("single-line description of the file for `add` and `replace` (empty removes it)")
+            }
+        }, async (args) => {
+            try {
+                if (args.op === "list") {
+                    const files = await fileList(this.log, args.id)
+                    if (files === null)
+                        throw new Error(`file: no task "${args.id}"`)
+                    return mcpText(JSON.stringify(files))
+                }
+                const name = args.name ?? ""
+                if (name === "")
+                    throw new Error(`file: operation "${args.op}" requires a file \`name\``)
+                if (args.op === "get") {
+                    const found = await fileRead(this.log, args.id, name)
+                    if (found === null)
+                        throw new Error(`file: no file "${name}" in task "${args.id}"`)
+                    let text: string | null = null
+                    try {
+                        text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(found.content)
+                    }
+                    catch (_err: unknown) {
+                        /*  binary content  */
+                    }
+                    if (text !== null && !text.includes("\0"))
+                        return mcpText(text)
+                    const blob = found.content.toString("base64")
+                    if (/^image\//i.test(found.type))
+                        return { content: [ { type: "image" as const, data: blob, mimeType: found.type.split(";")[0]!.trim() } ] }
+                    const uri = `ase-task-file:${encodeURIComponent(args.id)}/${name}`
+                    return { content: [ { type: "resource" as const, resource: { uri, mimeType: found.type, blob } } ] }
+                }
+                if (args.op === "delete") {
+                    if (!await fileDelete(this.log, args.id, name))
+                        throw new Error(`file: no file "${name}" in task "${args.id}"`)
+                    return mcpText(`OK: deleted file "${name}" of task "${args.id}"`)
+                }
+                if (args.data === undefined)
+                    throw new Error(`file: operation "${args.op}" requires the file content \`data\``)
+                if (args.encoding === "base64" && !/^[A-Za-z0-9+/\s]*={0,2}\s*$/.test(args.data))
+                    throw new Error("file: `data` is no valid base64")
+                const content = Buffer.from(args.data, args.encoding === "base64" ? "base64" : "utf8")
+                const mode    = args.op === "add" ? "create" : "replace"
+                await fileWrite(this.log, args.id, name, content, { type: args.type, desc: args.desc, mode })
+                return mcpText(`OK: ${args.op === "add" ? "added" : "replaced"} file "${name}" ` +
+                    `of task "${args.id}" (${content.length} bytes)`)
             }
             catch (err: unknown) {
                 return mcpError(err)

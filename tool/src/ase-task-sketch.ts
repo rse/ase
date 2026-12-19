@@ -18,8 +18,8 @@ import { Task }         from "./ase-task.js"
 import { attachmentTime, typeParam } from "./ase-task-request.js"
 
 /*  the timeout of "sketchbook" (which starts its local service on demand), the budget in bytes for
-    the SVGs of all pages of a sketch together (as a remote task store takes a plan of at most
-    1 MiB), and the SVG of the attachment of a just added page  */
+    the SVGs of all pages of a sketch together (as every plan operation transports the entire plan),
+    and the SVG of the attachment of a just added page  */
 const SKETCH_MS = 30 * 1000
 const SVG_MAX   = 512 * 1024
 const SVG_BLANK = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1\" height=\"1\" viewBox=\"0 0 1 1\">" +

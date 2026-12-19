@@ -422,6 +422,29 @@ one) and pages beyond 512 KiB in total are not attached. A sketch
 belongs to the working copy it was drawn in, so drawing the same task
 in two of them makes the last attached one replace the other.
 
+### Task Files
+
+The *files* of a task (see `ase-task-file`(1)) share one tab
+`▶ files` of the task dialog, listing their name, size, MIME type,
+modification time, and description. `u` (web board: also the button `⇪`
+in the header of the task dialog) uploads a file to the task, which
+replaces the file of the same name, if it exists (after a confirmation
+in the web board).
+
+In the web board, files are uploaded from the file picker of the browser
+or by dragging them onto the files tab, under their local name with
+every run of other characters than letters, digits, `.`, `_`, and `-`
+replaced by `-`. Each file of the files tab has its buttons `⇩`
+(download), `⇪` (replace by a picked file), and `✕` (delete, after a
+confirmation).
+
+In the terminal board, `u` asks for the path of a local file (relative
+to the current directory, with a leading `~` for the home directory),
+stored under its local name like in the web board. On the files tab,
+`↑`/`↓` select a file, `U` replaces it by a local file of an asked path,
+`o` downloads it into the current directory (never overwriting a local
+file), and `d` deletes it, after a confirmation.
+
 ### Task Stats View
 
 The third view *task stats* shows the statistics of the tasks matching the
@@ -773,6 +796,9 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 - `e`: Edit the task plan.
 - `s`: Show the sketch of the task (web board: resp. hide it again).
   See **Task Sketch**.
+- `u`: Upload a file to the task. See **Task Files**.
+- `↑`/`↓`, `U`, `o`, `d`: On the files tab, select a file, replace,
+  download, resp. delete it (terminal board only). See **Task Files**.
 - `#`: Clear the diff of the last change of the task plan.
 - `Alt`+`X`: Suspend the chat while it has the keys. See **Task Chat**.
 - `X`: Place the shown chat beside resp. below the task plan. See **Task Chat**.
@@ -860,6 +886,28 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 - `←`/`→`, `Tab`: Switch between the `delete` and `cancel` buttons.
 - `⏎`, `SPACE`: Press the selected button (default: `cancel`; also a
   click onto a button).
+
+### File Confirmation
+
+Deleting a file (and in the web board, replacing a file by an upload)
+asks first, like a task deletion.
+
+- `y`: Delete resp. replace the file.
+- `n`, `ESC`: Cancel (also a click outside of the popup).
+- `←`/`→`, `Tab`: Switch between the buttons.
+- `⏎`, `SPACE`: Press the selected button (default: `cancel`; also a
+  click onto a button).
+
+### File Popup
+
+The terminal board asks for the path of the local file to upload by this
+popup (see **Task Files**).
+
+- *character*: Extend the path.
+- `Backspace`: Remove the last character of the path.
+- `⏎`: Upload (resp. replace) the file.
+- `Tab`/`Shift`+`Tab`, `←`/`→`: Switch between the path and the buttons.
+- `ESC`: Cancel (also a click outside of the popup).
 
 ### Draft Confirmation
 

@@ -15,6 +15,7 @@
                 <span v-if="editing?.id !== ''" class="where"><span class="val">{{ task.group }}</span> ▷ <span class="val">{{ task.status }}</span></span>
                 <span class="dgap"></span>
                 <button v-if="chatTask !== task.id" class="dbtn" title="show chat (x)" @mousedown.prevent @click="toggleChat(task.id)">❯</button>
+                <button v-if="editing === null && !chatFocused" class="dbtn" title="upload files (u)" @mousedown.prevent @click="pickFiles()">⇪</button>
                 <button v-if="editing === null && !chatFocused && task.sketchable" class="dbtn" :title="sketching ? 'hide sketch (s)' : 'show sketch (s)'" @mousedown.prevent @click="toggleSketch(task.id)">▢</button>
                 <button v-if="watched === null" class="dbtn" title="close (ESC)" @mousedown.prevent @click="leaveEdit(true)">✕</button>
             </div>
@@ -77,16 +78,22 @@
                           (resp. absent in the task viewer), like in the footer of the terminal board  -->
                     <div v-if="actionNote !== null || actionError !== null" class="dnote">{{ actionError !== null ? `⚠ ${actionError}` : actionNote }}</div>
 
-                    <iframe v-show="editing === null && !sketching" id="plan" ref="planEl" title="task plan"
+                    <iframe v-show="editing === null && !sketching && !filesTabbed" id="plan" ref="planEl" title="task plan"
                         sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"
                         :srcdoc="planDoc" @load="restorePlanScroll"></iframe>
                     <div v-show="editing !== null" id="editor" ref="editorEl"></div>
+
+                    <!--  the files of the task on their tab, with their actions (instead of the
+                          document of the tab, as the actions need scripts), and the hidden file
+                          picker of their uploads  -->
+                    <Files v-if="editing === null && !sketching && filesTabbed" :id="task.id" :files="task.files" />
+                    <input ref="fileInput" type="file" hidden @change="pickedFiles" />
 
                     <!--  the place of the shown sketch, which its frame (outside of the task dialog) covers  -->
                     <div v-if="sketching" id="sketchslot" ref="sketchSlot"></div>
 
                     <!--  the position within the document of the selected tab  -->
-                    <div v-if="editing === null && !sketching && planPos !== null" class="dpos">[ {{ planPos }} ]</div>
+                    <div v-if="editing === null && !sketching && !filesTabbed && planPos !== null" class="dpos">[ {{ planPos }} ]</div>
                 </div>
                 <div v-if="chatTask === task.id" class="dsplit" title="resize chat" @pointerdown="splitDown"></div>
                 <Chat v-if="chatTask === task.id" :key="task.id" :target="taskChat(task.id)" />
@@ -129,6 +136,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue"
 import TaskTitle from "./ase-task-board-web-client-title.vue"
 import Chat from "./ase-task-board-web-client-chat.vue"
+import Files from "./ase-task-board-web-client-files.vue"
 import {
     task, editing, notice, tab, tabDocs, taskDiff, tabScroll, tabScrolls, planEl, tabsEl, actionError, actionNote, watched,
     surface, setSplit, SHARE_MIN, SHARE_MAX, openTask, closeTask, selectTab, updateTabScroll, themed
@@ -138,6 +146,7 @@ import {
 } from "./ase-task-board-web-client-editor"
 import { chatTask, chatFocused, toggleChat, taskChat } from "./ase-task-board-web-client-chat"
 import { sketch, toggleSketch } from "./ase-task-board-web-client-sketch"
+import { fileInput, pickFiles, pickedFiles } from "./ase-task-board-web-client-files"
 import { vHintBreaks, onHintDown, onHintClick, hintOrder, hintDividers, pressOf, type Hint } from "./ase-task-board-web-client-control"
 
 /*  the document of the selected tab, themed only when it changes, as a theme
@@ -158,6 +167,9 @@ const placeSketch = () => {
         slotBox.value = { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` }
 }
 const slotObserver = new ResizeObserver(placeSketch)
+
+/*  whether the files tab is selected (showing the files instead of the document of the tab)  */
+const filesTabbed = computed(() => task.value !== null && task.value.filesTab > 0 && tab.value === task.value.filesTab)
 
 /*  the button of the tab bar: on the task plan tab editing the plan, on the tab of the pages of the
     sketch showing the sketch (if editable), and while one of them is active leaving it again (the
@@ -219,6 +231,7 @@ const hintLines = computed<Hint[][]>(() => {
     ], [
         { keys: [ "x" ],                       action: "chats", finger: true },
         ...(task.value?.sketchable === true ? [ { keys: [ "s" ], action: "sketches", finger: true } ] : []),
+        { keys: [ "u" ],                       action: "uploads files", finger: true },
         ...(chatTask.value === task.value?.id ? [
             { keys: [ "X" ],                   action: "places chat", finger: true },
             { keys: [ "+", "/", "-", "/", "0" ], action: "resizes plan", finger: true },
