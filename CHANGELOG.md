@@ -2,7 +2,7 @@
 ChangeLog
 =========
 
-2.2.0 (2026-12-XX)
+2.2.0 (2026-12-19)
 ------------------
 
 -   FEATURE [code, docs]: Task Sketch in the Task Boards
