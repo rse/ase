@@ -59,7 +59,7 @@ export const navHome: NavGroup = {
                    description: "ASE" },
     items: [
         { path: "/#overview",     label: "Overview"     },
-        { path: "/#testimonials", label: "Testimonials" },
+        { path: "/#testimonials", label: "Voices"       },
         { path: "/#fit",          label: "Fit Check"    }
     ]
 }
