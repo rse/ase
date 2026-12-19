@@ -43,6 +43,11 @@ ChangeLog
     Stop Digging, and Concern-Driven Content, and sharpened Clear Interfaces, Factual Locality,
     and Minimum Flags.
 
+-   BUGFIX [code]: Sketchbook URLs in Final Message
+    The skill `ase-meta-sketch` now shows the URI and URLs of an opened book only after reading
+    its pages, so they land in the final message, as the agent tool may collapse text emitted
+    between tool calls into a summary.
+
 -   BUGFIX [code]: Contradiction-Free Tenets
     Resolved the contradictions and ambiguities among the tenets (Boy Scout Rule vs. Surgical
     Changes, interfaces vs. Behavior Preservation and YAGNI, rationales vs. No Fabrication, and

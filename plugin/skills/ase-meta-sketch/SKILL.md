@@ -202,17 +202,7 @@ Procedure
         ⧉ **ASE**: ✪ skill: **ase-meta-sketch**, ▶ ERROR: **<message/>**
         </template>
 
-        Otherwise, only output the following <template/>, which shows the
-        URI and the URL (as a clickable link) to the user, so they can
-        sketch the page contents in the browser:
-
-        <template>
-        ⧉ **ASE**: ✎ sketchbook: URI ▶ <uri/> (*reference*)
-        ⧉ **ASE**: ✎ sketchbook: URL ▶ <url/> (*editor, direct*)
-        <if condition="<tunnel/> is not empty">
-        ⧉ **ASE**: ✎ sketchbook: URL ▶ <tunnel/> (*editor, tunnel*)
-        </if>
-        </template>
+        Otherwise, do not output anything.
 
     3.  Read the watch file `index.watch.json` (the copy of <index/>)
         with the `Read` tool, and write back its unchanged content with
@@ -230,6 +220,20 @@ Procedure
         below re-read the book (or a single page <n/> via
         `sketchbook_read(uri: "sk://<shelf>/<book>#<n/>")`) with this tool
         whenever the user refers to it.
+
+        Only *after* all these tool calls, so it lands in the final text
+        message of the turn (as an agent tool may collapse text emitted
+        between tool calls into a summary), only output the following
+        <template/>, which shows the URI and the URL (as a clickable link)
+        to the user, so they can sketch the page contents in the browser:
+
+        <template>
+        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: URI ▶ <uri/> (*reference*)
+        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: URL ▶ <url/> (*editor, direct*)
+        <if condition="<tunnel/> is not empty">
+        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: URL ▶ <tunnel/> (*editor, tunnel*)
+        </if>
+        </template>
 
     4.  Finish the skill processing, but for the *remainder of the
         session*, also after this skill finished, honor the following
@@ -249,7 +253,7 @@ Procedure
             *previous state*, and only output the following <template/>:
 
             <template>
-            ⧉ **ASE**: ✎ sketchbook: URI ▶ <uri/> ▷ *re-synchronized*
+            ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: URI ▶ <uri/> ▷ *re-synchronized*
             </template>
 
         2.  Read the PNG file of every newly listed page <n/> with the
@@ -257,7 +261,7 @@ Procedure
             <template/>:
 
             <template>
-            ⧉ **ASE**: ✎ sketchbook: URI ▶ <uri/>, page <n/> ▷ *added*
+            ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: URI ▶ <uri/>, page <n/> ▷ *added*
             </template>
 
         3.  Read the PNG file of every page <n/> whose `hash` differs
@@ -266,7 +270,7 @@ Procedure
             only output the following <template/>:
 
             <template>
-            ⧉ **ASE**: ✎ sketchbook: URI ▶ <uri/>, page <n/> ▷ *updated*
+            ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: URI ▶ <uri/>, page <n/> ▷ *updated*
             </template>
 
         4.  Drop the PNG file of every page <n/> which is no longer
@@ -275,7 +279,7 @@ Procedure
             <template/>:
 
             <template>
-            ⧉ **ASE**: ✎ sketchbook: URI ▶ <uri/>, page <n/> ▷ *removed*
+            ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: URI ▶ <uri/>, page <n/> ▷ *removed*
             </template>
 
         5.  Remember the just read index as the new *previous state*. Do
@@ -327,8 +331,8 @@ Procedure
         following <template/>:
 
         <template>
-        ⧉ **ASE**: ✎ sketchbook: URI ▶ <uri/> (*reference*)
-        ⧉ **ASE**: ✎ sketchbook: <FORMAT/> ▶ <file/> (*export*)
+        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: URI ▶ <uri/> (*reference*)
+        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: <FORMAT/> ▶ <file/> (*export*)
         </template>
 
 4.  **Operation: import:**
@@ -395,8 +399,8 @@ Procedure
         following <template/>:
 
         <template>
-        ⧉ **ASE**: ✎ sketchbook: URI ▶ <uri/> (*reference*)
-        ⧉ **ASE**: ✎ sketchbook: <FORMAT/> ◀ <file/> (*import*)
+        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: URI ▶ <uri/> (*reference*)
+        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: <FORMAT/> ◀ <file/> (*import*)
         </template>
 
         If the book is opened (see *Operation: open*), its
@@ -473,10 +477,10 @@ Procedure
         arrows) in <file/>. Then only output the following <template/>:
 
         <template>
-        ⧉ **ASE**: ✎ sketchbook: URI ▶ <uri/> (*reference*)
-        ⧉ **ASE**: ✎ sketchbook: SVG ▶ <file/> (*conversion*)
+        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: URI ▶ <uri/> (*reference*)
+        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: SVG ▶ <file/> (*conversion*)
         <if condition="<loop/> is `true`">
-        ⧉ **ASE**: ✎ sketchbook: URI ▶ <uri/> ▷ *watching* (*re-converts on every change*)
+        ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: URI ▶ <uri/> ▷ *watching* (*re-converts on every change*)
         </if>
         </template>
 
@@ -501,7 +505,7 @@ Procedure
             only output the following <template/> and end the loop:
 
             <template>
-            ⧉ **ASE**: ✎ sketchbook: URI ▶ <uri/> ▷ *removed* (*watching ended*)
+            ⧉ **ASE**: ✪ skill: **ase-meta-sketch**: URI ▶ <uri/> ▷ *removed* (*watching ended*)
             </template>
 
         -   On an error, set <message/> to it, only output the following
