@@ -51,6 +51,13 @@ const svgTexts = (svg: string): string[] => {
 const notice = (warning: string): string =>
     warning !== "" ? `\nNOTICE: ${warning}` : ""
 
+/*  render the frontmatter keys of a task plan text as a trailing delimited block of an MCP
+    tool result, so a caller can take over keys changed by the task store without a re-load  */
+const headOf = (text: string): string => {
+    const m = text.match(/^---\n([\s\S]*?)\n---(?:\n|$)/)
+    return `\n<task-plan-head>\n${m !== null ? m[1] : ""}\n</task-plan-head>\n`
+}
+
 /*  MCP registration entry point for task tools (with the task assignment
     handling the AI usage windows through the usage tracker of the service)  */
 export class TaskMCP {
@@ -201,7 +208,8 @@ export class TaskMCP {
                 "without `create` carries the current entity tag of the stored plan, to be passed as `base`. " +
                 "Returns a status `text` by default, or, if `render` is `true`, the " +
                 "*rendering-prepared* form of the just-saved plan (with its attachment payloads elided), " +
-                "for display purposes only. " +
+                "for display purposes only, and, if `head` is `true` (and `render` is not), additionally " +
+                "the frontmatter keys of the just-saved plan in `<task-plan-head>` delimiter lines. " +
                 "An attachment block whose `Data` is an `[elided: <n> lines]` marker (see `ase_task_load`) gets " +
                 "its payload restored from the stored attachment of the same `Type` (preferably also of the same " +
                 "`Created`); the save fails if there is no such stored attachment. " +
@@ -229,6 +237,9 @@ export class TaskMCP {
                 render: z.boolean().optional()
                     .describe("if true, return the rendering-prepared form of the just-saved " +
                         "plan instead of a status message (default: false)"),
+                head: z.boolean().optional()
+                    .describe("if true and without `render`, additionally return the frontmatter keys " +
+                        "of the just-saved plan in `<task-plan-head>` delimiter lines (default: false)"),
                 base: z.string().optional()
                     .describe("entity tag of the plan the text is based on, for a conditional save, " +
                         "merging a change made meanwhile (default: no overwrite of an existing task, unless `force`)"),
@@ -273,9 +284,11 @@ export class TaskMCP {
                     just-saved plan for a conditional save (as reported by the save
                     itself, so it never is the one of a subsequent save of somebody else)  */
                 const render = args.render ?? false
-                const stored = render ? await Task.source(this.log, args.id, true) : null
+                const head   = !render && (args.head ?? false)
+                const stored = render || head ? await Task.source(this.log, args.id, true) : null
                 const source = stored !== null && (stored.tag === result.tag || result.merged) ? stored.text : result.text
                 const text   = (render ? Markdown.prepare(source) : `OK: saved task "${args.id}"`) +
+                    (head ? headOf(source) : "") +
                     notice(result.warning) +
                     notice(result.merged ? `task "${args.id}" was changed meanwhile and the change was merged ` +
                         "into it -- load it again before showing or further changing its content" : "") +
@@ -305,8 +318,13 @@ export class TaskMCP {
                 "but never the usage attachment, a file (see `ase_task_file`), or an elision marker as `data`. At least one of `edits` and " +
                 "`attach` is required. The plan is saved through the task store, which checks its " +
                 "`Status:` key against the task lifecycle model, and `Modified:` is refreshed if the body changed. " +
-                "Returns a status `text` and, if `tag` is `true`, the entity tag of the saved plan in a trailing " +
-                "`<task-plan-tag>` delimiter line.",
+                "With `base` (the entity tag of the plan the `edits` are based on, as returned by `ase_task_load` or " +
+                "`ase_task_save` with `tag`), the edit is refused if the plan was changed meanwhile (by anybody else). " +
+                "Returns a status `text` by default, or, if `render` is `true`, the *rendering-prepared* form of " +
+                "the edited plan (with its attachment payloads elided), for display purposes only, and, if `head` " +
+                "is `true` (and `render` is not), additionally the frontmatter keys of the edited plan in " +
+                "`<task-plan-head>` delimiter lines. If `tag` is `true` or `base` is given, the returned `text` " +
+                "additionally carries the entity tag of the saved plan in a trailing `<task-plan-tag>` delimiter line.",
             inputSchema: {
                 id: z.string()
                     .describe("task identifier (allowed characters: A-Z, a-z, 0-9, '#', '_', '-')"),
@@ -321,15 +339,28 @@ export class TaskMCP {
                     data: z.string().describe("payload of the attachment")
                 })).optional()
                     .describe("attachments to replace (the last one of the `type`) or to append"),
+                base: z.string().optional()
+                    .describe("entity tag of the plan the edits are based on, refusing the edit if the plan " +
+                        "was changed meanwhile (default: no such check)"),
+                render: z.boolean().optional()
+                    .describe("if true, return the rendering-prepared form of the edited plan instead " +
+                        "of a status message (default: false)"),
+                head: z.boolean().optional()
+                    .describe("if true and without `render`, additionally return the frontmatter keys " +
+                        "of the edited plan in `<task-plan-head>` delimiter lines (default: false)"),
                 tag: z.boolean().optional()
                     .describe("if true, additionally return the entity tag of the saved plan in a trailing " +
-                        "`<task-plan-tag>` delimiter line (default: false)")
+                        "`<task-plan-tag>` delimiter line (default: false, but implied by `base`)")
             }
         }, async (args) => {
             try {
-                const tag = await Task.edit(this.log, args.id, args.edits ?? [], args.attach ?? [])
-                return mcpText(`OK: edited task "${args.id}"` +
-                    (args.tag === true ? `\n<task-plan-tag>${tag}</task-plan-tag>\n` : ""))
+                const base   = args.base !== undefined && args.base !== "" ? args.base : undefined
+                const result = await Task.edit(this.log, args.id, args.edits ?? [], args.attach ?? [], base)
+                const render = args.render ?? false
+                const head   = !render && (args.head ?? false)
+                return mcpText((render ? Markdown.prepare(result.text) : `OK: edited task "${args.id}"`) +
+                    (head ? headOf(result.text) : "") +
+                    (base !== undefined || args.tag === true ? `\n<task-plan-tag>${result.tag}</task-plan-tag>\n` : ""))
             }
             catch (err: unknown) {
                 return mcpError(err)

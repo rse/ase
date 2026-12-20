@@ -201,7 +201,10 @@ deliberately agnostic of them:
 
 - **Rendering**: the rendering-prepared form of a plan (the `render`
   variant of `ase_task_load` and the `render` option of
-  `ase_task_save`) is produced by the client.
+  `ase_task_save` and `ase_task_edit`) is produced by the client. Their
+  `head` option instead returns just the frontmatter keys of the stored
+  plan, so a caller takes over a refreshed `Modified` or a stamped or
+  dropped `Effort` without a re-load.
 
 - **Attachment elision**: `ase_task_load` by default (`attachments:
   "elided"`) replaces the non-empty `Data` of each attachment with an
@@ -242,7 +245,10 @@ deliberately agnostic of them:
   once, and its `attach` entries replace the last attachment of their exact
   `Type` (keeping its `Created`) or are appended. The client saves the
   result conditionally on the entity tag of the loaded plan and retries on
-  `412`, so the checks of the task store apply.
+  `412`, so the checks of the task store apply. With `base`, the edit is
+  refused (without a merge) if the entity tag of the stored plan differs,
+  so a caller holding a copy of the plan can fall back to a merging
+  conditional `ase_task_save`.
 
 - **Files**: the files of a task are attachments of the `Type`
   `<mime>; kind="file"; name="<name>"` (plus `; encoding="base64"` for a

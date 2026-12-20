@@ -39,7 +39,8 @@ verification claim, *empirically falsify* it, and emit a `PROVEN` /
 </objective>
 
 @${CLAUDE_SKILL_DIR}/../../meta/ase-format-task.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-common-task.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-common-task-io.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-common-task-next.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-common-changeset.md
 
 <define name="prove-temp-remove">

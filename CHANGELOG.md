@@ -2,6 +2,18 @@
 ChangeLog
 =========
 
+2.2.1 (2026-12-XX)
+------------------
+
+-   IMPROVEMENT [code]: Leaner Task Skill Context
+    The task lifecycle models moved to `ase-format-task-lifecycle.md`, the task loading, saving,
+    and next-step macros to `ase-common-task-{io,next}.md`, each imported only where needed, and
+    `ase-task-edit` loads its issue, problem report, and `--interactive` steps on demand only.
+
+-   IMPROVEMENT [code, docs]: Faster Task Plan Refinement
+    `ase-task-edit` saves a refinement as literal replacements via `ase_task_edit` (with its new
+    `base`, `render`, and `head` options), loads only the authoring form of a plan, and fetches
+    its rendering only for display, where `ase_task_save` got the `head` option, too.
 2.2.0 (2026-12-19)
 ------------------
 

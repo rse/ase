@@ -54,7 +54,7 @@ Procedure
 ---------
 
 <define name="meta-load">
-The definitions needed only by certain options are loaded *on demand*:
+The definitions needed only in certain situations are loaded *on demand*:
 unless already done earlier in the current skill run, use the `Read`
 tool to read the files <arg1/>, each with its file path formed by
 joining <ase-plugin-root/> and the file name with exactly *one* `/`
@@ -210,7 +210,8 @@ Set the `Kind:` frontmatter key of <task-content/> to <task-kind/> --
     arg1="the refinement instruction <instruction/>"
     arg2="delta"></expand>
 
-Set <task-content-dirty>true</task-content-dirty>.
+Set <task-content-dirty>true</task-content-dirty> and
+<task-change>refined</task-change>.
 </define>
 
 <define name="generate-plan">
@@ -260,40 +261,10 @@ following composition of the plan. Do not output anything.
     <ase-project-boxing/> is not equal `black` and
     <ase-headless/> is not equal `true`
 ">
-Investigate and *figure out details* related to the problem of the
-<instruction/> and report them with the following <template/>:
+<expand name="meta-load"
+    arg1="`skills/ase-task-edit/resolve.md`"></expand>
 
-<template>
-⧉ **ASE**: **PROBLEM CONTEXT**: *<context/>*
-<affected-code-excerpt/>
-<optional-diagram/>
-
-⧉ **ASE**: **PROBLEM DETAILS**: *<summary/>*
-● [...]
-● [...]
-● [...]
-</template>
-
-Hints:
-
-- Give a short one-sentence <context/> of the problem plus a short
-  excerpt of the affected code <affected-code-excerpt/>.
-
-- Give a short one-sentence <summary/> of the problem plus *precise*
-  but *brief* code processing information to understand the problem.
-  Try to keep the number of bullet points (●) in the range of 1-4.
-
-- In case of a *complex context situation* with complex *structure*
-  (layout, components, dependencies, etc.), complex *control flow*
-  (branching, concurrency, etc.), complex *state machine* (states,
-  transitions, etc.), complex *data flow* (actors, messages, etc.), or
-  complex *data structure* (classes, entities, relationships, etc.),
-  visualize it with an optional diagram <optional-diagram/> by
-  building a Mermaid specification <mermaid-spec/> (e.g. `flowchart
-  TB`, `stateDiagram-v2`, `sequenceDiagram`, `classDiagram`, or
-  `erDiagram`, depending on intent) and rendering it according to
-  the *Diagrams* rule of the skill conventions. Omit
-  <optional-diagram/> entirely for simple or purely local situations.
+<expand name="problem-report"/>
 </if>
 
 <if condition="<getopt-option-approach/> or <getopt-option-approach-auto/> is equal `true`">
@@ -389,12 +360,13 @@ for fresh <timestamp-created/> and <timestamp-modified/>
 information. Then insert the current <ase-task-id/>,
 <timestamp-created/>, and <timestamp-modified/> information -- except
 for the `OVERWRITE` under a focus above, which keeps the `Created:` key.
-Set <task-content-dirty>true</task-content-dirty>.
+Set <task-content-dirty>true</task-content-dirty> and
+<task-change>generated</task-change>.
 </define>
 
 <define name="handoff-args">
 Set <args></args> (set args to empty).
-<if condition="the plan was saved via `ase_task_save` in step 3.2">
+<if condition="the most recent save of the plan in step 3.2 was done via `ase_task_save` (and not via `ase_task_edit`)">
     Set <args>--int-reuse-task</args>.
 </if>
 <if condition="<getopt-option-next/> is not equal `none`">
@@ -419,21 +391,17 @@ Set <args></args> (set args to empty).
 
         Set <band-open>false</band-open>.
         <if condition="<getopt-option-interactive/> is `true`">
-        The band of `--interactive` is drawn by the function hooks module
-        of the plugin, which provides the `mcp__ase__ase_task_band` tool
-        in an interactive terminal only. If <ase-headless/> is `true`, or
-        this tool is listed neither among your tools nor among your
-        deferred tools (then do *not* search for it via `ToolSearch`),
-        this tool does not exist. Otherwise, load the schema of this tool
-        (if deferred, via `ToolSearch` with the query
-        `select:mcp__ase__ase_task_band`). If this tool does not exist,
-        only output the following <template/> and then immediately *STOP*
-        processing the entire current skill:
+        <expand name="meta-load"
+            arg1="`skills/ase-task-edit/interactive.md`"></expand>
 
-        <template>
-        ⧉ **ASE**: ☻ skill: **ase-task-edit**, ▶ ERROR: `--interactive` requires the active ASE function hooks in an interactive terminal
-        </template>
+        <expand name="band-check"/>
         </if>
+
+        Set <task-display>true</task-display> (the plan is rendered in
+        step 3.3), but set <task-display>false</task-display> if
+        <ase-headless/>, <getopt-option-quiet/>, or
+        <getopt-option-interactive/> is `true`, as nobody reads the
+        rendering then (resp. the band shows the plan).
 
     2.  Resolve a potential analyzer issue:
 
@@ -447,34 +415,10 @@ Set <args></args> (set args to empty).
         <if condition="
             <candidate/> matches the regexp `^([a-zA-Z][a-zA-Z0-9_]*-)?[PT]\d+$`
         ">
-        The <candidate/> may be a bare issue identifier (like `P1`,
-        `T1`, or `<prefix>-P1`) previously produced by
-        `ase-code-analyze` or `ase-arch-analyze`. Call the
-        `ase_kv_get(key: "ase-issue-<candidate/>")` tool of the `ase`
-        MCP server to retrieve the persisted problem description. If the
-        returned `text` is non-empty:
+        <expand name="meta-load"
+            arg1="`skills/ase-task-edit/resolve.md`"></expand>
 
-        1.  Set <issue-id><candidate/></issue-id> and
-            <instruction><text/></instruction>. If <getopt-task-only/>
-            is `true`, set <getopt-task></getopt-task> (empty), as the
-            sole token is the issue and not a task id.
-
-        2.  If <getopt-task/> is not empty, set
-            <ase-task-id><getopt-task/></ase-task-id> and
-            <task-origin>task given</task-origin>, and call the
-            `ase_task_id(id: "<ase-task-id/>", session:
-            "<ase-session-id/>")` tool from the `ase` MCP server to
-            switch the task.
-
-        3.  Only output the following <template/>:
-
-            <template>
-            ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ⇌ issue: **<issue-id/>**, ▶ status: **issue retrieved**
-            </template>
-
-        Otherwise, keep <instruction/> and <getopt-task/> unchanged, so
-        they are treated as an instruction resp. as a task id below.
-        Do not output anything.
+        <expand name="issue-retrieve"/>
         </if>
 
     3.  React on task and/or instruction:
@@ -531,25 +475,23 @@ Set <args></args> (set args to empty).
             output anything.
         </if>
         <else>
-            Call the `ase_task_load(id: "<ase-task-id/>", variant:
-            "both", tag: true)` tool of the `ase` MCP server to load any existing
-            plan content in *both* of its forms, with the payloads of all
-            attachments *elided* to `[elided: <n/> lines]` markers (the
-            default of its `attachments` argument). From the `text` output
-            field of this `ase_task_load` tool call, set <text/> to the
-            content enclosed in the `<task-plan-source>` delimiter lines
-            (the *authoring form*, the only form which is ever edited and
-            persisted), set <task-render/> to the content enclosed in
-            the `<task-plan-render>` delimiter lines (the
-            *rendering-prepared* form, used for *display only*), and set
-            <task-tag/> to the content enclosed in the `<task-plan-tag>`
-            delimiter line (the *entity tag* of the loaded plan, or empty
-            if absent, as no plan exists yet). The delimiter lines themselves are *never* part of
-            any form. If the `text` output field instead starts with
+            Call the `ase_task_load(id: "<ase-task-id/>", tag: true)` tool
+            of the `ase` MCP server to load any existing plan content in
+            its *authoring form* only (the default of its `variant`
+            argument, as the only form which is ever edited and
+            persisted), with the payloads of all attachments *elided* to
+            `[elided: <n/> lines]` markers (the default of its
+            `attachments` argument). Set <task-tag/> to the content
+            enclosed in the trailing `<task-plan-tag>` delimiter line of
+            its `text` output field (the *entity tag* of the loaded plan,
+            or empty if absent, as no plan exists yet), and <text/> to
+            this `text` output field *without* this delimiter line. Set
+            <task-render></task-render> (empty, as the
+            *rendering-prepared* form is fetched on demand in step 3.3
+            only). If the `text` output field instead starts with
             `WARNING:` (as no plan exists yet), set <text/> to it and
-            both <task-render/> and <task-tag/> to empty.
-            Do not output anything related to this MCP tool call. Set
-            <status>plan loaded</status>.
+            <task-tag/> to empty. Do not output anything related to this
+            MCP tool call. Set <status>plan loaded</status>.
         </else>
 
         Set <task-content-dirty>false</task-content-dirty>.
@@ -693,8 +635,49 @@ Set <args></args> (set args to empty).
     a *LOOP* until the user selects `DONE`, `GRILL`, `IMPLEMENT`, or
     `DRAFT`, or declines/cancels in the dialog of step 3.4:
 
-    1.  *Update timestamp*:
+    1.  *Determine save mode*:
         <if condition="<task-content-dirty/> is equal `true`">
+        Set <save-mode>partial</save-mode> if <task-tag/> is not empty
+        (the plan is already stored), <task-change/> is `refined` (and
+        not `generated`), the refinement touched no attachment block,
+        and its changed places are clearly smaller than the plan "body",
+        as then only the changed places are sent instead of the
+        complete plan. Otherwise, set <save-mode>full</save-mode>.
+        Do not output anything.
+        </if>
+
+    2.  *Persist plan*:
+        <if condition="<task-content-dirty/> is equal `true`">
+        Set <task-head></task-head> (empty).
+
+        <if condition="<save-mode/> is equal `partial`">
+        Take the difference of <task-content/> against <task-content/> as
+        it was after the last load, reuse, or save, and call the
+        `ase_task_edit(id: "<ase-task-id/>", edits: [ { old: "<old/>",
+        new: "<new/>" }, ... ], base: "<task-tag/>")` tool of the `ase`
+        MCP server -- if <task-display/> is `true`, additionally with the
+        argument `render: true`, else with the argument `head: true` --
+        with one pair per changed place: <old/> is copied verbatim from
+        that earlier <task-content/>, including its line breaks and
+        blanks, and is unique in it also after the preceding pairs were
+        applied, <new/> is what <old/> became, and pairs do not overlap.
+        An insertion takes a unique adjacent line as <old/>, and this
+        line plus the inserted text as <new/>. Leave `Modified:` alone,
+        as the tool refreshes it. The `base` argument makes the tool
+        refuse the edit if the plan was changed meanwhile by anybody
+        else. If the edit is refused for this reason, or because an
+        <old/> does not match exactly once, set
+        <save-mode>full</save-mode> and continue with the full save
+        below instead, which merges such a change. Otherwise, set
+        <task-tag/> to the content enclosed in the `<task-plan-tag>`
+        delimiter line of its `text` output field, and, if
+        <task-display/> is `true`, set <task-render/> to the remaining
+        `text` output field (without this delimiter line), else set
+        <task-head/> to the content enclosed in its `<task-plan-head>`
+        delimiter lines.
+        </if>
+
+        <if condition="<save-mode/> is equal `full`">
         Update <timestamp-modified/> with the current time in
         ISO-style format, which has to be determined by calling the
         `ase_timestamp(format: "yyyy-LL-dd HH:mm")` tool of the `ase`
@@ -709,13 +692,11 @@ Set <args></args> (set args to empty).
         in the key order of the plan <format/> if the block does not
         carry it yet -- and forget the touched marks again, so a changed
         attachment never falls behind the frontmatter.
-        Do not output anything.
-        </if>
 
-    2.  *Persist plan*:
-        <if condition="<task-content-dirty/> is equal `true`">
         Call the `ase_task_save(id: "<ase-task-id/>", text:
-        "<task-content/>", render: true, tag: true)` tool of the `ase` MCP server --
+        "<task-content/>", tag: true)` tool of the `ase` MCP server --
+        if <task-display/> is `true`, additionally with the argument
+        `render: true`, else with the argument `head: true`, and
         if <task-tag/> is not empty, additionally with the argument
         `base: "<task-tag/>"`, so a change of the plan made meanwhile by
         anybody else is merged (instead of silently overwritten), and the
@@ -725,42 +706,51 @@ Set <args></args> (set args to empty).
         the save is refused if the plan was created meanwhile by anybody
         else -- to
         persist the current plan -- <task-content/> always is the
-        *authoring form* of the plan and hence is persisted *as is* --
-        and then set <task-content-dirty>false</task-content-dirty>
-        again. If this call fails because the task already exists *and*
+        *authoring form* of the plan and hence is persisted *as is*.
+        If this call fails because the task already exists *and*
         <task-allocated/> is `true` (a concurrent session took the
         allocated id), allocate and switch to a new <ase-task-id/>
         exactly as in step 2.3, set the `Id:` frontmatter key of
-        <task-content/> to it, and save again. This `ase_task_save` MCP
-        tool call is the *only* permitted way to persist the plan -- *NEVER* write the plan
-        file via `Write`/`Edit` or by executing a shell command.
+        <task-content/> to it, and save again.
         Finally, *always* set <task-tag/> to the content enclosed in the
         `<task-plan-tag>` delimiter line of the `text` *output* field of
         this `ase_task_save` tool call (the entity tag of the just-saved
         plan, to be passed as `base` on the next save of every
-        subsequent loop round), and set <task-render/> to the remaining
-        `text` *output* field
-        of this `ase_task_save` tool call (without this delimiter line) -- the rendering-prepared form
-        of the just-persisted plan, which is for *display only* and
-        *MUST NOT* be confused with the `text` *argument* passed into
-        that call -- so the rendering in step 3.3 stays consistent across
-        all loop rounds. Then take over the `Effort:` key *as stored*
-        into the authoring form, as the task store stamps a key without
-        <hash/> or drops a stale one on save (see the plan <format/>):
-        set the `Effort:` frontmatter key of <task-content/> to the one
-        of the frontmatter of <task-render/> (rendered from the stored
-        plan) -- *replacing* it, *creating* it at its position in the key
-        order of the plan <format/>, or *removing* it if <task-render/>
-        carries none -- changing *nothing else* of <task-content/> and
-        leaving <task-content-dirty/> untouched. But if the `text` *output*
-        field carries a `NOTICE:` line about a merged change, instead
-        re-load the merged plan exactly as in the `<else>` branch of step
-        2.1, i.e., set <task-content/>, <task-render/>, and <task-tag/>
-        from a new `ase_task_load(id: "<ase-task-id/>", variant: "both",
-        tag: true)` tool call. Set <short-tag/> to the first 8 characters
-        of the resulting <task-tag/>, as the evidence of the save. Do not
-        output anything related to these MCP tool calls except the
-        following <template/>:
+        subsequent loop round), and, if <task-display/> is `true`, set
+        <task-render/> to the remaining `text` *output* field of this
+        `ase_task_save` tool call (without this delimiter line), else set
+        <task-head/> to the content enclosed in its `<task-plan-head>`
+        delimiter lines. But if the `text` *output* field carries
+        a `NOTICE:` line about a merged change, instead re-load the
+        merged plan exactly as in the `<else>` branch of step 2.1, i.e.,
+        set <task-content/> and <task-tag/> from a new
+        `ase_task_load(id: "<ase-task-id/>", tag: true)` tool call, and
+        set both <task-render/> and <task-head/> to empty.
+        </if>
+
+        The <task-render/> is the rendering-prepared form of the
+        just-persisted plan, which is for *display only* and *MUST NOT*
+        be confused with the `text` *argument* of the call, so the
+        rendering in step 3.3 stays consistent across all loop rounds.
+        Unless the plan was re-loaded, take over the `Modified:` and
+        `Effort:` keys *as stored* into the authoring form, as
+        `ase_task_edit` refreshes the former and the task store stamps
+        an `Effort:` key without <hash/> or drops a stale one on save
+        (see the plan <format/>): set these frontmatter keys of
+        <task-content/> to the ones of the frontmatter of <task-render/>
+        resp. of <task-head/> (both from the stored plan) -- *replacing*
+        them, *creating* them at their position in the key order of the
+        plan <format/>, or *removing* them if absent there -- changing
+        *nothing else* of <task-content/>. Then set
+        <task-content-dirty>false</task-content-dirty> again.
+
+        The `ase_task_edit` and `ase_task_save` MCP tool calls are the
+        *only* permitted ways to persist the plan -- *NEVER* write the
+        plan file via `Write`/`Edit` or by executing a shell command.
+        Set <short-tag/> to the first 8 characters of the resulting
+        <task-tag/>, as the evidence of the save. Do not output anything
+        related to these MCP tool calls except the following
+        <template/>:
 
         <template>
         ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ⌗ tag: **<short-tag/>**, ▶ status: **plan saved**
@@ -779,12 +769,23 @@ Set <args></args> (set args to empty).
         silently *skip* this entire step 3.3 (no MCP tool call and no
         output at all) and continue with step 3.4.
 
-        <if condition="<getopt-option-quiet/> is not equal `true` and <getopt-option-interactive/> is not equal `true`">
+        <if condition="<task-display/> is equal `true`">
         <if condition="<task-render/> is empty">
-        Call the `ase_markdown_prepare(text: "<task-content/>")` tool of
-        the `ase` MCP server and set <task-render/> to the `text` output
-        field of this tool call. Do not output anything related to this
-        MCP tool call.
+        Fetch the rendering-prepared form of the stored plan, instead of
+        sending the plan once more: call the `ase_task_load(id:
+        "<ase-task-id/>", variant: "render", tag: true)` tool of the
+        `ase` MCP server. If the content enclosed in the trailing
+        `<task-plan-tag>` delimiter line of its `text` output field
+        equals <task-tag/>, set <task-render/> to this `text` output
+        field without this delimiter line. Otherwise, the plan was
+        changed meanwhile by anybody else, so re-load it by calling the
+        `ase_task_load(id: "<ase-task-id/>", variant: "both", tag: true)`
+        tool and set <task-content/> to the content enclosed in its
+        `<task-plan-source>` delimiter lines, <task-render/> to the
+        content enclosed in its `<task-plan-render>` delimiter lines, and
+        <task-tag/> to the content enclosed in its `<task-plan-tag>`
+        delimiter line. Do not output anything related to these MCP tool
+        calls.
         </if>
 
         Treat <task-render/> as *verbatim* Markdown.
@@ -905,36 +906,7 @@ Set <args></args> (set args to empty).
 
         -   If <getopt-option-next/> is equal to `none` and <getopt-option-interactive/> is `true`:
 
-            <if condition="<band-open/> is `false`">
-            Call the `mcp__ase__ase_task_band(id: "<ase-task-id/>")` tool --
-            if <getopt-option-focus/> is not equal `all`, additionally with
-            the argument `sections: "<sections/>"` -- to show the plan in the
-            band above the prompt, which from now on follows every change of
-            the plan on its own, and set <band-open>true</band-open>. If its
-            `text` output field starts with `ERROR: <info/>`, only output the
-            following <template/> and then immediately *STOP* processing the
-            entire current skill:
-
-            <template>
-            ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ ERROR: **<info/>**
-            </template>
-            </if>
-
-            Do *not* show any dialog. Only output the following <template/>,
-            end the current turn, wait for the user input, and store the
-            user input in <result/>:
-
-            <template>
-            ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ status: **awaiting instruction**
-            </template>
-
-            If <result/>, with any leading and trailing whitespace stripped,
-            case-insensitively equals `DONE`, `GRILL`, `DRAFT`, `IMPLEMENT`,
-            or `CANCEL` -- exactly the inputs on which the band closes on its
-            own -- set <result/> to this upper-case token. Otherwise, set
-            <result>OTHER: <result/></result>, also for an input which merely
-            indicates that the user does not want to proceed, as the band
-            stays open on it.
+            <expand name="band-await"/>
 
         -   If <getopt-option-next/> is equal to `none` and <getopt-option-interactive/> is not `true`:
 

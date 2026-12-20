@@ -35,6 +35,9 @@ export const usageText = (usage: TaskUsage | null): string =>
 /*  an attachment to add or replace on a task plan edit (see Task.edit)  */
 export type TaskAttach = { type: string, desc?: string, data: string }
 
+/*  the result of a task plan edit (see Task.edit)  */
+export type TaskEdited = { tag: string, text: string }
+
 /*  reusable functionality: the task plans of the current project,
     forwarded to the task store selected by the "project.task.store.url"
     configuration URL (see "TaskStoreConnect")  */
@@ -273,10 +276,11 @@ export class Task {
         its "Created" and all keys except "File") or else being appended, in a conditional save,
         where the task store applies its checks (like the status check), "Modified:" is refreshed
         if the body changed, an unchanged plan is not saved, and only a surely rejected save (HTTP
-        412) is retried on a freshly loaded plan, as the replacements are not idempotent; returns
-        the entity tag of the saved plan (as reported by the task store, else of the plan as sent),
-        and throws if no task exists  */
-    static async edit (log: Log, id: string, edits: TaskFormat.TaskEdit[], attach: TaskAttach[]): Promise<string> {
+        412) is retried on a freshly loaded plan, as the replacements are not idempotent; with the
+        entity tag <base>, the edit is refused if the plan was changed meanwhile; returns the entity
+        tag of the saved plan (as reported by the task store, else of the plan as sent) and its
+        text (with its attachment payloads elided), and throws if no task exists  */
+    static async edit (log: Log, id: string, edits: TaskFormat.TaskEdit[], attach: TaskAttach[], base?: string): Promise<TaskEdited> {
         if (edits.length === 0 && attach.length === 0)
             throw new Error("task: nothing to change (pass \"edits\" or \"attach\")")
         Task.validateId(id)
@@ -287,6 +291,9 @@ export class Task {
                     if (plan === null)
                         throw new Error(`task: no task "${id}"`)
                     const etag   = Core.taskTag(plan)
+                    if (base !== undefined && etag !== base)
+                        throw new Error(`task: task "${id}" was changed meanwhile -- edit refused ` +
+                            "(save the complete plan conditionally instead, or load it again)")
                     const edited = TaskFormat.editTaskPlan(id, plan, edits, client.lifecycle)
                     const head   = (p: API.TaskPlan) => TaskFormat.formatTaskText({ ...p, attachment: [] })
                     const now    = DateTime.now().toFormat("yyyy-LL-dd HH:mm")
@@ -320,12 +327,13 @@ export class Task {
                     /*  bind the "Effort" key as the task store does, so the remembered plan
                         carries the entity tag of the saved one  */
                     TaskFormat.bindEffort(plan)
+                    const text = () => TaskFormat.formatTaskText(TaskFormat.elideAttachments(plan))
                     if (same)
-                        return Task.remember(plan)
+                        return { tag: Task.remember(plan), text: text() }
                     const saved = await client.save(id, plan, etag)
                     if (saved === undefined || saved === Core.taskTag(plan))
                         Task.remember(plan)
-                    return saved ?? Core.taskTag(plan)
+                    return { tag: saved ?? Core.taskTag(plan), text: text() }
                 })
             }
             catch (err: unknown) {

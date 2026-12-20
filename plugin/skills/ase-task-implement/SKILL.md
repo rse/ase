@@ -39,7 +39,10 @@ Implement a Task Plan
 </objective>
 
 @${CLAUDE_SKILL_DIR}/../../meta/ase-format-task.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-format-task-lifecycle.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-common-task.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-common-task-io.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-common-task-next.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-tenets.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-common-code.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-common-changeset.md

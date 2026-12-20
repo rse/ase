@@ -36,7 +36,7 @@ into *cohesive parts*, and materialize every part as its own separate
 </objective>
 
 @${CLAUDE_SKILL_DIR}/../../meta/ase-format-task.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-common-task.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-common-task-io.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-common-dissect.md
 
 Procedure
