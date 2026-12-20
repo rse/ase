@@ -23,6 +23,8 @@ import type { AstroComponent } from "@lucide/astro"
 import MessageCircleQuestion   from "@lucide/astro/icons/message-circle-question-mark"
 import SquareKanban            from "@lucide/astro/icons/square-kanban"
 import Bot                     from "@lucide/astro/icons/bot"
+import MessagesSquare          from "@lucide/astro/icons/messages-square"
+import PenTool                 from "@lucide/astro/icons/pen-tool"
 import BookCheck               from "@lucide/astro/icons/book-check"
 import Microscope              from "@lucide/astro/icons/microscope"
 import VenetianMask            from "@lucide/astro/icons/venetian-mask"
@@ -121,6 +123,52 @@ export const usps: USP[] = [
             { src: "/assets/usp-task-board-tui-4.png", label: "Terminal task board: agent graph view" },
             { src: "/assets/usp-task-board-wui-5.png", label: "Web task board: agent logs view"       },
             { src: "/assets/usp-task-board-tui-5.png", label: "Terminal task board: agent logs view"  }
+        ]
+    },
+    {
+        id:       "usp-task-chat",
+        icon:     MessagesSquare,
+        eyebrow:  "Task Board Chats",
+        title:    "Chat about tasks right inside the task boards",
+        body:     [
+            "The key <code>x</code> of both task boards opens the detachable <b>task chat</b> about the " +
+            "selected task in a resizable terminal pane below resp. beside the task plan, where " +
+            "<code>Alt</code>+<code>Y</code> moves the focus between the task plan and the chat. " +
+            "Several boards share a chat, and its colors are toned onto the palette of the board.",
+            "The last view of both task boards shows the <b>board chats</b> with Claude, not bound " +
+            "to a task, each running in a detachable session <code>board:&lt;name&gt;</code> of its own."
+        ],
+        prefix:   "Shell",
+        commands: [
+            "**ase task board** **--web**",
+            "**ase task chat** **--detachable** hello"
+        ],
+        cols:     1,
+        shots: [
+            { src: "/assets/screenshot-task-chat.png", label: "Web task board: task chat" }
+        ]
+    },
+    {
+        id:       "usp-sketching",
+        icon:     PenTool,
+        eyebrow:  "Context and Task Sketches",
+        title:    "Sketch concepts directly into your context and tasks",
+        body:     [
+            "Connect <a href=\"https://sketchbook.tools/\">SketchBook</a> to the context of your " +
+            "AI LLM and directly sketch concepts into it. Additionally, export and import pages, " +
+            "and convert a hand-drawn page into a clean, high-fidelity SVG.",
+            "Also, the key <code>s</code> of both task boards opens the <b>task sketch</b> of the selected " +
+            "task: a SketchBook drawing board, whose drawn pages are attached to the task as SVG " +
+            "images, shown in its tab <code>▶ sketch</code>, and looked at by the agents working on it."
+        ],
+        prefix:   "Claude Code",
+        commands: [
+            "**/ase-meta-sketch** open sk://user/test",
+            "Give me sk://user/test#1 as a plain TypeScript object type definition"
+        ],
+        cols:     1,
+        shots: [
+            { src: "/assets/screenshot-sketching.png", label: "Context sketching with /ase-meta-sketch" }
         ]
     },
     {
