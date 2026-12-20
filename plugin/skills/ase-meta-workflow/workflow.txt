@@ -99,6 +99,8 @@ TASK                -> ase-task-dissect
 ase-task-dissect    -> TASK
 TASK                -> ase-task-reboot
 ase-task-reboot     -> TASK
+TASK                -> ase-task-clear
+ase-task-clear      -> TASK
 TASK                -> ase-task-implement
 TASK                -> ase-task-prove
 TASK                -> ase-task-integrate

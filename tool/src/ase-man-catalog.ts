@@ -59,7 +59,7 @@ const skillGroups: [ string, string[] ][] = [
     [ "TASK: MANAGE",   [ "ase-task-list", "ase-task-rename", "ase-task-delete" ] ],
     [ "TASK: HANDLE",   [ "ase-task-id", "ase-task-status", "ase-task-assign", "ase-task-file" ] ],
     [ "TASK: EDIT",     [ "ase-task-edit", "ase-task-view", "ase-task-grill", "ase-task-research",
-        "ase-task-estimate", "ase-task-reboot", "ase-task-condense", "ase-task-dissect" ] ],
+        "ase-task-estimate", "ase-task-reboot", "ase-task-clear", "ase-task-condense", "ase-task-dissect" ] ],
     [ "TASK: EXECUTE",  [ "ase-task-implement", "ase-task-prove", "ase-task-integrate" ] ]
 ]
 

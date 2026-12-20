@@ -5,6 +5,11 @@ ChangeLog
 2.2.1 (2026-12-XX)
 ------------------
 
+-   FEATURE [code, docs]: Task Plan Clearing
+    The new `ase-task-clear` skill resets the checkboxes, the non-`grilled:` tags, the undelivered
+    change set attachments, the proof ledger, and a non-implementable status of a task plan, so
+    `ase-task-implement` can run on it again after a previous implementation was discarded.
+
 -   IMPROVEMENT [code]: Leaner Task Skill Context
     The task lifecycle models moved to `ase-format-task-lifecycle.md`, the task loading, saving,
     and next-step macros to `ase-common-task-{io,next}.md`, each imported only where needed, and

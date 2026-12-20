@@ -20,7 +20,7 @@ their details.
 
 -   `plugin/`: the agent tool plugin
 
-    -   `skills/ase-xxx-xxx/`: the 67 skills, each with a `SKILL.md`
+    -   `skills/ase-xxx-xxx/`: the 68 skills, each with a `SKILL.md`
         (agent instructions) and a `help.md` (manual page), where
         `ase-help-intent/data.md` is generated from all `help.md` files;
         a `help.md` documents only the user-facing surface (purpose,

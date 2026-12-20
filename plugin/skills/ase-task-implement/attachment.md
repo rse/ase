@@ -24,7 +24,7 @@ never passes through the context.
     </template>
 
     <ase-tpl-hint level="minimal">
-    Remove the attachment and reset the `[x]` and `[/]` checkboxes of the plan, then run `/ase-task-implement --changeset <task-changeset/>` again.
+    Run `/ase-task-clear` to remove the attachment and reset the checkboxes of the plan, then run `/ase-task-implement --changeset <task-changeset/>` again.
     </ase-tpl-hint>
     </if>
 

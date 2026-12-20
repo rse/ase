@@ -3,7 +3,7 @@ name: ase-task-delete
 argument-hint: "[--help|-h] [<id>]"
 description: >
     Delete the current or given task plan.
-    Use when the user calls to "delete", "remove" or "clear" the
+    Use when the user calls to "delete", "remove" or "drop" the
     "task", "plan", "spec", or "specification".
 user-invocable: true
 disable-model-invocation: false

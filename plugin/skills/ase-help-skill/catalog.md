@@ -67,6 +67,7 @@
 ○   `ase-task-dissect`:    Dissect a Task Plan
 ○   `ase-task-estimate`:   Estimate the Effort of a Task Plan
 ○   `ase-task-reboot`:     Reboot a Task Plan
+○   `ase-task-clear`:      Clear a Task Plan
 ○   `ase-task-implement`:  Implement a Task Plan
 ○   `ase-task-prove`:      Prove a Task Plan Implementation
 ○   `ase-task-integrate`:  Integrate a Task Change Set

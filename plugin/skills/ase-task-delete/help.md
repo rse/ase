@@ -26,7 +26,7 @@ switched back to `default`.
 ##  SCENARIOS
 
 -   You want a task plan removed
--   You want a finished or obsolete task cleared
+-   You want a finished or obsolete task removed
 -   You want a plan discarded, falling back to the default task
 
 ##  EXAMPLES
