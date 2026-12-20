@@ -85,6 +85,10 @@ exits with status `1`.
   List, add, get, replace, or delete the files of a task. See
   `ase-task-file`(1).
 
+- `ase task attachment` *command* \[...\]:
+  Get or set the payload of an attachment of a task. See
+  `ase-task-attachment`(1).
+
 - `ase task newid` \[`-p`|`--proposal` *id*\] \[`-t`|`--taken` *ids*\] \[`-v`|`--verbose`\] \[*title*\]:
   Print the next free task id. See `ase-task-newid`(1).
 
@@ -344,7 +348,8 @@ $ ase config --scope project set project.task.store.url ase://127.0.0.1:4711
 `ase`(1), `ase-task-list`(1), `ase-task-status`(1),
 `ase-task-request`(1), `ase-task-assign`(1), `ase-task-load`(1),
 `ase-task-view`(1), `ase-task-edit`(1), `ase-task-save`(1),
-`ase-task-delete`(1), `ase-task-rename`(1), `ase-task-newid`(1),
+`ase-task-delete`(1), `ase-task-rename`(1), `ase-task-file`(1),
+`ase-task-attachment`(1), `ase-task-newid`(1),
 `ase-task-purge`(1), `ase-task-lifecycle`(1), `ase-task-idscheme`(1),
 `ase-task-store`(1), `ase-task-board`(1), `ase-task-chat`(1),
 `ase-config`(1), `ase-agent`(1).

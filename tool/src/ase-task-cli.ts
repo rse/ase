@@ -19,6 +19,7 @@ import * as Core                                          from "./ase-task-store
 import * as TaskFormat                                    from "./ase-task-format.js"
 import { requestsOf }                                     from "./ase-task-request.js"
 import { fileList, fileRead, fileWrite, fileDelete }      from "./ase-task-file.js"
+import { fileNameOf }                                     from "./ase-task-file.js"
 import type { AssignResult }                              from "./ase-service-otel.js"
 import { Task, usageText }                                from "./ase-task.js"
 
@@ -194,6 +195,7 @@ export default class TaskCommand {
         this.registerRequestCommands(task)
         this.registerPlanCommands(task)
         this.registerFileCommands(task)
+        this.registerAttachmentCommands(task)
         this.registerProjectCommands(task)
 
         /*  register CLI sub-command group "ase task store"  */
@@ -442,6 +444,63 @@ export default class TaskCommand {
                 if (!await fileDelete(this.log, id, name))
                     throw new Error(`task: no file "${name}" in task "${id}"`)
                 this.log.write("info", `task: deleted file "${name}" of "${id}"`)
+                process.exit(0)
+            })
+    }
+
+    /*  register the CLI sub-commands getting and setting the embedded payload of an
+        attachment of a task, so it is transferred without passing through an agent  */
+    private registerAttachmentCommands (task: Command): void {
+        /*  register CLI sub-command group "ase task attachment"  */
+        const attachment = task
+            .command("attachment")
+            .description("Get or set the embedded payload of an attachment of a task")
+            .action(() => {
+                attachment.outputHelp()
+                process.exit(1)
+            })
+
+        /*  register CLI sub-command "ase task attachment get"  */
+        attachment
+            .command("get")
+            .description("Get the payload of the last attachment of <type> of a task, written to stdout resp. to <path>")
+            .option("-o, --output <path>", "local file to write the payload to (default: stdout)")
+            .argument("<id>", "Task identifier")
+            .argument("<type>", "Exact value of the \"Type\" key of the attachment")
+            .action(async (id: string, type: string, opts: { output?: string }) => {
+                if (fileNameOf(type) !== null)
+                    throw new Error(`task: attachment of type "${type}" is a file -- use "ase task file get"`)
+                const found = (await Task.attachments(this.log, id)).findLast((a) => a.type === type)
+                if (found?.data === undefined)
+                    throw new Error(`task: no attachment of type "${type}" with an embedded payload in task "${id}"`)
+                if (opts.output !== undefined && opts.output !== "-")
+                    fs.writeFileSync(opts.output, found.data, "utf8")
+                else
+                    await writeStdout(found.data)
+            })
+
+        /*  register CLI sub-command "ase task attachment set"  */
+        attachment
+            .command("set")
+            .description("Set the payload of the last attachment of <type> of a task (appending one if missing), " +
+                "reading it from <path>, else from stdin, keeping its creation time and description unless given")
+            .option("-d, --desc <text>", "single-line description of the attachment")
+            .argument("<id>", "Task identifier")
+            .argument("<type>", "Exact value of the \"Type\" key of the attachment")
+            .argument("[<path>]", "Local file to read the payload from (\"-\" for stdin)")
+            .action(async (id: string, type: string, source: string | undefined, opts: { desc?: string }) => {
+                if (opts.desc !== undefined && /[\r\n]/.test(opts.desc))
+                    throw new Error("task: attachment description has to be a single line")
+                const content = await this.fileInput(source)
+                let data: string
+                try {
+                    data = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(content)
+                }
+                catch (err: unknown) {
+                    throw new Error("task: attachment payload has to be UTF-8 text", { cause: err })
+                }
+                await Task.edit(this.log, id, [], [ { type, data, ...(opts.desc !== undefined ? { desc: opts.desc } : {}) } ])
+                this.log.write("info", `task: set attachment "${type}" of "${id}" (${content.length} bytes)`)
                 process.exit(0)
             })
     }

@@ -15,6 +15,11 @@ ChangeLog
     `base`, `render`, and `head` options), loads only the authoring form of a plan, and fetches
     its rendering only for display, where `ase_task_save` got the `head` option, too.
 
+-   IMPROVEMENT [code, docs]: Faster Task Plan Implementation
+    `ase-task-implement` loads its `branch:`, `attachment:`, `--review`, `--ground`, and next-step
+    parts on demand only, sets the status via `ase_task_status`, persists checkboxes via
+    `ase_task_edit`, and transfers change set diffs via the new `ase task attachment get|set`.
+
 -   IMPROVEMENT [code]: Task Band Diff Colors
     The diff of the task band of `ase-task-edit -i` colors its changed lines and words with the
     RGB colors of the regular Claude Code diffs instead of ANSI-256 colors, so recolorings apply.

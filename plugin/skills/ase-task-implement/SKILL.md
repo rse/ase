@@ -12,14 +12,11 @@ effort: xhigh
 ---
 
 @${CLAUDE_SKILL_DIR}/../../meta/ase-control.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-control-subagent.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-control-worktree.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-hint.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-findings.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxing.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxed.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-dialog.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
 
 <purpose name="ase-task-implement">
@@ -39,18 +36,23 @@ Implement a Task Plan
 </objective>
 
 @${CLAUDE_SKILL_DIR}/../../meta/ase-format-task.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-format-task-lifecycle.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-common-task.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-common-task-io.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-common-task-next.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-tenets.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-common-code.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-common-changeset.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-common-ground.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-common-decision.md
 
 Procedure
 ---------
+
+<define name="meta-load">
+The definitions needed only in certain situations are loaded *on demand*:
+unless already done earlier in the current skill run, use the `Read`
+tool to read the files <arg1/>, each with its file path formed by
+joining <ase-plugin-root/> and the file name with exactly *one* `/`
+separator, and honor their rules and definitions in the following.
+Do not output anything.
+</define>
 
 1.  **Determine Task:**
 
@@ -258,165 +260,31 @@ Procedure
                 </template>
                 </elseif>
 
-        -   `branch`: The change set is *committed* onto the branch
-            <changeset-name/> inside a worktree carrying this branch.
-            Determine the *existing worktrees* by running the command
-            `git worktree list --porcelain` (taken exactly as given).
+        -   `branch`: Load and perform the steps of this changeset:
 
-            -   If the branch <changeset-name/> is checked out in a
-                registered worktree, set <work-dir/> to its directory,
-                <work-label/> to its path, and
-                <work-created>false</work-created>, as this *pre-existing*
-                worktree is never removed by this skill. If the command
-                `git -C "<work-dir/>" status --porcelain` reports any
-                output, the change set could not be committed separately,
-                so only output the following <template/> and then
-                immediately *STOP* processing the entire current skill:
+            <expand name="meta-load"
+                arg1="`skills/ase-task-implement/branch.md`"></expand>
 
-                <template>
-                ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ ERROR: worktree **<work-label/>** of branch **<changeset-name/>** has uncommitted changes
-                </template>
+            <expand name="branch-prepare"/>
 
-            -   Otherwise, set <work-id/> to <changeset-name/> with every
-                character other than `A-Z`, `a-z`, `0-9`, `_`, and `-`
-                replaced by `-`, then every run of multiple `-` reduced
-                to a single `-`, and finally all leading and trailing `-`
-                and `_` removed (e.g., `feature-x` for `feature/-x`),
-                determine <work-dir/> by calling the
-                `ase_worktree_path(id: "<work-id/>", create: true)` tool of
-                the `ase` MCP server (you *MUST* *NEVER* assemble this
-                path yourself), and set
-                <work-label>.ase/worktree/<work-id/></work-label>. If
-                this tool call fails or the directory <work-dir/> already
-                exists, only output the following <template/> and then
-                immediately *STOP* processing the entire current skill:
+        -   `attachment`: Load and perform the steps of this changeset:
 
-                <template>
-                ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ ERROR: worktree **<work-id/>** for branch **<changeset-name/>** cannot be created
-                </template>
+            <expand name="meta-load"
+                arg1="`skills/ase-task-implement/attachment.md`"></expand>
 
-                If the branch <changeset-name/> exists according to
-                `git branch --list`, create the worktree by running the
-                command `git worktree add "<work-dir/>" "<changeset-name/>"`,
-                otherwise create the branch from the source together with
-                the worktree by running the command
-                `git worktree add -b "<changeset-name/>" "<work-dir/>" "<source-commit/>"`
-                (each taken exactly as given). If the command fails, only
-                output the same error <template/> as above and then
-                immediately *STOP* processing the entire current skill.
-                Otherwise, set <work-created>true</work-created> and only
-                output the following <template/>:
-
-                <template>
-                ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ◉ worktree: **<work-label/>**, ⎇ branch: **<changeset-name/>**, ▶ status: **worktree created**
-                </template>
-
-        -   `attachment`: The change set is made and verified in a
-            *temporary* worktree, detached at <source-commit/>, and
-            afterwards stored as an attachment of the plan only, leaving
-            all artifacts untouched.
-
-            1.  <if condition="the backmatter of <task-content/> contains an attachment block with the `Type` key value `text/x-diff; charset=utf-8; kind="<changeset-name/>"`, whose `Desc` key carries no `merged <commit/>` value, and which is *stale* according to the plan <format/> (its `Modified` key is absent or older than the `Modified` key of the frontmatter)">
-                The change set of a *previous* run was created for an
-                *earlier* version of the plan, so building on it would
-                silently carry over changes the plan no longer asks for,
-                and dropping it would leave its `[x]` and `[/]`
-                bullet-points unrealized. Only output the following
-                <template/>, directly followed by the hint, and then
-                immediately *STOP* processing the entire current skill,
-                leaving the plan and the artifacts *untouched*:
-
-                <template>
-                ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ ERROR: change set attachment **<changeset-name/>** is **stale** (older than the plan)
-                </template>
-
-                <ase-tpl-hint level="minimal">
-                Remove the attachment and reset the `[x]` and `[/]` checkboxes of the plan, then run `/ase-task-implement --changeset <task-changeset/>` again.
-                </ase-tpl-hint>
-                </if>
-
-            2.  Set <work-hash/> to the first 8 characters of the output
-                of the `ase_mint(type: "sha1", hint:
-                "<ase-task-id/>:<changeset-name/>:implement")` tool of the
-                `ase` MCP server, which keeps <work-id/> *unique* per task
-                and attachment. Set <work-id/> to <ase-task-id/> with all
-                characters other than `A-Z`, `a-z`, `0-9`, `_`, and `-`
-                stripped, followed by
-                `-<changeset-name/>-implement-<work-hash/>`, and
-                determine <work-dir/> by calling the
-                `ase_worktree_path(id: "<work-id/>", temp: true, create:
-                true)` tool of the `ase` MCP server, which places it into
-                the namespace of the *temporary* worktrees, disjoint from
-                all other worktrees. You *MUST* *NEVER* assemble this path
-                yourself.
-
-            3.  <if condition="<work-dir/> exists">
-                If <work-dir/> is a worktree registered according to
-                `git worktree list --porcelain` and its record carries a
-                `detached` line, it is the *leftover* of an earlier run
-                which stopped before its cleanup, and its partial state
-                must *not* be reused: remove it by running the commands
-                `git worktree remove --force "<work-dir/>"` and
-                `git worktree prune` (taken exactly as given), ignoring
-                any failure. Otherwise, it is *not* owned by this skill,
-                so only output the following <template/> and then
-                immediately *STOP* processing the entire current skill,
-                leaving <work-dir/> and the task plan *untouched*:
-
-                <template>
-                ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ ERROR: directory **<work-id/>** for attachment **<changeset-name/>** exists, but is no temporary worktree
-                </template>
-                </if>
-
-            4.  Create the worktree by running the command
-                `git worktree add --detach "<work-dir/>" "<source-commit/>"`
-                (taken exactly as given). As it starts at the source
-                commit, *uncommitted* changes of the source are *not*
-                carried over.
-
-            5.  <if condition="the backmatter of <task-content/> contains an attachment block with the `Type` key value `text/x-diff; charset=utf-8; kind="<changeset-name/>"`, whose `Desc` key carries no `merged <commit/>` value">
-                This block carries the change set of a *previous* run,
-                which realized the `[x]` and `[/]` bullet-points. A block
-                whose `Desc` key carries a `merged <commit/>` value was
-                already *delivered* by `ase-task-integrate`, so it is *not*
-                re-applied, and the change set of this run starts afresh
-                at the source commit and replaces it below. As its `Data`
-                payload is *elided* in <task-content/>, fetch it via the
-                `ase_task_attachment(id: "<ase-task-id/>", type: "text/x-diff;
-                charset=utf-8; kind=\"<changeset-name/>\"")` tool of the `ase`
-                MCP server, whose `text` output field is the payload
-                *verbatim* (without any indentation). Re-establish
-                it in the worktree by applying this payload *verbatim*, e.g. via
-                `git -C "<work-dir/>" apply --3way`, and re-apply hunks
-                which no longer apply to a meanwhile drifted source
-                manually. The change set of this run is built *on top* of
-                it, so the change set captured below is *cumulative*.
-                </if>
-
-            If any of these sub-steps fails, remove the worktree as above
-            (if created by sub-step 4), only output the following
-            <template/>, and then immediately *STOP* processing the
-            entire current skill, leaving the task plan *untouched*:
-
-            <template>
-            ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ ERROR: temporary worktree for attachment **<changeset-name/>** cannot be prepared
-            </template>
+            <expand name="attachment-prepare"/>
 
 4.  **Create Implementation:**
 
     1.  <if condition="<getopt-option-stateless/> is not equal `true` and <ase-project-task-lifecycle/> is `team` or `enterprise`">
-        Mark the plan as being implemented: unless the `Status:` key of
-        <task-content/> is already `IMPLEMENTING` (set by the agent which
-        claimed the task), set it to `IMPLEMENTING` (*creating* the key at
-        its position in the key order of the plan <format/> if absent) --
-        for the `team` model from `PLANNING` or `STALLED`, for the
-        `enterprise` model from `DRAFTED` via `PLANNING` and `PLANNED`, or
-        from `PLANNED` or `STALLED`, the only states which pass the
-        pre-check of step 2.3 above -- and persist this frontmatter-only
-        change -- without refreshing the `Modified:` key -- by taking over the
-        stored `Effort:` key and calling the `ase_task_save` tool of the
-        `ase` MCP server *exactly* as described for the final save in
-        sub-step 6 below. Do not output anything.
+        Mark the plan as being implemented: unless the effective status
+        of step 2.3 is already `IMPLEMENTING` (set by the agent which
+        claimed the task), call the `ase_task_status(id:
+        "<ase-task-id/>", status: "IMPLEMENTING")` tool of the `ase` MCP
+        server, which changes the `Status:` key only (reachable from all
+        implementable states of the pre-check of step 2.3 above), without
+        sending the plan and without refreshing its `Modified:` key. Do
+        not output anything.
         </if>
 
     2.  Perform a *final implementation* of the task plan inside
@@ -427,17 +295,16 @@ Procedure
         <expand name="changeset-land" arg1="<work-dir/>"></expand>
 
         <if condition="<getopt-option-review/> is equal `true`">
-        Before modifying any artifact, capture the *baseline* of
-        <work-dir/>, so the review below can tell the changes of this run
-        from uncommitted changes already present there: set
-        <baseline-status/> to the output of the command
-        `git -C "<work-dir/>" status --porcelain --untracked-files=all`
-        and <baseline-hashes/> to the output of the command
-        `git -C "<work-dir/>" hash-object -- <file/> [...]` for its listed,
-        not deleted files <file/> (empty if none). Do not output anything.
+        <expand name="meta-load"
+            arg1="`meta/ase-control-subagent.md` and `skills/ase-task-implement/review.md`"></expand>
+
+        <expand name="review-baseline"/>
         </if>
 
         <if condition="<getopt-option-ground/> is equal `true`">
+        <expand name="meta-load"
+            arg1="`meta/ase-control-subagent.md` and `meta/ase-common-ground.md`"></expand>
+
         Ground the implementation *before* modifying any artifact, where
         <dimensions/> is `WHAT HOW WHEN` if <task-content/> contains a
         `##  VERIFICATION (WHEN)` section heading, or `WHAT HOW`
@@ -450,7 +317,11 @@ Procedure
         </if>
 
         <if condition="<task-kind/> is `SPECIFYING`, or the task plan otherwise creates, revises, or removes statements of `SPEC` artifacts">
-        <expand name="task-spec-format"/>
+        The `SPEC` artifacts are in scope, so load their format contract,
+        the SpecBook models and formats and their project instantiation:
+
+        <expand name="meta-load"
+            arg1="`meta/ase-format-specbook.md` and `meta/ase-format-spec.md`"></expand>
 
         Keep every changed `SPEC` artifact conformant to the `SPEC`
         format (structure, object kinds, properties, ids, `[[xxx]]`
@@ -587,81 +458,7 @@ Procedure
         </if>
 
     3.  <if condition="<getopt-option-review/> is equal `true`">
-        Set <run-files/> to the JSON array of the files listed by the
-        command `git -C "<work-dir/>" status --porcelain --untracked-files=all`
-        which this run changed: those absent from <baseline-status/>, with
-        a changed status line, or with a content hash differing from
-        <baseline-hashes/>.
-        </if>
-
-        <if condition="<getopt-option-review/> is equal `true` and <run-files/> is not empty">
-        Review the change set with a *fresh context*, as the implementing
-        context shares the blind spots of its author. Set <review-part/>
-        to empty if <baseline-status/> is empty, and to
-        ` -- part: files <run-files/>` otherwise, so uncommitted changes
-        present before this run are neither reviewed nor fixed:
-
-        1.  Invoke *exactly once* (apart from the single retry below) the
-            tool:
-
-            ```text
-                Agent(
-                    description:       "Review Investigation",
-                    subagent_type:     "ase:ase-repo-review",
-                    prompt:            "Review in focused mode the changes of scope: staged and unstaged in worktree <work-dir/><review-part/>",
-                    run_in_background: false
-                )
-            ```
-
-            Parse its single result message as a JSON object (if it is
-            wrapped into a code fence or surrounded by prose, parse just
-            its outermost `{...}` object) and set <findings/> to its
-            `findings` field. If no such object with a `findings` list
-            can be parsed, invoke the tool *once* more with
-            ` -- return ONLY the JSON object` appended to its `prompt`.
-            If this fails again, append the open point that the review
-            returned no parseable result to <open-points/>, *skip* the
-            remaining items of this sub-step, and *continue* processing.
-            You *MUST* *NEVER* invent findings.
-
-        2.  Drop every finding of severity `ACCEPTED`, and *re-grade*
-            every other one by its *effect*: what a user of the software
-            or a later developer actually gets if the change set ships
-            as-is -- not the label of the reviewer, and not whether the
-            plan mentions the triggering case. A finding which demands
-            something contradicting the plan, or realizing a `[-]` or
-            `[>]` point, is *declined*.
-
-        3.  Append every finding re-graded to `LOW` as a *deferred minor*,
-            with its location, to <open-points/>, without fixing it.
-
-        4.  Fix every finding re-graded to `HIGH` or `MEDIUM` in *one
-            single* pass inside <work-dir/>, honoring the plan and the
-            internalized tenets, and never touching the uncommitted
-            changes present before this run. Collect every such finding you decide
-            *not* to fix, and every declined finding, in <decisions/>,
-            regardless of the *Relevant* condition of `decision-collect`,
-            with the focus id of its most related point of the plan
-            (`IMP` if there is none) and why the change set stands.
-            <if condition="<task-content/> contains a `##  VERIFICATION (WHEN)` section heading">
-            Verify each fix of a behavioral defect by a test which
-            reproduces the finding, observed *failing* before and
-            *passing* after the fix, and finally re-run *all* checks of
-            the `REG` and `CON` points performed before, so the
-            checkboxes below reflect the *final* change set. A fix
-            without a test which failed first is *unverified*: append it
-            to <open-points/>.
-            </if>
-            There is *no* second review and *no* second fix pass: append
-            whatever remains unfixed to <open-points/>.
-
-        5.  Set <n-fixed/>, <n-deferred/>, and <n-declined/> to the number
-            of fixed, deferred, and declined or not fixed findings, and
-            only output the following <template/>:
-
-            <template>
-            ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ status: **change set reviewed** (<n-fixed/> fixed, <n-deferred/> deferred, <n-declined/> declined)
-            </template>
+        <expand name="review-run"/>
         </if>
 
     4.  Store the change set according to <changeset-type/>:
@@ -669,41 +466,12 @@ Procedure
         -   `worktree`: Leave the change set *uncommitted* in
             <work-dir/>. Do not output anything.
 
-        -   `branch`: Stage the change set by running the command
-            `git -C "<work-dir/>" add --all`. If the command
-            `git -C "<work-dir/>" diff --cached --name-only` lists any
-            files (judge by its *output*, never by its exit status),
-            craft a commit <message/> in the
-            format `<type/>: <summary/>`, where <type/> is one of
-            `FEATURE`, `IMPROVEMENT`, `BUGFIX`, `UPDATE`, `CLEANUP`, or
-            `REFACTOR` and <summary/> is a 60-80 character,
-            imperative-mood summary of the task plan without a trailing
-            period, without Markdown formatting, and without any
-            double-quote (`"`), backtick (`` ` ``), dollar (`$`), or
-            backslash (`\`) characters, and commit the change set by
-            running the command
-            `git -C "<work-dir/>" commit -m "<message/>"`. Never add
-            `Co-Authored-By` trailers to commit messages. If the commit
-            fails, treat the change set as *not* applied successfully.
-            Set <work-removed>false</work-removed>. If
-            <getopt-option-no-cleanup/> is not equal `true`,
-            <work-created/> is `true`, and the commit (if any) succeeded,
-            the change set lives on the branch alone, so remove the
-            worktree created by this run by running the commands
-            `git worktree remove "<work-dir/>"` and `git worktree prune`
-            (taken exactly as given, *never* with `--force`, so a
-            worktree with uncommitted changes is kept), and set
-            <work-removed>true</work-removed> if the removal succeeded.
-            Do not output anything.
+        -   `branch`: <expand name="branch-store"/>
 
-        -   `attachment`: Capture the *cumulative* change set into
-            <unified-diff/> by running the commands
-            `git -C "<work-dir/>" add --all` and
-            `git -C "<work-dir/>" diff --cached --no-color --binary HEAD`
-            (taken exactly as given). Then remove the temporary worktree
-            by running the command
-            `git worktree remove --force "<work-dir/>"` (taken exactly as
-            given). Do not output anything.
+        -   `attachment`: Stage the *cumulative* change set by running
+            the command `git -C "<work-dir/>" add --all` (taken exactly
+            as given). It is stored in sub-step 6 below. Do not output
+            anything.
 
     5.  Update the checkboxes of the body bullet-points of <task-content/>
         as follows, changing *nothing else* of a bullet-point:
@@ -734,98 +502,50 @@ Procedure
             bullet-point *untouched*, as only the user resolves its
             cancelled or deferred state.
 
-    6.  Update the frontmatter and backmatter of <task-content/> as
-        follows, *creating* each of the `Status:` and `Modified:` keys
-        the plan does not carry yet at its position in the key order of
-        the plan <format/>:
+    6.  Persist the results *without* sending the complete plan, as
+        the tools below change the *stored* plan in place, so changes
+        made meanwhile (like an `Effort:` key set by the `estimator`
+        agent or the `ase-task-estimate` skill, which the checkbox
+        changes keep valid) and all other attachment blocks survive.
+        These tools are the *only* permitted ways to persist the plan --
+        *NEVER* write the plan file via `Write`/`Edit` or by executing a
+        shell command. Do not output anything in this sub-step.
 
-        -   <if condition="<getopt-option-stateless/> is not equal `true` and <ase-project-task-lifecycle/> is `team` or `enterprise` and the `Status:` key is `IMPLEMENTING` (set in step 4.1 above, or already before by the agent which claimed the task)">
-            Set the `Status:` key to `IMPLEMENTED` if the change set was
-            applied *completely* and *successfully* (with the skipped
-            `[-]` and `[>]` bullet-points not counting, and the skipped
-            `[x]` bullet-points counting as complete), or to `STALLED`
-            otherwise.
+        1.  <if condition="step 4.2 or step 5 changed at least one checkbox">
+            Call the `ase_task_edit(id: "<ase-task-id/>", edits: [ { old:
+            "<old/>", new: "<new/>" }, ... ])` tool of the `ase` MCP
+            server with one pair per changed bullet-point: <old/> is its
+            leading `-   [<box/>] <type/>: **<summary/>**` part exactly as
+            in the loaded <task-content/>, extended by its following text
+            only if needed to make it unique there, and <new/> is <old/>
+            with the changed checkbox. The tool refreshes the `Modified:`
+            key itself. If it refuses the edit because an <old/> does not
+            occur exactly once (as the bullet-point was changed
+            meanwhile), reload the plan via the `ase_task_load(id:
+            "<ase-task-id/>")` tool, derive the pairs again from the
+            reloaded plan (dropping those of bullet-points which no longer
+            exist), and call the tool *once* more. If it is refused again,
+            append the open point naming the checkbox changes which could
+            not be persisted to <open-points/>.
+            </if>
+
+        2.  <if condition="<changeset-type/> is `attachment`">
+            <expand name="attachment-store"/>
+            </if>
+
+        3.  <if condition="<getopt-option-stateless/> is not equal `true` and <ase-project-task-lifecycle/> is `team` or `enterprise`">
+            Call the `ase_task_status(id: "<ase-task-id/>", status:
+            "<status/>")` tool of the `ase` MCP server, with <status/>
+            being `IMPLEMENTED` if the change set was applied
+            *completely* and *successfully* (with the skipped `[-]` and
+            `[>]` bullet-points not counting, and the skipped `[x]`
+            bullet-points counting as complete), or `STALLED` otherwise.
             </if>
             <else>
             Leave the `Status:` key *untouched* -- especially for the
             `solo` model, whose task is closed by `ase-task-integrate`
             only, and under `--stateless`.
             </else>
-
-        -   Refresh the `Modified:` key with the current time in
-            ISO-style format, determined by calling the
-            `ase_timestamp(format: "yyyy-LL-dd HH:mm")` tool of the `ase`
-            MCP server, but *only* if step 5 changed at least one
-            checkbox, as the key tracks "body" changes only -- a
-            frontmatter-only update leaves it *untouched*. Set
-            <timestamp-modified/> to the resulting `Modified:` key value,
-            or to the current time determined the same way if the key
-            was left untouched.
-
-        -   <if condition="<changeset-type/> is `attachment`">
-            Append the change set <unified-diff/> as an *attachment
-            block* to the "backmatter" of <task-content/> with the
-            following <template/>, closely following the plan <format/>.
-            If an attachment block with the `Type` key value
-            `text/x-diff; charset=utf-8; kind="<changeset-name/>"`
-            already exists from a previous run, *replace* this entire
-            existing attachment block in place. Set
-            <timestamp-attachment-created/> to the value of the `Created`
-            key of the *replaced* attachment block, so the creation time
-            of the change set survives its replacement, or to
-            <timestamp-modified/> if no such block or key exists. Set
-            <payload/> to <unified-diff/> with *every* line -- including
-            empty lines -- indented by *exactly* 4 spaces, so the YAML
-            literal block scalar of the `Data` key carries the diff
-            *verbatim*. The "body" keeps its trailing empty line directly
-            before the `---` line of the attachment block.
-
-            <template>
-            ---
-            Type:      text/x-diff; charset=utf-8; kind="<changeset-name/>"
-            Desc:      base <source-commit/>
-            Created:   <timestamp-attachment-created/>
-            Modified:  <timestamp-modified/>
-            Data:      |4+
-            <payload/>
-            </template>
-            </if>
-
-        Apart from the checkboxes, the frontmatter keys, and the change
-        set attachment above, the plan *MUST* stay *exactly* as loaded --
-        in particular, the "backmatter" with its other attachment blocks
-        (including a *change set snapshot*, which is maintained by the
-        `ase agent` agents and created by `ase-repo-task --changeset`
-        only) is passed through *verbatim*.
-
-        Right before persisting, take over a concurrently stored effort
-        estimation, as the `estimator` agent and the `ase-task-estimate`
-        skill can set the `Effort:` key while the task is implemented
-        (and the checkbox changes above keep it valid): call the
-        `ase_task_load(id: "<ase-task-id/>", tag: true)` tool of the
-        `ase` MCP server -- keeping <task-tag/> as the entity tag of the
-        plan <task-content/> is based on, so the save below still merges
-        all other changes made meanwhile -- and set the `Effort:`
-        frontmatter key of <task-content/> to the one
-        of the loaded plan -- *replacing* it, *creating* it at its
-        position in the key order of the plan <format/>, or *removing*
-        it if the loaded plan carries none -- changing *nothing else* of
-        <task-content/>.
-
-        Finally call the `ase_task_save(id: "<ase-task-id/>", text:
-        "<task-content/>", base: "<task-tag/>", tag: true)` tool of the
-        `ase` MCP server to persist the updated task plan (merging a
-        change made meanwhile), and set <task-tag/> to the content of the
-        `<task-plan-tag>` delimiter line of its `text` output field. If
-        the save is refused because the plan was *changed* meanwhile in
-        the same parts, repeat the take-over above -- now also setting
-        <task-tag/> to the one of the reload -- and the save, at most
-        *three* times in total, and then save once more with the
-        argument `force: true` instead of `base`. This `ase_task_save`
-        MCP tool call is the *only* permitted way to persist the plan --
-        *NEVER* write the plan file via `Write`/`Edit` or by executing a
-        shell command.
-        Do not output anything in this sub-step.
 
     7.  Only output the following <template/>:
 
@@ -891,6 +611,15 @@ Procedure
 5.  **Decide Next Step:**
 
     1.  *Determine next step*:
+
+        <if condition="<getopt-option-next/> is equal `none`">
+        <expand name="meta-load"
+            arg1="`meta/ase-common-task-next.md` and `meta/ase-dialog.md`"></expand>
+        </if>
+        <else>
+        <expand name="meta-load"
+            arg1="`meta/ase-common-task-next.md`"></expand>
+        </else>
 
         <expand name="task-next-select"
             arg1="ase-task-implement"

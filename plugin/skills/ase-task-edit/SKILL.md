@@ -451,7 +451,9 @@ Set <args></args> (set args to empty).
             <getopt-option-int-reuse-task/> is equal `true`
             *and* an `ase_task_save(id: '<ase-task-id/>', ...)` tool call
             exists earlier in the current session
-            *and* no `ase_task_edit(id: '<ase-task-id/>', ...)` tool call
+            *and* no `ase_task_edit(id: '<ase-task-id/>', ...)` or
+            `ase_task_status(id: '<ase-task-id/>', status: ...)` tool call,
+            and no `ase task attachment set` command for <ase-task-id/>,
             follows the most recent such call
             *and* the `text` *output* field of the most recent such
             `ase_task_save` tool call carries a `<task-plan-tag>`

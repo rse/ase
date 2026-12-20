@@ -387,9 +387,9 @@ You *MUST* honor the following hints on this *task* format:
     A skill which changes the content of an attachment refreshes its `Modified`
     key with the current timestamp -- the very same value it writes into the
     `Modified` key of the frontmatter if it changes the "body", too. Hence,
-    `ase-task-implement` stamps a change set attachment with the same value
-    it writes into the frontmatter when ticking checkboxes, so the attachment
-    does not fall behind the plan it was produced for.
+    `ase-task-implement` stores a change set attachment only *after* ticking
+    the checkboxes, so the attachment does not fall behind the plan it was
+    produced for.
 
 -   A skill which *rewrites* the "frontmatter" or the "body" of a task *MUST*
     pass the entire "backmatter" through *verbatim* -- every attachment block
