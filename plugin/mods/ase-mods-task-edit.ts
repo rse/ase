@@ -40,12 +40,12 @@ export const TOOL = {
     the terminal height taken by the band outside fullscreen, the interval of
     following the task changes, the least digits of the line numbers, the columns of
     comparing the shown task, and the colors of the rendering (the "dim", "accent", and
-    "signal" roles of the task board TUI, the first also for the line numbers, and the
-    lines and words of the diff, with the codes the diffs of the session end up with, so
-    they look alike under any recoloring, where the accent and the removed lines use
-    the terminal palette, as the engine maps a color name to a fixed color and
-    refuses "ansi:*"), the changed share of the words up to which they are shown, and
-    the most word pairs compared for that  */
+    "signal" roles of the task board TUI, the first also for the line numbers, where
+    the accent and the removed line numbers use the terminal palette, as the engine maps
+    a color name to a fixed color and refuses "ansi:*", and the lines and words of the
+    diff with the RGB colors of the regular diffs of the session, which differ from its
+    theme keys, so they look and get recolored alike), the changed share of the words
+    up to which they are shown, and the most word pairs compared for that  */
 const CLOSE  = /^(?:DONE|GRILL|DRAFT|IMPLEMENT|CANCEL)$/i
 const TAG    = /\n<task-plan-tag>[^<]*<\/task-plan-tag>\s*$/
 const HEIGHT = 0.75
@@ -56,11 +56,10 @@ const DIM    = "ansi256(244)"
 const ACCENT = "ansi256(4)"
 const SIGNAL = PICKED
 const REMOVE = "ansi256(1)"
-const ADDBG  = "ansi256(194)"
-const DELBG  = "ansi256(224)"
-const ADDWD  = "ansi256(157)"
-const DELWD  = "ansi256(217)"
-const DELFG  = "ansi256(16)"
+const ADDBG  = "#dcffdc"
+const DELBG  = "#ffdcdc"
+const ADDWD  = "#b2ffb2"
+const DELWD  = "#ffc7c7"
 const ALIKE  = 0.4
 const PAIRS  = 1000000
 
@@ -281,7 +280,7 @@ const emphasize = (removed: Char[][], added: Char[][]): [ Char[][], Char[][] ] =
         if (token !== undefined) {
             const line = (sign === "-" ? del : add)[token.row]!
             for (let k = kind === sign && last?.row === token.row ? last.to : token.from; k < token.to; k++)
-                line[k] = sign === "-" ? { ...line[k]!, color: DELFG, background: DELWD } : { ...line[k]!, background: ADDWD }
+                line[k] = { ...line[k]!, background: sign === "-" ? DELWD : ADDWD }
         }
         last = token
         kind = sign
