@@ -8,7 +8,7 @@
     terminal board, shared by both): its id, its label (prefixed by a glyph of a single column), and the
     keystrokes it sends to the agent tool, where "\n" stands for the Enter key  */
 export type ChatButton = {
-    id:    "exit" | "esc" | "reboot" | "research" | "edit" | "grill" | "condense" | "estimate" | "draft",
+    id:    "exit" | "esc" | "reboot" | "research" | "edit" | "grill" | "lint" | "condense" | "estimate" | "draft",
     label: string,
     keys:  string
 }
@@ -21,6 +21,7 @@ export const chatButtons: ChatButton[] = [
     { id: "research", label: "⌕ RESEARCH", keys: "/ase-task-research --refine\n" },
     { id: "edit",     label: "✎ EDIT",     keys: "/ase-task-edit --quiet --interactive\n" },
     { id: "grill",    label: "⁇ GRILL",    keys: "/ase-task-grill --until MUST --force\n" },
+    { id: "lint",     label: "✓ LINT",     keys: "/ase-task-lint\n" },
     { id: "condense", label: "⇲ CONDENSE", keys: "/ase-task-condense\n" },
     { id: "estimate", label: "≈ ESTIMATE", keys: "/ase-task-estimate --force\n" },
     { id: "draft",    label: "▶ DRAFT",    keys: "/ase-task-implement --draft\n" }

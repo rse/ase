@@ -10,6 +10,11 @@ ChangeLog
     which a later `ase-sync-reconcile -s SPEC -t CODE` would otherwise interpret, and clarifies them
     in it. It takes over the aspect `S10 COMPLETENESS`, which `ase-spec-lint` drops.
 
+-   FEATURE [code, docs]: Task Plan Linting
+    The new `ase-task-lint` skill, the `✓ LINT` task chat button, and the `ase agent linter` check a
+    task plan strictly internally for its format, consistency, redundancy, traceability, and more,
+    complementing `ase-task-grill`, and correct it, marking undecidable findings `[?]` for grilling.
+
 -   FEATURE [code, docs]: Task Plan Clearing
     The new `ase-task-clear` skill resets the checkboxes, the non-`grilled:` tags, the undelivered
     change set attachments, the proof ledger, and a non-implementable status of a task plan, so

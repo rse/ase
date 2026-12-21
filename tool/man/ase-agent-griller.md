@@ -442,7 +442,7 @@ $ ase task assign FOO-42 griller
 ## SEE ALSO
 
 `ase`(1), `ase-agent`(1), `ase-agent-rebooter`(1),
-`ase-agent-condenser`(1), `ase-agent-researcher`(1),
+`ase-agent-condenser`(1), `ase-agent-linter`(1), `ase-agent-researcher`(1),
 `ase-agent-implementer`(1), `ase-agent-qualifier`(1),
 `ase-agent-integrator`(1), `ase-agent-editor`(1), `ase-agent-estimator`(1),
 `ase-agent-adhoc`(1), `ase-agent-fleet`(1), `ase-agent-relay`(1),

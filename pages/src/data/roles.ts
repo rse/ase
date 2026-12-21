@@ -34,7 +34,7 @@ export const roles: Role[] = [
         skills: [
             "ase-spec-edit", "ase-spec-grill", "ase-spec-lint", "ase-spec-activate",
             "ase-sync-import", "ase-sync-reconcile", "ase-sync-export",
-            "ase-task-edit", "ase-task-grill", "ase-task-dissect", "ase-task-estimate",
+            "ase-task-edit", "ase-task-grill", "ase-task-lint", "ase-task-dissect", "ase-task-estimate",
             "ase-docs-distill", "ase-docs-proofread", "ase-docs-refine", "ase-meta-brainstorm"
         ]
     },

@@ -178,6 +178,8 @@ const initConfig = (tool: string, lifecycle: string): string => [
         parallel:       1               # maximum number of tasks processed in parallel
     griller:                            # grill the plan with grounded, auto-chosen answers
         parallel:       1               # maximum number of tasks processed in parallel
+    linter:                             # lint the plan with auto-applied corrections
+        parallel:       1               # maximum number of tasks processed in parallel
     researcher:                         # research and ground the plan content
         mode:           phase           # "phase" (assigned tasks) or "request" (on request)
         parallel:       1               # maximum number of tasks processed in parallel

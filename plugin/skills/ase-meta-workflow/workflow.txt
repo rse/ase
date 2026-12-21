@@ -93,6 +93,8 @@ TASK                -> ase-task-edit
 ase-task-edit       -> TASK
 TASK                -> ase-task-grill
 ase-task-grill      -> TASK
+TASK                -> ase-task-lint
+ase-task-lint       -> TASK
 TASK                -> ase-task-condense
 ase-task-condense   -> TASK
 TASK                -> ase-task-dissect

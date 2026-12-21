@@ -81,6 +81,7 @@ export const skillGroups: SkillGroup[] = [
             "ase-task-id",
             "ase-task-edit",
             "ase-task-grill",
+            "ase-task-lint",
             "ase-task-research",
             "ase-task-estimate",
             "ase-task-reboot",
@@ -149,7 +150,7 @@ const subGroups: Record<string, SkillGroup[]> = {
     task: [
         { label: "TASK: MANAGE",   skills: [ "ase-task-list", "ase-task-rename", "ase-task-delete" ] },
         { label: "TASK: HANDLE",   skills: [ "ase-task-id", "ase-task-status", "ase-task-assign", "ase-task-file" ] },
-        { label: "TASK: EDIT",     skills: [ "ase-task-edit", "ase-task-view", "ase-task-grill", "ase-task-research",
+        { label: "TASK: EDIT",     skills: [ "ase-task-edit", "ase-task-view", "ase-task-grill", "ase-task-lint", "ase-task-research",
             "ase-task-estimate", "ase-task-reboot", "ase-task-clear", "ase-task-condense", "ase-task-dissect" ] },
         { label: "TASK: EXECUTE",  skills: [ "ase-task-implement", "ase-task-prove", "ase-task-integrate" ] }
     ]

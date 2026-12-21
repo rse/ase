@@ -51,7 +51,7 @@ Roles
 
 | Role | Main Skills | Entry Points |
 | ---- | ----------- | ------------ |
-| *Requirements Engineer* | `ase-spec-edit`, `ase-spec-lint`, `ase-spec-activate`, `ase-sync-import`, `ase-sync-reconcile`, `ase-sync-export`, `ase-task-edit`, `ase-task-grill`, `ase-task-dissect`, `ase-task-estimate`, `ase-docs-distill`, `ase-docs-proofread`, `ase-docs-refine`, `ase-meta-brainstorm` | browser-based task board with its task chat, terminal |
+| *Requirements Engineer* | `ase-spec-edit`, `ase-spec-grill`, `ase-spec-lint`, `ase-spec-activate`, `ase-sync-import`, `ase-sync-reconcile`, `ase-sync-export`, `ase-task-edit`, `ase-task-grill`, `ase-task-lint`, `ase-task-dissect`, `ase-task-estimate`, `ase-docs-distill`, `ase-docs-proofread`, `ase-docs-refine`, `ase-meta-brainstorm` | browser-based task board with its task chat, terminal |
 | *Software Architect* | `ase-arch-analyze`, `ase-arch-discover`, `ase-meta-evaluate`, `ase-meta-diaboli`, `ase-meta-steelman`, `ase-meta-quorum`, `ase-task-research`, `ase-code-insight`, `ase-code-explain`, `ase-code-triage`, `ase-repo-review` | terminal, browser-based task board |
 | *Software Developer* | `ase-code-edit`, `ase-code-analyze`, `ase-code-lint`, `ase-task-implement`, `ase-task-prove`, `ase-task-integrate`, `ase-repo-stage`, `ase-repo-commit`, `ase-repo-merge`, `ase-repo-resolve`, `ase-repo-dissect` | terminal, autonomous agents |
 
@@ -117,6 +117,13 @@ see whether **ASE** is right for you:
   essential aspect of it until you and the agent reach a shared
   understanding and no open decisions remain?
   &rarr; [`/ase-task-grill`](plugin/skills/ase-task-grill/help.md)
+  `hello`
+
+- **Plan Linting**:
+  You have a task plan, but want it checked for its internal consistency
+  and coherence, like contradictions, drifting terminology, and
+  requirements neither realized nor confirmed, and want it corrected?
+  &rarr; [`/ase-task-lint`](plugin/skills/ase-task-lint/help.md)
   `hello`
 
 - **Implementation Drafts**:

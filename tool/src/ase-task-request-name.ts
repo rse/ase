@@ -12,7 +12,8 @@ export const REQUEST_NAME_RE = /^(?!.*-(?:running|failed)$)[a-z][a-z0-9-]*$/
 
 /*  the kinds of the built-in agents, whose tags "ase-agent-<kind>" no request may take  */
 export const REQUEST_NAME_RESERVED = [
-    "rebooter", "condenser", "griller", "implementer", "qualifier", "integrator", "editor", "estimator", "researcher"
+    "rebooter", "condenser", "griller", "linter", "implementer", "qualifier", "integrator", "editor", "estimator",
+    "researcher"
 ]
 
 /*  why a request name is invalid, else null  */

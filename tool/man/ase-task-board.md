@@ -325,7 +325,8 @@ the running turn), and `⏻ EXIT` sends `/exit`, `↻ REBOOT`
 sends `/ase-task-reboot --ground`, `⌕ RESEARCH` sends
 `/ase-task-research --refine`, `✎ EDIT` sends
 `/ase-task-edit --quiet --interactive`, `⁇ GRILL` sends
-`/ase-task-grill --until MUST --force`, `⇲ CONDENSE` sends
+`/ase-task-grill --until MUST --force`, `✓ LINT` sends
+`/ase-task-lint`, `⇲ CONDENSE` sends
 `/ase-task-condense`, `≈ ESTIMATE` sends `/ase-task-estimate --force`, and
 `▶ DRAFT` sends `/ase-task-implement --draft`, each followed by `Enter`.
 Buttons not fitting into the width of the chat are left out for an
