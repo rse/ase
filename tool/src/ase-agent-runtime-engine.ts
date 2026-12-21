@@ -15,6 +15,7 @@ import type { Identity }            from "./ase-agent-runtime-defined.js"
 import { DefinedPhaseAgent, DefinedRequestAgent } from "./ase-agent-runtime-delegate.js"
 import type { AgentRelayClient }    from "./ase-agent-relay-client.js"
 import { definitionOptions }        from "./ase-agent-definition-schema.js"
+import { builtinKinds, discoverKinds } from "./ase-agent-definition-loader.js"
 import type { AgentKind, DefinitionKind } from "./ase-agent-definition-loader.js"
 import { resolveDefinition }        from "./ase-agent-definition-core.js"
 import type { ResolvedDefinition }  from "./ase-agent-definition-core.js"
@@ -224,3 +225,24 @@ export default class AgentAdhoc extends DefinedAgent {
     }
 }
 
+/*  the names of the commands of "ase agent", which no definition kind can take  */
+export const RESERVED_KINDS = [ "adhoc", "relay", "fleet" ]
+
+/*  the available agent kinds, each with the creation of a fresh agent: the built-in kinds (each
+    the agent of its declarative definitions) and the ad-hoc kind  */
+export const agentKinds = (log: Log): Map<string, () => DefinedAgent> =>
+    new Map<string, () => DefinedAgent>([
+        ...builtinKinds.map((spec) => () => new AgentBuiltin(log, spec)),
+        () => new AgentAdhoc(log)
+    ].map((create) => [ create().kind, create ]))
+
+/*  the available agent kinds including the definition kinds of the user and the project (see
+    "discoverKinds"), where a definition kind replaces a built-in kind  */
+export const agentKindsDiscovered = (log: Log): Map<string, () => DefinedAgent> => {
+    const kinds = agentKinds(log)
+    for (const spec of discoverKinds(log, RESERVED_KINDS)) {
+        const shadows = kinds.has(spec.kind)
+        kinds.set(spec.kind, () => new AgentOfDefinition(log, spec, shadows))
+    }
+    return kinds
+}
