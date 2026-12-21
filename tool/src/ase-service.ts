@@ -28,7 +28,7 @@ import { ErrorCode }                     from "@modelcontextprotocol/sdk/types.j
 import { ConfigMCP }                     from "./ase-config.js"
 import { Config }                        from "./ase-config-core.js"
 import { configSchema }                  from "./ase-config-schema.js"
-import { ensureAseGitignore }            from "./ase-config-scope.js"
+import { ensureAseGitignore, gitProjectRoot } from "./ase-config-scope.js"
 import type Log                          from "./ase-lib-log.js"
 import { isLogLevel }                    from "./ase-lib-log.js"
 import type { LogLevel }                 from "./ase-lib-log.js"
@@ -180,7 +180,7 @@ export const loadServiceContext = (log: Log): Context => {
     svc.read()
 
     /*  determine project id  */
-    const projectId = (cfg.get("project.id") as string | null | undefined) || Task.projectIdOf(Task.projectRoot())
+    const projectId = (cfg.get("project.id") as string | null | undefined) || Task.projectIdOf(gitProjectRoot() ?? process.cwd())
 
     /*  determine service port and token  */
     const port      = (svc.get("port")       as number | null | undefined) ?? null
@@ -504,7 +504,7 @@ export default class ServiceCommand {
         })
 
         /*  establish the usage tracker of the AI usage accounting (and the OTLP ingress)  */
-        const usage = new UsageTracker(this.log, Task.projectRoot(), ctx.projectId, ctx.aseDir, () => {
+        const usage = new UsageTracker(this.log, gitProjectRoot() ?? process.cwd(), ctx.projectId, ctx.aseDir, () => {
             lastActivity = Date.now()
         })
 

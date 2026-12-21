@@ -14,7 +14,9 @@ import lockfile                                     from "proper-lockfile"
 
 import type Log                                     from "./ase-lib-log.js"
 import type { ScopeTerm, Scope }                    from "./ase-config-scope.js"
-import { projectRoot, userConfigDir, userStateDir, withOverride } from "./ase-config-scope.js"
+import {
+    projectRoot, gitToplevel, userConfigDir, userStateDir, withOverride
+}                                                   from "./ase-config-scope.js"
 import {
     projectClassificationPresets,
     configWritableScopes,
@@ -116,8 +118,11 @@ export class Config {
         else if (term.kind === "override")
             return path.join(userConfigDir(), "override.yaml")
         else if (term.kind === "project") {
-            const rel   = path.join(".ase", `${name}.yaml`)
-            const root  = projectRoot() ?? process.cwd()
+            const rel  = path.join(".ase", `${name}.yaml`)
+            const top  = gitToplevel()
+            const root = projectRoot() ?? process.cwd()
+            if (top !== null && top !== root)
+                return path.join(root, rel)
             const found = this.findUpward(process.cwd(), root, rel)
             return found ?? path.join(root, rel)
         }

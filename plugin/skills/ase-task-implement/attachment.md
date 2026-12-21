@@ -71,10 +71,12 @@ never passes through the context.
     `ase-task-integrate`, so it is *not* re-applied, and the change set
     of this run starts afresh at the source commit and replaces it
     below. Re-establish it in the worktree by running the commands
-    `ase task attachment get -o "<work-dir/>.diff" "<ase-task-id/>" '<attachment-type/>'`
+    `cd "<origin-dir/>" && ase task attachment get -o "<work-dir/>.diff" "<ase-task-id/>" '<attachment-type/>'`
     and `git -C "<work-dir/>" apply --3way "<work-dir/>.diff"` (each
-    taken exactly as given). If the `ase` command fails (e.g. in an
-    older ASE version), instead fetch the payload via the
+    taken exactly as given; the `cd` is mandatory, as the `ase` CLI
+    resolves the task store from its working directory, which inside
+    <work-dir/> is a throw-away store). If the `ase` command fails (e.g.
+    in an older ASE version), instead fetch the payload via the
     `ase_task_attachment(id: "<ase-task-id/>", type:
     "<attachment-type/>")` tool of the `ase` MCP server, whose `text`
     output field is the payload *verbatim*, and apply it *verbatim*.
@@ -101,12 +103,16 @@ key of the attachment never falls behind the one of the frontmatter:
 run the commands
 `git -C "<work-dir/>" diff --cached --no-color --binary --output="<work-dir/>.diff" HEAD`
 and
-`ase task attachment set -d "base <source-commit/>" "<ase-task-id/>" '<attachment-type/>' "<work-dir/>.diff"`
-(each taken exactly as given), which replaces an existing attachment
+`cd "<origin-dir/>" && ase task attachment set -d "base <source-commit/>" "<ase-task-id/>" '<attachment-type/>' "<work-dir/>.diff"`
+(each taken exactly as given; the `cd` is mandatory, as the `ase` CLI
+resolves the task store from its working directory, which inside
+<work-dir/> is a throw-away store), which replaces an existing attachment
 block of this `Type` in place (keeping its `Created` key) or appends a
 new one, and stamps its `Modified` key. If the `ase` command fails
-(e.g. in an older ASE version), instead read the diff file and call the
-`ase_task_edit(id: "<ase-task-id/>", attach: [ { type:
+(e.g. in an older ASE version), or if a subsequent
+`ase_task_load(id: "<ase-task-id/>")` fails or does not show an
+attachment block with the `Type` key value <attachment-type/>, instead
+read the diff file and call the `ase_task_edit(id: "<ase-task-id/>", attach: [ { type:
 "<attachment-type/>", desc: "base <source-commit/>", data: "<diff/>" }
 ])` tool of the `ase` MCP server, with <diff/> being the content of the
 diff file *verbatim*. If this fails, too, the change set was *not*

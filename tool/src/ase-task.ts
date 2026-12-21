@@ -10,7 +10,7 @@ import { DateTime }                                       from "luxon"
 import type Log                                           from "./ase-lib-log.js"
 import { Config, sessionState }                           from "./ase-config-core.js"
 import { configSchema }                                   from "./ase-config-schema.js"
-import { projectIdOf }                                    from "./ase-config-scope.js"
+import { projectIdOf, gitToplevel }                       from "./ase-config-scope.js"
 import * as API                                           from "./ase-task-store-plugin-api.js"
 import * as Core                                          from "./ase-task-store-core.js"
 import * as TaskFormat                                    from "./ase-task-format.js"
@@ -58,9 +58,11 @@ export class Task {
             throw new Error("task: session must match [A-Za-z0-9_-]+")
     }
 
-    /*  determine the project root (see "TaskStoreConnect.projectRoot")  */
+    /*  determine the working-tree root (unredirected, so file operations
+        such as "ase artifact" and "ase spec" inside a temporary worktree
+        continue to inspect that worktree's files)  */
     static projectRoot (): string {
-        return TaskStoreConnect.projectRoot()
+        return gitToplevel() ?? process.cwd()
     }
 
     /*  derive the fallback project id from a project root
@@ -375,7 +377,7 @@ export class Task {
         }
         if (renamed !== null) {
             const Usage = await import("./ase-service-otel-common.js")
-            await Usage.renameRemote(Task.projectRoot(), oldId, newId).catch((err: unknown) => {
+            await Usage.renameRemote(TaskStoreConnect.projectRoot(), oldId, newId).catch((err: unknown) => {
                 log.write("warning", `task: failed to report rename of "${oldId}" to "${newId}" to the ASE service: ` +
                     `${err instanceof Error ? err.message : String(err)}`)
             })

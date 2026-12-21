@@ -43,26 +43,77 @@ const parseScopeTerm = (value: string): ScopeTerm => {
         "(expected: \"user\", \"project\", \"task:<id>\", or \"session:<id>\")")
 }
 
-/*  determine the Git top-level directory, if inside a Git repository;
-    cached per working directory ("" ≡ not inside a Git working tree), as
-    each determination spawns a Git subprocess and the Git context can
-    change over the lifetime of the long-running ASE service  */
-const gitToplevelCache = new LRUCache<string, string>({ max: 4, ttl: 2 * 1000 })
-const gitToplevel = (): string | null => {
-    const cwd    = process.cwd()
-    const cached = gitToplevelCache.get(cwd)
-    if (cached !== undefined)
-        return cached === "" ? null : cached
-    let top = ""
+/*  if <top> is a temporary ASE worktree "<host>/.ase/worktree/.temp/<id>"
+    belonging to the same Git repository as <host>, return <host> so neither
+    configuration nor the task store ever targets a throw-away directory  */
+const tempWorktreeHost = (top: string, common: string, cwd: string): string | null => {
+    const p1 = path.dirname(top)
+    const p2 = path.dirname(p1)
+    const p3 = path.dirname(p2)
+    const p4 = path.dirname(p3)
+    if (path.basename(p1) !== ".temp"
+        || path.basename(p2) !== "worktree"
+        || path.basename(p3) !== ".ase"
+        || p4 === p3)
+        return null
+    const commonDir = path.resolve(cwd, common)
+    if (path.basename(commonDir) === ".git" && path.dirname(commonDir) === path.resolve(p4))
+        return p4
     try {
-        top = execaSync("git", [ "rev-parse", "--show-toplevel" ], { stderr: "ignore" }).stdout.trim()
+        const out = execaSync("git", [ "rev-parse", "--git-common-dir" ],
+            { cwd: p4, stderr: "ignore" }).stdout.trim()
+        if (out !== "") {
+            const hostCommon = path.resolve(p4, out)
+            if (hostCommon === commonDir
+                || fs.realpathSync(hostCommon) === fs.realpathSync(commonDir))
+                return p4
+        }
+    }
+    catch {
+        /*  host directory is not a Git working tree (or realpath failed)  */
+    }
+    return null
+}
+
+/*  determine both the actual Git top-level directory and the owning project
+    root (resolving a temporary ASE worktree "<host>/.ase/worktree/.temp/<id>"
+    to "<host>"), cached per working directory (false ≡ not inside a Git working
+    tree), as each determination spawns a Git subprocess and the Git context
+    can change over the lifetime of the long-running ASE service  */
+type GitDirs = { top: string, root: string }
+const gitDirsCache = new LRUCache<string, GitDirs | false>({ max: 4, ttl: 2 * 1000 })
+const gitDirs = (): GitDirs | null => {
+    const cwd    = process.cwd()
+    const cached = gitDirsCache.get(cwd)
+    if (cached !== undefined)
+        return cached === false ? null : cached
+    let entry: GitDirs | false = false
+    try {
+        const [ top = "", common = "" ] = execaSync("git",
+            [ "rev-parse", "--show-toplevel", "--git-common-dir" ],
+            { stderr: "ignore" }).stdout.trim().split(/\r?\n/)
+        if (top !== "")
+            entry = {
+                top,
+                root: (common !== "" ? tempWorktreeHost(top, common, cwd) : null) ?? top
+            }
     }
     catch {
         /*  not inside a Git working tree  */
     }
-    gitToplevelCache.set(cwd, top)
-    return top === "" ? null : top
+    gitDirsCache.set(cwd, entry)
+    return entry === false ? null : entry
 }
+
+/*  determine the actual Git top-level directory (unredirected, for file
+    operations inside a temporary worktree)  */
+export const gitToplevel = (): string | null =>
+    gitDirs()?.top ?? null
+
+/*  determine the Git project root directory (resolving temporary ASE
+    worktrees to their owning working copy, for configuration and task store)  */
+export const gitProjectRoot = (): string | null =>
+    gitDirs()?.root ?? null
 
 /*  resolve a directory override of an environment variable (or null if unset or empty)  */
 const envDir = (name: string): string | null => {
@@ -155,7 +206,7 @@ export const ensureAseGitignore = (aseDir: string): void => {
     above cwd which carries a ".ase" directory (excluding the home
     directory, where a stale "~/.ase" of older ASE versions may exist)  */
 export const projectRoot = (): string | null => {
-    const top = gitToplevel()
+    const top = gitProjectRoot()
     if (top !== null)
         return top
     let dir = fs.realpathSync(process.cwd())
