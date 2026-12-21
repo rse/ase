@@ -600,6 +600,10 @@ empty <todo-what/> or <todo-how/> renders as `(none)`:
     Use `/ase-sync-reconcile -s SPEC` to propagate the specification changes into the remaining artifact kinds, and `/ase-sync-export` to re-materialize the derived export files.
     </ase-tpl-hint>
 
+    <ase-tpl-hint level="normal">
+    Use `/ase-spec-grill` before reconciling the code to the specification, to clarify the open points it would otherwise have to interpret.
+    </ase-tpl-hint>
+
     <ase-tpl-hint level="verbose">
     Use `/ase-spec-edit --grill` to stress-test the query first, `--verify none` to skip the validation of the specification afterwards, and `--loop` to chain several edits.
     </ase-tpl-hint>

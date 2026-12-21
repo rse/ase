@@ -34,8 +34,8 @@ artifacts; substantial changes are deferred to `ase-spec-edit`.
 The skill is both user-callable and model-callable: the model invokes it
 *automatically* whenever the user wants to work with the specification
 files without invoking a dedicated specification skill. It works in
-tandem with `ase-spec-edit`, `ase-sync-import`, and `ase-sync-reconcile`,
-which include the format contract themselves and hence activate the
+tandem with `ase-spec-edit`, `ase-spec-grill`, `ase-sync-import`, and
+`ase-sync-reconcile`, which include the format contract themselves and hence activate the
 know-how implicitly, with `ase-spec-lint`, which hands it to its
 sub-agents, and with `ase-sync-export`, which needs no know-how at all
 -- their own procedures take precedence whenever they run.

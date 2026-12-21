@@ -24,6 +24,7 @@
 ⎈   **SPECIFICATION**
 ○   `ase-spec-activate`:   Activate Specification Know-How
 ○   `ase-spec-edit`:       Edit Specification
+○   `ase-spec-grill`:      Iteratively Grill a Specification
 ○   `ase-spec-lint`:       Lint Specification
 
 ⎈   **CODING**

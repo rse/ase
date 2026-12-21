@@ -42,8 +42,8 @@ the user is not prompted for it, if it is one of the following:
   directory (e.g., the meta files included by the skills);
 
 - a file edit (tool `Edit`) while one of the edit-capable skills
-  `ase-code-lint`, `ase-spec-lint`, `ase-docs-shorten`, `ase-docs-refine`, or
-  `ase-docs-proofread` is recorded as active in the internal session
+  `ase-code-lint`, `ase-spec-lint`, `ase-spec-grill`, `ase-docs-shorten`,
+  `ase-docs-refine`, or `ase-docs-proofread` is recorded as active in the internal session
   state of the session.
 
 Beforehand, it denies the invocation (with the reason fed back to the

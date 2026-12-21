@@ -11,9 +11,9 @@ description: >
     "specification" says, wants to "look up", "query", "check", or
     "explain" specification content, or wants a small ad-hoc change to
     it -- and no dedicated specification skill (`ase-spec-edit`,
-    `ase-spec-lint`, `ase-sync-import`, `ase-sync-reconcile`,
-    `ase-sync-export`) is invoked, as those activate the know-how
-    implicitly or need none.
+    `ase-spec-grill`, `ase-spec-lint`, `ase-sync-import`,
+    `ase-sync-reconcile`, `ase-sync-export`) is invoked, as those
+    activate the know-how implicitly or need none.
 user-invocable: true
 disable-model-invocation: false
 effort: medium
@@ -204,7 +204,8 @@ of any dedicated specification skill:
     user to `/ase-spec-edit` instead of applying it ad-hoc.
 
 -   **Tandem**: The dedicated specification skills `ase-spec-edit`,
-    `ase-sync-import`, and `ase-sync-reconcile` include the format
+    `ase-spec-grill`, `ase-sync-import`, and `ase-sync-reconcile`
+    include the format
     contract themselves and activate the know-how *implicitly*,
     `ase-spec-lint` hands it to its sub-agents, and `ase-sync-export`
     needs no know-how at all. Whenever one of them is

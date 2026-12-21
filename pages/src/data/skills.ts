@@ -52,6 +52,7 @@ export const skillGroups: SkillGroup[] = [
             "ase-code-lint",
             "ase-code-triage",
             "ase-spec-lint",
+            "ase-spec-grill",
             "ase-docs-shorten",
             "ase-docs-refine",
             "ase-docs-proofread",

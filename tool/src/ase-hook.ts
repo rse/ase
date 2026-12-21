@@ -956,7 +956,7 @@ export default class HookCommand {
 
     /*  the edit-capable skills whose active state lets the pre-tool-use
         hook auto-approve subsequent "Edit" invocations  */
-    private editCapableSkills = [ "ase-code-lint", "ase-spec-lint", "ase-docs-shorten", "ase-docs-refine", "ase-docs-proofread" ]
+    private editCapableSkills = [ "ase-code-lint", "ase-spec-lint", "ase-spec-grill", "ase-docs-shorten", "ase-docs-refine", "ase-docs-proofread" ]
 
     /*  pick the tool name and the inspected tool input fields from the parsed hook
         input (whose field names and value shapes differ between the tools)  */

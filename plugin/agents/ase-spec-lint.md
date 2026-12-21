@@ -19,7 +19,7 @@ Workflow
     It consists of the following labeled lines:
 
     -   `ASPECTS:` the comma-separated *aspect set* <aspects/> (a
-        non-empty subset of the aspect ids `S01`...`S10`).
+        non-empty subset of the aspect ids `S01`...`S09`).
     -   `FILES:` the space-separated specification files <files/> to
         check, where all problems have to be located.
     -   `CORPUS:` the space-separated files <corpus/> of the *entire*
@@ -38,7 +38,7 @@ Workflow
     **SPECIFYING TENETS**. Then use the `Read` tool to read all files of
     <files/>.
 
-    If <aspects/> contains any of the *model-wide* aspects `S07`...`S10`,
+    If <aspects/> contains any of the *model-wide* aspects `S07`...`S09`,
     additionally read *all* files of <corpus/>, as these aspects can be
     judged on the entire specification model only. Otherwise, read only
     those files of <corpus/> which are needed to really comprehend
@@ -58,7 +58,7 @@ Workflow
 
 3.  Set <problems/> to empty.
     Then check the read specification for the following aspects (each
-    aspect is uniquely identified by its `aspect` id `S01 - XXX`...`S10
+    aspect is uniquely identified by its `aspect` id `S01 - XXX`...`S09
     - XXX`), but *strictly limited* to those aspects whose id is
     contained in the aspect set <aspects/> -- all other aspects are
     *not* checked and their problems are *never* reported:
@@ -153,20 +153,11 @@ Workflow
         (its `referenced` and `coverage` fields) but which no object
         references.
 
-    -   **S10 - COMPLETENESS** (model-wide):
-        Check whether the specification is *sufficient for an
-        implementation*, i.e. whether an implementer could realize it
-        without having to guess.
+    Whether the specification is *sufficient for an implementation*
+    is *not* checked here, as the `ase-spec-grill` skill clarifies such
+    open points interactively with the user.
 
-        Especially, check for open ends (e.g. "TBD", "TODO", "to be
-        defined", open questions), objects without any description,
-        missing error and edge cases, missing attributes, types, or
-        value constraints of data, missing inputs and outputs of
-        interfaces, non-functional requirements without a concrete
-        threshold, and terms used but nowhere defined. Report only
-        *material* gaps -- not every conceivable detail.
-
-    For the gap-filling aspects `S09` and `S10`, propose a *best-guess*
+    For the gap-filling aspect `S09`, propose a *best-guess*
     content which closes the gap, honoring the schema and the
     surrounding specification content, and explicitly state in the WHY
     part that the proposed content is a *best guess* to be reviewed.
@@ -176,9 +167,7 @@ Workflow
     across many objects. `S03`, `S05`, `S06`, and `S07` default to
     `MEDIUM`. `S04` defaults to `MEDIUM`, escalating to `HIGH` for a
     statement whose meaning is entirely undecidable. `S08` and `S09`
-    default to `HIGH`, as they let implementations diverge. `S10`
-    defaults to `MEDIUM`, escalating to `HIGH` for a gap blocking an
-    entire feature.
+    default to `HIGH`, as they let implementations diverge.
 
     Be conservative - only report clear, well-grounded issues
     that require an actual *specification change*. Think twice to avoid
@@ -192,7 +181,7 @@ Workflow
 
     For *each* found problem:
 
-    1.  Set <aspect/> to the identifier `S01 - XXX`...`S10 - XXX`,
+    1.  Set <aspect/> to the identifier `S01 - XXX`...`S09 - XXX`,
         indicating the aspect under which the problem was detected.
 
     2.  Set <severity/> to the string `LOW`, `MEDIUM`, or `HIGH`,

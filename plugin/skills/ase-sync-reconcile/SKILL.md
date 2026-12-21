@@ -343,6 +343,12 @@ Procedure
         </ase-tpl-hint>
         </if>
 
+        <if condition="<source/> contains `SPEC` and <target/> contains `CODE`">
+        <ase-tpl-hint level="normal">
+        Use `/ase-spec-grill` beforehand to clarify the open points of the specification persistently in the specification itself, so a reconciliation has nothing left to interpret.
+        </ase-tpl-hint>
+        </if>
+
         <ase-tpl-hint level="verbose">
         Use `/ase-sync-reconcile --bidirectional` to align target and source against *each other*, `--operation` to restrict the applied operations, `--dry` to preview the changes as a unified diff, and a trailing `<hint>` argument to narrow the reconciliation.
         </ase-tpl-hint>

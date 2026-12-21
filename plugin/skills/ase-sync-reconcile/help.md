@@ -134,6 +134,7 @@ specification as a unified diff, without applying it:
 
 ##  SEE ALSO
 
+[`ase-spec-grill`](../ase-spec-grill/help.md),
 [`ase-repo-changelog`](../ase-repo-changelog/help.md),
 [`ase-repo-agents`](../ase-repo-agents/help.md),
 [`ase-task-implement`](../ase-task-implement/help.md).

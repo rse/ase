@@ -3,8 +3,8 @@ name: ase-spec-lint
 argument-hint: "[--help|-h] [--auto|-a] [--severity|-S=(AUTO|LOW|MEDIUM|HIGH)] [--force|-f] [--include|-i=<aspect>[,...]] [--exclude|-e=<aspect>[,...]] [--staged] [--unstaged] [<spec-reference>]"
 description: >
     Lint the SpecBook-based specification (SPEC) for potential quality
-    problems: its syntax, its formatting, its statements, the logical
-    gaps of its model, and its completeness for an implementation.
+    problems: its syntax, its formatting, its statements, and the
+    internal consistency and logical coherence of its model.
     Use when the user wants to "lint" or "check" the "spec" or
     "specification".
 user-invocable: true
@@ -33,7 +33,7 @@ Lint Specification
 
 <expand name="getopt"
     arg1="ase-spec-lint"
-    arg2="--auto|-a --severity|-S=(AUTO|LOW|MEDIUM|HIGH) --force|-f --include|-i=(none|S01|S02|S03|S04|S05|S06|S07|S08|S09|S10)... --exclude|-e=(none|S01|S02|S03|S04|S05|S06|S07|S08|S09|S10)... --staged --unstaged">
+    arg2="--auto|-a --severity|-S=(AUTO|LOW|MEDIUM|HIGH) --force|-f --include|-i=(none|S01|S02|S03|S04|S05|S06|S07|S08|S09)... --exclude|-e=(none|S01|S02|S03|S04|S05|S06|S07|S08|S09)... --staged --unstaged">
     $ARGUMENTS
 </expand>
 
@@ -72,16 +72,16 @@ problems* related to a set of specification quality aspects.
     parse <getopt-option-include/> and <getopt-option-exclude/> as
     comma-separated token lists, silently dropping the `none` sentinel
     and any empty token. If a token <token/> is *not* one of the aspect
-    ids `S01`...`S10`, only output the following <template/> and then
+    ids `S01`...`S09`, only output the following <template/> and then
     *STOP* the entire flow (do not perform any further steps):
 
     <template>
     ⧉ **ASE**: ✪ skill: **ase-spec-lint**, ▶ ERROR: invalid aspect id: **<token/>**
     </template>
 
-    Otherwise set <aspects/> to *all* ten aspect ids `S01`...`S10` if
+    Otherwise set <aspects/> to *all* nine aspect ids `S01`...`S09` if
     both lists are empty, to the *include* list if only it is non-empty,
-    to all ten *minus* the *exclude* list if only it is non-empty, and
+    to all nine *minus* the *exclude* list if only it is non-empty, and
     to the *include* list *minus* the *exclude* list if both are
     non-empty. If the resulting <aspects/> is *empty*, only output the
     following <template/> and then *STOP* the entire flow (do not
@@ -93,7 +93,7 @@ problems* related to a set of specification quality aspects.
 
     Then split <aspects/> into the *per-file* aspects <file-aspects/>
     (those of `S01`...`S06`) and the *model-wide* aspects
-    <model-aspects/> (those of `S07`...`S10`), as the latter can be
+    <model-aspects/> (those of `S07`...`S09`), as the latter can be
     judged on the entire specification model only.
 
     Then, use the following <template/> to give a hint on this step:
@@ -325,7 +325,7 @@ problems* related to a set of specification quality aspects.
 
     Use the following <template/> to output a summary of the detected
     problems in <problems/> (if any were found), in the original aspect
-    ordering `S01 - XXX`...`S10 - XXX`.
+    ordering `S01 - XXX`...`S09 - XXX`.
 
     <template>
     ⧉ **ASE**: **LINT SUMMARY**:
@@ -397,8 +397,8 @@ problems* related to a set of specification quality aspects.
             Set <anchor/>      to `` `<anchor-file/>`:<anchor-line/> ``, where
             <anchor-file/> is the `file` and <anchor-line/> the `line` field of <item/>.
             Set <change-set/>  to the `change-set`  field of <item/>.
-            Set <gap/> to `true` if <aspect/> starts with `S09` or
-            `S10` (a *gap-filling* best-guess correction), and to
+            Set <gap/> to `true` if <aspect/> starts with `S09`
+            (a *gap-filling* best-guess correction), and to
             `false` otherwise.
 
         2.  Set <context></context> (set to empty).

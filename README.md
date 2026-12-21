@@ -239,10 +239,17 @@ see whether **ASE** is right for you:
 
 - **Specification Linting**:
   You want your SpecBook-based specification checked for syntax and
-  formatting problems, weak statements, logical gaps in its model, and
-  open ends which would force an implementer to guess?
+  formatting problems, weak statements, contradictions, and logical gaps
+  in its model?
   &rarr; [`/ase-spec-lint`](plugin/skills/ase-spec-lint/help.md)
-  `-i S09,S10`
+  `-i S08,S09`
+
+- **Specification Grilling**:
+  You want to be interviewed about the open points of your SpecBook-based
+  specification, which a later reconciliation of the code would otherwise
+  have to interpret on its own, and have them clarified in it?
+  &rarr; [`/ase-spec-grill`](plugin/skills/ase-spec-grill/help.md)
+  `--ground`
 
 - **Artifact Reconciliation**:
   You want one set of artifacts (e.g. CODE, DOCS) automatically aligned

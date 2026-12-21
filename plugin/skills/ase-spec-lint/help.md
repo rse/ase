@@ -21,8 +21,10 @@
 The `ase-spec-lint` skill lints the *SpecBook*-based specification
 (SPEC) for *potential quality problems* related to a fixed set of
 specification quality aspects: from its syntax and formatting, over
-its individual statements, up to the logical gaps of its model and its
-completeness for an implementation. The investigation is dispatched to
+its individual statements, up to the internal consistency and logical
+coherence of its model. Whether the specification is sufficient for
+an implementation is clarified by `ase-spec-grill` instead. The
+investigation is dispatched to
 sub-agents (`ase:ase-spec-lint`) so that scanning details do not leak
 into the user-visible transcript.
 
@@ -38,16 +40,16 @@ diagnostics newly introduced by the corrections are reported in a
 *LINT VERIFICATION*. With `--auto`, the corrections causing them are
 reverted first.
 
-By default all ten specification quality aspects are checked. The
+By default all nine specification quality aspects are checked. The
 `--include` and `--exclude` options narrow this to an *effective aspect
 set*: with `--include` only, exactly the listed aspects are checked;
 with `--exclude` only, all aspects except the listed ones; with both,
 the included ones minus the excluded ones. An unknown aspect id, or a
 combination which cancels out to an empty set, aborts the skill with an
-error. The ten aspect ids are:
+error. The nine aspect ids are:
 
 ```text
-S01 SYNTAX      S04 AMBIGUITY     S07 REDUNDANCY    S10 COMPLETENESS
+S01 SYNTAX      S04 AMBIGUITY     S07 REDUNDANCY
 S02 FORMAT      S05 ATOMICITY     S08 CONSISTENCY
 S03 RATIONALE   S06 REALIZATION   S09 LOGIC
 ```
@@ -64,23 +66,21 @@ REDUNDANCY` check the statements against the *Specifying Tenets* of
 verifiable statements, atomic statements, intent instead of
 realization, and a single source of truth per fact.
 
-The *model-wide* aspects `S07 REDUNDANCY` up to `S10 COMPLETENESS` are
+The *model-wide* aspects `S07 REDUNDANCY` up to `S09 LOGIC` are
 judged on the *entire* specification, even if only parts of it are
 linted: `S08 CONSISTENCY` checks for contradictions and drifting
-terminology, `S09 LOGIC` for logical gaps in the specification model
-(like unreachable states or entities without any relationship), and
-`S10 COMPLETENESS` for open ends which would force an implementer to
-guess. As the corrections of `S09 LOGIC` and `S10 COMPLETENESS` fill
-gaps with *best-guess* content, they are proposed for review only and
-are *never* applied under `--auto`.
+terminology, and `S09 LOGIC` for logical gaps in the specification
+model (like unreachable states or entities without any relationship).
+As the corrections of `S09 LOGIC` fill gaps with *best-guess* content,
+they are proposed for review only and are *never* applied under
+`--auto`.
 
 ##  OPTIONS
 
 -   `--auto`|`-a`:
     Automatically apply every proposed correction without asking the
     user via the interactive dialog, except for the best-guess
-    corrections of the aspects `S09 LOGIC` and `S10 COMPLETENESS`,
-    which are only reported. A closing *LINT RESULT* table lists every
+    corrections of the aspect `S09 LOGIC`, which are only reported. A closing *LINT RESULT* table lists every
     problem with its outcome (`APPLIED`, `SKIPPED`, `FAILED`, or
     `REVERTED`, if the correction introduced new lint diagnostics).
 
@@ -106,12 +106,12 @@ are *never* applied under `--auto`.
 -   `--include`|`-i`=*aspect*[`,`...]:
     Restrict the checked specification quality aspects to the given
     comma-separated list of aspect ids (e.g. `S01,S02`). Without this
-    option, all ten aspects are checked.
+    option, all nine aspects are checked.
 
 -   `--exclude`|`-e`=*aspect*[`,`...]:
     Remove the given comma-separated list of aspect ids from the checked
     specification quality aspects. Applied *after* `--include`, so
-    `-i S09,S10 -e S10` checks `S09` only.
+    `-i S08,S09 -e S09` checks `S08` only.
 
 -   `--staged`:
     Restrict the linting to the specification files with *staged* Git
@@ -144,7 +144,7 @@ are *never* applied under `--auto`.
 ##  SCENARIOS
 
 -   You want your specification checked for specification quality problems
--   You want to know whether your specification is sufficient for an implementation
+-   You want contradictions and drifting terminology in your specification detected
 -   You want logical gaps in your specification model detected
 -   You want corrections proposed which you accept or reject one by one
 -   You want all mechanical corrections applied automatically
@@ -170,10 +170,10 @@ Lint the specification for its syntax and formatting only:
 ❯ /ase-spec-lint -i S01,S02
 ```
 
-Check the specification model for logical gaps and completeness only:
+Check the specification model for consistency and logical gaps only:
 
 ```text
-❯ /ase-spec-lint -i S09,S10
+❯ /ase-spec-lint -i S08,S09
 ```
 
 Lint the specification, reporting only `MEDIUM` and `HIGH` findings:
@@ -196,5 +196,5 @@ Lint only the hunks of the staged specification changes:
 
 ##  SEE ALSO
 
-[`ase-spec-edit`](../ase-spec-edit/help.md), [`ase-spec-activate`](../ase-spec-activate/help.md),
+[`ase-spec-edit`](../ase-spec-edit/help.md), [`ase-spec-grill`](../ase-spec-grill/help.md), [`ase-spec-activate`](../ase-spec-activate/help.md),
 [`ase-code-lint`](../ase-code-lint/help.md), [`ase-sync-export`](../ase-sync-export/help.md).

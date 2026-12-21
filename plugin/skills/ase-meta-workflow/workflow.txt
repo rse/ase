@@ -118,6 +118,8 @@ ase-task-rename     -> END
 ase-task-delete     -> END
 ase-sync-import     -> ARTIFACT
 ARTIFACT            -> ase-sync-export
+ARTIFACT            -> ase-spec-grill
+ase-spec-grill      -> ARTIFACT
 ARTIFACT            -> ase-sync-reconcile
 ase-sync-reconcile  -> ARTIFACT
 ARTIFACT            -> ase-repo-agents
