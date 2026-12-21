@@ -20,6 +20,11 @@ ChangeLog
     change set attachments, the proof ledger, and a non-implementable status of a task plan, so
     `ase-task-implement` can run on it again after a previous implementation was discarded.
 
+-   FEATURE [code, docs]: Grilling and Grounding for Reconciliation
+    `ase-sync-reconcile` no longer raises ad-hoc questions: it resolves the open points of the drift
+    best-effort and reports them as own decisions, asks them in regular grilling rounds under the
+    new `--grill`/`-g` (`--grill-auto`/`-a`, `-r`, `-u`, `-p`), and grounds itself via `--ground`/`-G`.
+
 -   IMPROVEMENT [code]: Leaner Task Skill Context
     The task lifecycle models moved to `ase-format-task-lifecycle.md`, the task loading, saving,
     and next-step macros to `ase-common-task-{io,next}.md`, each imported only where needed, and

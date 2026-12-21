@@ -1,6 +1,6 @@
 ---
 name: ase-sync-reconcile
-argument-hint: "[--help|-h] [--bidirectional|-b] [--operation|-o <op>[,...]] [--dry|-d] [--target|-t <target>[,...]] [--source|-s <source>[,...]] [<hint>]"
+argument-hint: "[--help|-h] [--bidirectional|-b] [--operation|-o <op>[,...]] [--dry|-d] [--target|-t <target>[,...]] [--source|-s <source>[,...]] [--grill|-g] [--grill-auto|-a] [--grill-rounds|-r <n>] [--grill-until|-u MUST|SHOULD|MAY] [--grill-perspective|-p <perspective>] [--ground|-G] [<hint>]"
 description: >
     Reconcile one set of artifact kinds (the target) to reflect the
     current state of another set of artifact kinds (the source), while
@@ -25,7 +25,7 @@ Reconcile Artifact Set to Artifact Set
 
 <expand name="getopt"
     arg1="ase-sync-reconcile"
-    arg2="--bidirectional|-b --operation|-o=(all|add|update|remove)... --dry|-d --target|-t=CODE,DOCS,INFR,OTHR --source|-s=AUTO">
+    arg2="--bidirectional|-b --operation|-o=(all|add|update|remove)... --dry|-d --target|-t=CODE,DOCS,INFR,OTHR --source|-s=AUTO --grill|-g --grill-auto|-a --grill-rounds|-r=1 --grill-until|-u=(MUST|SHOULD|MAY) --grill-perspective|-p= --ground|-G">
     $ARGUMENTS
 </expand>
 
@@ -44,9 +44,27 @@ artifacts and aligning the target artifacts accordingly:
 @${CLAUDE_SKILL_DIR}/../../meta/ase-tenets-reconciliation.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-tenets-refactoring.md
 @${CLAUDE_SKILL_DIR}/../../meta/ase-tenets-specifying.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-common-decision.md
 
 Procedure
 ---------
+
+This skill raises *no* ad-hoc questions: wherever the **ASE Tenets**
+demand to *surface* a gap or to *ask*, the open point is instead
+resolved in STEP 3 below -- through a grilling dialog under `--grill`,
+or best-effort on your own otherwise -- and every resolution taken on
+your own is reported for review at the end.
+
+<define name="meta-load">
+
+The definitions needed only by certain options are loaded *on demand*:
+unless already done earlier in the current skill run, use the `Read`
+tool to read the files <arg1/>, each with its file path formed by
+joining <ase-plugin-root/> and the file name with exactly *one* `/`
+separator, and honor their rules and definitions in the following.
+Do not output anything.
+
+</define>
 
 <flow>
 
@@ -65,7 +83,7 @@ Procedure
         processing the entire current skill:
 
         <template>
-        ⧉ **ASE**: ☻ skill: **ase-sync-reconcile**, ▶ ERROR: empty target artifact list
+        ⧉ **ASE**: ✪ skill: **ase-sync-reconcile**, ▶ ERROR: empty target artifact list
         </template>
 
         </if>
@@ -84,7 +102,7 @@ Procedure
         *STOP* processing the entire current skill:
 
         <template>
-        ⧉ **ASE**: ☻ skill: **ase-sync-reconcile**, ▶ ERROR: unknown or unsupported artifact kind: **<kind/>**
+        ⧉ **ASE**: ✪ skill: **ase-sync-reconcile**, ▶ ERROR: unknown or unsupported artifact kind: **<kind/>**
         </template>
 
     5.  <if condition="<getopt-option-bidirectional/> is not 'true'">
@@ -98,7 +116,7 @@ Procedure
         processing the entire current skill:
 
         <template>
-        ⧉ **ASE**: ☻ skill: **ase-sync-reconcile**, ▶ ERROR: empty source -- nothing to update from
+        ⧉ **ASE**: ✪ skill: **ase-sync-reconcile**, ▶ ERROR: empty source -- nothing to update from
         </template>
 
         </if>
@@ -114,14 +132,25 @@ Procedure
         immediately *STOP* processing the entire current skill:
 
         <template>
-        ⧉ **ASE**: ☻ skill: **ase-sync-reconcile**, ▶ ERROR: invalid `--operation` token: **<token/>**
+        ⧉ **ASE**: ✪ skill: **ase-sync-reconcile**, ▶ ERROR: invalid `--operation` token: **<token/>**
         </template>
 
         Set <operations/> to `add,update,remove` if `all` is in
         <getopt-option-operation/>, or to the given tokens otherwise.
         Do not output anything.
 
-    7.  Report the resolved target, source, and operations with the
+    7.  If <getopt-option-grill-auto/> is `true`, set
+        <getopt-option-grill>true</getopt-option-grill>, as
+        `--grill-auto` implies `--grill`. If
+        <getopt-option-grill-rounds/> is not a positive integer, only
+        output the following <template/> and then immediately *STOP*
+        processing the entire current skill:
+
+        <template>
+        ⧉ **ASE**: ✪ skill: **ase-sync-reconcile**, ▶ ERROR: invalid `--grill-rounds` value: **<getopt-option-grill-rounds/>**
+        </template>
+
+    8.  Report the resolved target, source, and operations with the
         following <template/>:
 
         <template>
@@ -130,11 +159,18 @@ Procedure
         ⧉ **ASE**: **OPERATIONS**: <operations/>
         </template>
 
+    9.  Start collecting the decisions taken on your own during the
+        entire skill run, especially the best-effort resolutions of
+        the open points in STEP 3:
+
+        <expand name="decision-collect" arg1="the hint"></expand>
+
     </step>
 
 2.  <step id="STEP 2: Resolve and Read Artifacts">
 
-    1.  Do not output anything in this STEP 2.
+    1.  Do not output anything in this STEP 2, except for the warning
+        of the grounding in item 5 below.
 
     2.  For all kinds in the union of <target/> and <source/> except
         `TASK` (if any), call the `ase_artifact_list(kind: [ ... ])`
@@ -166,9 +202,173 @@ Procedure
         previously resolved and build a precise understanding of the
         *current state* they represent.
 
+    5.  <if condition="<getopt-option-ground/> is equal `true`">
+
+        <expand name="meta-load"
+            arg1="`meta/ase-control-subagent.md` and `meta/ase-common-ground.md`"></expand>
+
+        Ground the reconciliation in the dimensions `WHAT HOW` only, as
+        it performs no verification beyond the SpecBook validation of
+        STEP 4:
+
+        <expand name="ground"
+            arg1="the reconciliation of the target kinds <target/> to the source kinds <source/> with the operations <operations/> and the hint <hint/>, based on the current state of the read artifacts"
+            arg2=""
+            arg3="WHAT HOW"></expand>
+
+        </if>
+
     </step>
 
-3.  <step id="STEP 3: Update Artifacts">
+3.  <step id="STEP 3: Resolve Open Points">
+
+    1.  Determine the *drift* between the read source and target
+        artifacts, restricted to <operations/>, and derive from it the
+        *open points* <open-points/>: every point where the source is
+        silent, ambiguous, or contradictory on something the target
+        needs, and every target content whose staleness cannot be
+        decided -- i.e. the gaps the **RECONCILIATION TENETS** demand to
+        surface. Give each open point its intended *resolution*, which
+        is initially the most conservative one (see item 3 below). Do
+        not output anything.
+
+    2.  <if condition="<getopt-option-grill/> is equal `true`">
+
+        Load the grilling and dialog definitions:
+
+        <expand name="meta-load"
+            arg1="`meta/ase-common-grill.md`, `meta/ase-dialog.md`, and `meta/ase-skill-boxed.md`"></expand>
+
+        Understand what "grilling" is about:
+
+        <expand name="grill-understanding"
+            arg1="the open points <open-points/> of the reconciliation of <target/> to <source/>"
+            arg2="<getopt-option-grill-perspective/>"
+            arg3="<getopt-option-ground/>"></expand>
+
+        Perform *at most* <getopt-option-grill-rounds/> grilling
+        *rounds*, numbered <m/> (1-<getopt-option-grill-rounds/>) -- the
+        round count is a *maximum* only, as every round can *stop* the
+        grilling *early*. Set <grill-auto/> to
+        <getopt-option-grill-auto/>. Do not output anything.
+
+        For each round:
+
+        1.  INITIALIZE: Explicitly start *from scratch* from *only* the
+            current <open-points/> with their resolutions and *forget*
+            all information gathered in previous rounds -- except the
+            grounding facts <ground-facts/>. Set <round-id/> to
+            `GRILLING ROUND <m/>/<getopt-option-grill-rounds/>` if
+            <getopt-option-grill-rounds/> is greater than 1, or to
+            `GRILLING` otherwise. Do not output anything.
+
+        2.  DETERMINE QUESTIONS:
+
+            <expand name="grill-questions"
+                arg1="<getopt-option-grill-until/>"
+                arg2="✪ skill: **ase-sync-reconcile**"
+                arg3="file paths, artifact kinds, identifiers, symbols, section headings, options, configuration keys, and literal values"
+                arg4="the source and target artifacts"
+                arg5="">
+                Raise questions *only* on the open points in
+                <open-points/>, where the current resolution of an open
+                point is its current decision state. Raise *no*
+                questions at all of focus area `REGRESSION` or
+                `CONFIRMATION`, as the reconciliation performs no
+                verification which could honor their decisions.
+                </expand>
+
+            If <grill-stop/> is `true`, skip the remaining items of this
+            round and all remaining rounds.
+
+        3.  INTERACTIVE DIALOG:
+
+            <if condition="<grill-auto/> is equal `true`">
+            Answer the questions without any dialog:
+
+            <expand name="grill-auto"
+                arg1="✪ skill: **ase-sync-reconcile**"></expand>
+
+            Treat <result/> as the combined free-text answers to all
+            questions of the round and continue with item 4 below.
+            </if>
+            <else>
+            Show the custom dialog of the expanded `custom-dialog`
+            definition (not the built-in <user-dialog-tool/> tool). The
+            dialog below carries the three fixed answer options
+            `AUTO GRILLING`, `SKIP GRILLING`, and `STOP SKILL`,
+            dispatched as follows:
+
+            -   If a <result/> is `AUTO GRILLING`, set
+                <grill-auto>true</grill-auto>, so all remaining rounds
+                are answered without any dialog, too, and answer the
+                questions of this round like under `--grill-auto`:
+
+                <expand name="grill-auto"
+                    arg1="✪ skill: **ase-sync-reconcile**"></expand>
+
+                Treat <result/> as the combined free-text answers to all
+                questions of the round and continue with item 4 below.
+
+            -   If a <result/> is `SKIP GRILLING` or `CANCEL`, ask no
+                further questions, continue with item 4 below (merging
+                the answers gathered so far), and then skip all
+                remaining rounds.
+
+            -   If a <result/> is `STOP SKILL`, first report the
+                collected decisions:
+
+                <expand name="decision-report"
+                    arg1="✪ skill: **ase-sync-reconcile**"></expand>
+
+                Then only output the following <template/> and then
+                immediately *STOP* processing the entire current skill:
+
+                <template>
+                ⧉ **ASE**: ✪ skill: **ase-sync-reconcile**, ▶ status: **reconciliation stopped**
+                </template>
+
+            Show a custom dialog. Its only answer options are the
+            three fixed ones, so the user normally answers all aspects
+            in *one* free-text reply:
+
+            <expand name="custom-dialog" arg1="--other">
+                <round-id/>: What is your (combined) answer to all (or a subset) of the above questions? (keywords or `nX` short responses are sufficient)
+                AUTO GRILLING: auto-choose the recommended answers of this and all remaining rounds
+                SKIP GRILLING: skip all remaining grilling and continue with the reconciliation
+                STOP SKILL: stop the entire skill immediately
+            </expand>
+
+            Dispatch `AUTO GRILLING`, `SKIP GRILLING`, `STOP SKILL`,
+            and `CANCEL` as defined above. Otherwise, strip any leading
+            `OTHER: ` prefix from <result/> and treat the remainder as
+            the combined free-text answers to all questions of the
+            round.
+            </else>
+
+        4.  MERGE ANSWERS: Merge all gathered answers in <result/> of
+            the round *exclusively* back into the resolutions of the
+            open points in <open-points/>, and mark every open point
+            answered this way as *decided*. Do not output anything.
+
+            <expand name="grill-short-responses"></expand>
+
+        </if>
+
+    3.  Resolve every open point of <open-points/> *not* marked as
+        *decided* -- all of them without `--grill`, and the unanswered
+        or not asked ones under `--grill` -- *best-effort* on your own,
+        without asking the user, by its most *conservative* and
+        *reversible* resolution: keep target content whose staleness
+        cannot be decided, and add nothing the source does not support.
+        Collect each such resolution in <decisions/>, regardless of the
+        *Relevant* condition of `decision-collect`, with the focus id of
+        its focus area, as it is the surfaced gap the **RECONCILIATION
+        TENETS** demand. Do not output anything.
+
+    </step>
+
+4.  <step id="STEP 4: Update Artifacts">
 
     1.  Internalize and honor the artifact-format conventions:
 
@@ -213,6 +413,10 @@ Procedure
         Keep changes as *surgical* as possible: change only what the
         input state actually requires, and do *not* rewrite unrelated
         parts of an output artifact.
+
+        Realize every open point of <open-points/> exactly by its
+        resolution from STEP 3, which already surfaced it: neither leave
+        it open nor ask the user about it.
 
         Restrict the update to the *operations* in <operations/>, on
         the level of both the content *inside* an output artifact and
@@ -327,7 +531,12 @@ Procedure
 
         </else>
 
-    7.  Finally, give the closing hints by expanding the following
+    7.  Report the collected decisions:
+
+        <expand name="decision-report"
+            arg1="✪ skill: **ase-sync-reconcile**"></expand>
+
+    8.  Finally, give the closing hints by expanding the following
         (which, depending on the configured <ase-guidance-level/>, may
         each expand into nothing and hence emit no output at all):
 
@@ -350,7 +559,7 @@ Procedure
         </if>
 
         <ase-tpl-hint level="verbose">
-        Use `/ase-sync-reconcile --bidirectional` to align target and source against *each other*, `--operation` to restrict the applied operations, `--dry` to preview the changes as a unified diff, and a trailing `<hint>` argument to narrow the reconciliation.
+        Use `/ase-sync-reconcile --bidirectional` to align target and source against *each other*, `--operation` to restrict the applied operations, `--dry` to preview the changes as a unified diff, `--grill` to decide the open points yourself, `--ground` to ground the reconciliation in facts, and a trailing `<hint>` argument to narrow the reconciliation.
         </ase-tpl-hint>
 
     </step>
