@@ -39,6 +39,10 @@ ChangeLog
     The diff of the task band of `ase-task-edit -i` colors its changed lines and words with the
     RGB colors of the regular Claude Code diffs instead of ANSI-256 colors, so recolorings apply.
 
+-   IMPROVEMENT [code]: No Banner after Compaction
+    The `ase hook session-start` no longer shows the ASE banner after a compaction of the session,
+    as it was already shown at its start, but still re-injects the ASE context into it.
+
 2.2.0 (2026-12-19)
 ------------------
 
