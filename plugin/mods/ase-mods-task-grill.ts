@@ -9,9 +9,10 @@
     alternative per line (wrapped lines indented) and rendering in red
     the answers picked in the prompt via "nX" short responses and the
     question selected in the prompt via the last standalone "n", and
-    rendering the "★" marker in red and the "⚑" marker in blue, resp. in red
-    on a picked or selected line (in the table and in the texts, but not
-    the titles, of the cards). In the latest table, questions and answers are
+    rendering the "★" and "◉" markers in red and the "⚑" marker in blue, resp. in
+    red on a picked or selected line (in the table and in the texts, but not
+    the titles, of the cards), where the "◉" prefixes of the questions are kept
+    in a column of their own. In the latest table, questions and answers are
     clickable and insert their "n" or "nX" into the prompt, and a question with
     a detail resp. an answer with a detail and optional rationale (provided
     through the tool "ase_mods_grill_details", registered by this mod) reveals
@@ -73,10 +74,14 @@ const LABEL = /^\*{0,2}[A-Z]\*{0,2}\s+▶\s+(.*?):(?:\s|$)/
 const STAR  = "★"
 const TOPIC = /^\*{0,2}\d+\*{0,2}\s+▶\s+(.*?):(?:\s|$)/
 
-/*  the colors of the recommendation and current decision markers  */
-const MARKS = new Map([ [ "★", "ansi256(1)" ], [ "⚑", "ansi256(4)" ] ])
+/*  the answer-advised prefix of a question (whose recommendation differs from
+    its current decision)  */
+const ADVISED = /^◉\s*/
 
-/*  color the recommendation and current decision markers of styled characters
+/*  the colors of the recommendation, current decision, and answer-advised markers  */
+const MARKS = new Map([ [ "★", "ansi256(1)" ], [ "⚑", "ansi256(4)" ], [ "◉", "ansi256(1)" ] ])
+
+/*  color the recommendation, current decision, and answer-advised markers of styled characters
     (in the color of a picked resp. selected line, if given)  */
 const glyphs = (chars: Char[], picked?: string): Char[] =>
     chars.map((char) => MARKS.has(char.ch) ? { ...char, color: picked ?? MARKS.get(char.ch) } : char)
@@ -97,7 +102,7 @@ type Table = {
     before: string,
     after:  string,
     header: string[],
-    rows:   { number: number, question: string, answers: { letter: string, text: string }[] }[]
+    rows:   { number: number, advised: boolean, question: string, answers: { letter: string, text: string }[] }[]
 }
 
 /*  parse the grilling table out of the text of a reply  */
@@ -121,8 +126,9 @@ const parse = (text: string): Table | undefined => {
         after:  lines.slice(end).join("\n").replace(/^\n+/, "").trimEnd(),
         header,
         rows:   rows.map((row, i) => ({
-            number:   Number(NUMBER.exec(row[0]!)?.[1] ?? i + 1),
-            question: row[0]!,
+            number:   Number(NUMBER.exec(row[0]!.replace(ADVISED, ""))?.[1] ?? i + 1),
+            advised:  ADVISED.test(row[0]!),
+            question: row[0]!.replace(ADVISED, ""),
             answers:  row[1]!.split(ANSWER).map((answer) =>
                 ({ letter: LETTER.exec(answer)?.[1] ?? "", text: answer }))
         }))
@@ -167,17 +173,20 @@ const insert = (text: string, number: number, letter?: string): string => {
 
 /*  style the cells of a table and determine its column widths within the available
     columns, right-aligning the question numbers to the widest one (so the wrapped
-    lines of all questions share the same indent)  */
+    lines of all questions share the same indent), behind a column of the
+    answer-advised markers (reserved only if any question carries one)  */
 const layout = (table: Table, avail: number,
     chosen: Map<number, string> | undefined, marked: number | undefined) => {
     const head   = table.header.map((cell) => style(`**${cell}**`, undefined))
     const digits = Math.max(...table.rows.map((row) => String(row.number).length))
+    const mark   = table.rows.some((row) => row.advised) ? 2 : 0
     const rows   = table.rows.map((row) => {
         const numbered = NUMBER.test(row.question)
         const color    = marked === row.number ? PICKED : undefined
         return {
-            lead:     numbered ? digits - String(row.number).length : 0,
-            indent:   numbered ? digits + 3 : 0,
+            lead:     mark + (numbered ? digits - String(row.number).length : 0),
+            indent:   mark + (numbered ? digits + 3 : 0),
+            marker:   row.advised ? glyphs(uniform("◉", false, color), color) : [],
             question: glyphs(style(row.question, color), color),
             answers:  row.answers.map((answer) => {
                 const color = chosen?.get(row.number) === answer.letter ? PICKED : undefined
@@ -396,7 +405,8 @@ export const modGrill = () => {
             const number = table.rows[k]!.number
             const mark   = spots.length
             const q = wrap(row.question, w1, row.indent, row.lead).map((line, i) =>
-                draw(line, w1, `q${number}`, i, press(engine, number)))
+                draw(i === 0 ? [ ...row.marker, ...line.slice(row.marker.length) ] : line,
+                    w1, `q${number}`, i, press(engine, number)))
             const detail = questions.get(String(number))
             const topic  = TOPIC.exec(table.rows[k]!.question)?.[1] ?? ""
             if (e.requestId === latest && detail !== undefined && w1 >= 20)

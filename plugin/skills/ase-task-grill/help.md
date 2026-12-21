@@ -51,7 +51,8 @@ single round) as a `QUESTION`/`ANSWERS` table with one row per
 question, each row carrying two to three *grounded* answer alternatives
 (the one reflecting the current plan marked with `⚑`, and the one
 critically judged best, if any, marked with `★` as the recommendation,
-whose rationale shows up in the hover card of every answer). They are then
+whose rationale shows up in the hover card of every answer, and a question
+whose two marked answers differ prefixed with `◉` as "answer advised"). They are then
 asked in *one* batch via a single interactive dialog, whose only answer
 options are the fixed `AUTO GRILLING` (answer this and all remaining
 rounds like `--auto`, which is not forwarded on a re-grilling) and

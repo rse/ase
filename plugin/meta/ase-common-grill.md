@@ -300,15 +300,19 @@ questions:
     is clearly best, give *no* recommendation for the question.
     For the recommended answer, append ` ★` to its
     <answer-N-K-label/>, after a potential ` ⚑` (like `label ⚑ ★`).
+    Finally, for every question whose `⚑` and `★` sit on two
+    *different* answers, prepend `◉ ` to its <question-N/> (like
+    `◉ **1** ▶ ...`), flagging it as a question which really should
+    be answered, as the recommendation challenges the current decision.
 
     Hence, per question, *at most one* answer carries `★`, and
-    *at most one* answer carries `⚑`. Both glyphs are *reserved*
-    markers: *never* use `★` or `⚑` anywhere else in
+    *at most one* answer carries `⚑`. All three glyphs are *reserved*
+    markers: *never* use `★`, `⚑`, or `◉` anywhere else in
     <question-N-text/>, <answer-N-K-label/>, or
     <answer-N-K-description/>, not even when the grilled
     subject is about them, but refer to them in words (like
-    "recommendation" resp. "current decision"), as every
-    further glyph is misread as an additional marker.
+    "recommendation", "current decision", resp. "answer advised"), as
+    every further glyph is misread as an additional marker.
 
     Assemble an <answer-N/> out of `**<answer-N-1-id/>**
     ▶ **<answer-N-1-label/>**: <answer-N-1-description/>,
@@ -392,6 +396,7 @@ questions:
     Legend: **DOM**: Domain       (MUST)    **IFC**: Interface      (MUST)    **n**: round-local question number
             **ARC**: Architecture (SHOULD)  **IMP**: Implementation (MAY)     **X**: question-local answer letter
             **REG**: Regression   (SHOULD)  **CON**: Confirmation   (SHOULD)  ⚑: current decision, ★: recommendation
+                                                                      ◉: answer strongly advised
     </template>
 
 </define>

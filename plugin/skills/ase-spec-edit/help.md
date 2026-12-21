@@ -110,7 +110,8 @@ timestamp refreshed.
     alternative reflecting the current understanding marked with `⚑`,
     and the one critically judged best, if any, marked with `★` as the
     recommendation, whose rationale shows up in the hover card of every
-    answer). They are then asked in *one* batch via a single interactive dialog,
+    answer, and a question whose two marked answers differ prefixed with
+    `◉` as "answer advised"). They are then asked in *one* batch via a single interactive dialog,
     whose question asks for the combined answer to all (or a subset) of
     the listed questions and whose only answer options are the fixed
     `AUTO GRILLING` (answer this and all remaining rounds of the current

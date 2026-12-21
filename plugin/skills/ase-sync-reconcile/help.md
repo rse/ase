@@ -103,7 +103,7 @@ best-effort resolutions, including the answers auto-chosen by
     plain `GRILLING` for a single round). Each row carries two to three
     grounded answer alternatives, with the current resolution marked
     with `⚑` and the recommended one, if any, marked with `★`, and a
-    question whose two marked answers differ is prefixed with `☛` as
+    question whose two marked answers differ is prefixed with `◉` as
     "answer advised". The
     questions are then asked in *one* interactive dialog, whose only
     answer options are the fixed `AUTO GRILLING` (answer this and all

@@ -50,8 +50,9 @@ together below a `GRILLING ROUND K/L` line (plain `GRILLING` for a
 single round) as a `QUESTION`/`ANSWERS` table with one row per
 question, each row carrying two to three *grounded* answer alternatives
 (the one reflecting the current state marked with `⚑`, and the one
-critically judged best, if any, marked with `★` as the recommendation).
-They are then asked in *one* batch via a single interactive dialog,
+critically judged best, if any, marked with `★` as the recommendation,
+and a question whose two marked answers differ prefixed with `◉` as
+"answer advised"). They are then asked in *one* batch via a single interactive dialog,
 whose only answer options are the fixed `AUTO GRILLING` (answer this
 and all remaining rounds like `--auto`) and `SKIP GRILLING` (skip the
 remaining grilling), plus free-text input, which can cherry-pick

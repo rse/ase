@@ -105,7 +105,8 @@ decision.
     alternatives (with the alternative reflecting the current understanding
     marked with `⚑`, and the one critically judged best, if any, marked
     with `★` as the recommendation, whose rationale shows up in the hover
-    card of every answer). They are then asked in *one* batch via a single
+    card of every answer, and a question whose two marked answers differ
+    prefixed with `◉` as "answer advised"). They are then asked in *one* batch via a single
     interactive dialog titled `GRILLING ROUND K/L` (or plain `GRILLING`
     for a single round), whose question asks for the combined answer to
     all (or a subset) of the listed aspect questions and whose only

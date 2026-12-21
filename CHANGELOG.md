@@ -25,6 +25,11 @@ ChangeLog
     best-effort and reports them as own decisions, asks them in regular grilling rounds under the
     new `--grill`/`-g` (`--grill-auto`/`-a`, `-r`, `-u`, `-p`), and grounds itself via `--ground`/`-G`.
 
+-   IMPROVEMENT [code, docs]: Answer-Advised Grilling Questions
+    Grilling tables now prefix a question with `◉` when its current decision `⚑` and its
+    recommendation `★` sit on different answers, so it really gets answered. The grilling table
+    mod colors the prefix red and keeps the questions aligned by padding unprefixed ones.
+
 -   IMPROVEMENT [code]: Leaner Task Skill Context
     The task lifecycle models moved to `ase-format-task-lifecycle.md`, the task loading, saving,
     and next-step macros to `ase-common-task-{io,next}.md`, each imported only where needed, and
