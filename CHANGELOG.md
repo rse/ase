@@ -72,6 +72,10 @@ ChangeLog
     so `status` and `stop` no longer report a running agent or fleet as not running. Stop running
     agents and fleets before updating, as their already recorded start times no longer match.
 
+-   BUGFIX [infr]: Publishing Aborts on Failed Lint or Leak Scan
+    The `publish` task now stops if linting or the `betterleaks` scan fails, instead of continuing
+    with an unchanged version, and the scan ignores the local service state `.ase/service.yaml`.
+
 -   UPDATE [infr]: Upgraded NPM Dependencies
     Upgraded the dependencies of `pages/`, `plugin/`, and `tool/`, among them `@d2lang/d2`, `shiki`,
     `marked`, `@hapi/hapi`, and `astro`.

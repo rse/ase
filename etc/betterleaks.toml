@@ -9,3 +9,7 @@ useDefault  = true
 description = "ignore .env files"
 paths       = [ '''(^|/)\.env$''' ]
 
+[[allowlists]]
+description = "ignore ASE service runtime state"
+paths       = [ '''(^|/)\.ase/service\.yaml$''' ]
+
