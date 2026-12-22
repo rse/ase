@@ -57,6 +57,10 @@ ChangeLog
     The name of a full alias of `ase alias` can now start with `ase-`, like `ase-task-add` for
     `ase-task-edit`, as long as it is not the name of an existing ASE skill.
 
+-   IMPROVEMENT [docs, othr]: Website and News for ASE 2.2
+    `NEWS.md` and the website now highlight the task board chats, the context and task sketches,
+    and further ASE 2.2 features with screenshots.
+
 -   BUGFIX [code, docs]: No Task Attachments in Temporary Worktree Stores
     Inside a temporary worktree `.ase/worktree/.temp/<id>`, the configuration, the task store, and
     the service are now the ones of the owning working copy, so the change set attachments of
@@ -67,6 +71,10 @@ ChangeLog
     `ase agent` now determines the start time of processes independent of the locale and time zone,
     so `status` and `stop` no longer report a running agent or fleet as not running. Stop running
     agents and fleets before updating, as their already recorded start times no longer match.
+
+-   UPDATE [infr]: Upgraded NPM Dependencies
+    Upgraded the dependencies of `pages/`, `plugin/`, and `tool/`, among them `@d2lang/d2`, `shiki`,
+    `marked`, `@hapi/hapi`, and `astro`.
 
 2.2.0 (2026-12-19)
 ------------------
