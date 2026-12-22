@@ -1,6 +1,6 @@
 {
     "name":        "ase",
-    "version":     "2.2.0",
+    "version":     "2.2.1",
     "description": "Agentic Software Engineering (ASE)",
     "keywords":    [ "agentic", "software", "engineering", "requirements", "specification", "architecture" ],
     "homepage":    "https://ase.tools",
