@@ -5,7 +5,7 @@ ChangeLog
 2.2.1 (2026-12-XX)
 ------------------
 
--   FEATURE [code, docs]: **BREAKING**: Specification Grilling
+-   FEATURE [code, docs]: Specification Grilling
     The new `ase-spec-grill` skill interviews the user about the open points of the specification
     which a later `ase-sync-reconcile -s SPEC -t CODE` would otherwise interpret, and clarifies them
     in it. It takes over the aspect `S10 COMPLETENESS`, which `ase-spec-lint` drops.
