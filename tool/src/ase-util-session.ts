@@ -15,6 +15,7 @@ import YAML                from "yaml"
 
 import type { McpServer }  from "@modelcontextprotocol/sdk/server/mcp.js"
 
+import { callerDir }       from "./ase-config-scope.js"
 import { writeStdout }     from "./ase-lib-stdio.js"
 import { toolSpecs }       from "./ase-setup-common.js"
 import type { Tool }       from "./ase-setup-common.js"
@@ -535,7 +536,7 @@ export const session = async (opts: SessionOptions = {}): Promise<SessionRecord>
     else {
         /*  the agent tools record the logical working directory, which can
             differ from the physical one of the process (e.g. "/tmp" on macOS)  */
-        const cwd      = process.cwd()
+        const cwd      = callerDir.getStore() ?? process.cwd()
         const pwd      = process.env.PWD ?? ""
         const projects = [ ...new Set([ cwd, realOf(cwd),
             ...(pwd !== "" && realOf(pwd) === realOf(cwd) ? [ pwd ] : []) ]) ]

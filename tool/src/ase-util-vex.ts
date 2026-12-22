@@ -17,7 +17,7 @@ import YAML                 from "yaml"
 import type { McpServer }   from "@modelcontextprotocol/sdk/server/mcp.js"
 
 import { writeStdout }      from "./ase-lib-stdio.js"
-import { Task }             from "./ase-task.js"
+import { worktreeRoot }     from "./ase-config-scope.js"
 import { Artifact }         from "./ase-artifact.js"
 
 /*  the supported output formats  */
@@ -366,7 +366,7 @@ export const vex = (cveId: string): VexRecord => {
         throw new Error(`vex: invalid CVE id "${cveId}" (expected "CVE-YYYY-NNNN")`)
 
     /*  determine the project  */
-    const root = Task.projectRoot()
+    const root = worktreeRoot()
     const { identities, version } = projectOf(root)
     const bases = identities.map((identity) => purlOf(identity)?.base ?? "")
     const record: VexRecord = {

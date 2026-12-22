@@ -21,6 +21,7 @@ import { requestsOf }                                     from "./ase-task-reque
 import { fileList, fileRead, fileWrite, fileDelete }      from "./ase-task-file.js"
 import { fileNameOf }                                     from "./ase-task-file.js"
 import type { AssignResult }                              from "./ase-service-otel.js"
+import { TaskStoreConnect }                               from "./ase-task-store-connect.js"
 import { Task, usageText }                                from "./ase-task.js"
 
 /*  CLI command "ase task"  */
@@ -248,7 +249,7 @@ export default class TaskCommand {
                 id = id.replace(/:$/, "")
                 const Usage = await import("./ase-service-otel-common.js")
                 if (opts.session !== undefined) {
-                    const result = await Usage.request(Task.projectRoot(), "/usage/assign",
+                    const result = await Usage.request(TaskStoreConnect.projectRoot(), "/usage/assign",
                         { id, assignee, session: opts.session }) as AssignResult
                     if (result.notice !== "")
                         this.log.write("warning", `task: ${result.notice}`)

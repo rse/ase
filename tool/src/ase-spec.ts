@@ -22,7 +22,7 @@ import type Log                 from "./ase-lib-log.js"
 import type { LogLevel }        from "./ase-lib-log.js"
 import { Config }               from "./ase-config-core.js"
 import { configSchema }         from "./ase-config-schema.js"
-import { Task }                 from "./ase-task.js"
+import { callerDir, worktreeRoot } from "./ase-config-scope.js"
 import { Artifact }             from "./ase-artifact.js"
 import { writeStdout }          from "./ase-lib-stdio.js"
 
@@ -44,11 +44,13 @@ interface SpecExportOptions extends SpecSourceOptions {
     rebase?:  (string | undefined)[]
 }
 
-/*  a job of the SpecBook worker thread (see "Spec.isolated") and its replies  */
+/*  a job of the SpecBook worker thread (see "Spec.isolated"), its transfer together with
+    the directory of the caller (which a thread does not inherit), and its replies  */
 export type SpecJob =
     { op: "lint",   markdown: boolean, fetch?: FetchMode } |
     { op: "export", formats:  ExportFormat[], schema: boolean, omit?: string[], fetch?: FetchMode, rebase?: (string | undefined)[] } |
     { op: "query",  selector: string, params: Record<string, string>, format: QueryFormat, schema: boolean, fetch?: FetchMode }
+export type SpecWork = { job: SpecJob, dir: string | undefined }
 export type SpecReply =
     { type: "log",    level: LogLevel, msg: string } |
     { type: "lint",   diagnostics: Diagnostic[] } |
@@ -98,7 +100,7 @@ export class Spec {
             entries.push("std")
         return entries.map((entry) => Spec.isRemote(entry) ?
             entry :
-            path.resolve(Task.projectRoot(), entry))
+            path.resolve(worktreeRoot(), entry))
     }
 
     /*  the source options of the reading commands: the specification below
@@ -164,7 +166,7 @@ export class Spec {
     /*  render a diagnostic file path relative to the project root,
         keeping paths outside the project (like the bundled schema) as-is  */
     private static relativize (file: string): string {
-        const rel = path.relative(Task.projectRoot(), file)
+        const rel = path.relative(worktreeRoot(), file)
         if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel))
             return file
         return rel.replace(/\\/g, "/")
@@ -219,7 +221,8 @@ export class Spec {
         block the event loop of the service for all parallel requests  */
     private static isolated (log: Log, job: SpecJob): Promise<SpecReply> {
         return new Promise((resolve, reject) => {
-            const worker = new Worker(new URL("./ase-spec-worker.js", import.meta.url), { workerData: job })
+            const worker = new Worker(new URL("./ase-spec-worker.js", import.meta.url),
+                { workerData: { job, dir: callerDir.getStore() } satisfies SpecWork })
             let settled = false
             const settle = (fn: () => void) => {
                 if (settled)
@@ -301,7 +304,7 @@ export class Spec {
         const { lint } = await import("markdownlint/promise")
         const files = Artifact.list(log, [ "spec" ]).flatMap((entry) => entry.files)
             .filter((file) => /\.md$/i.test(file))
-            .map((file) => path.resolve(Task.projectRoot(), file))
+            .map((file) => path.resolve(worktreeRoot(), file))
         const results = await lint({ files, config: Spec.markdownConfig })
         return Object.entries(results).flatMap(([ file, errors ]) => errors.map((e) => ({
             file:     Spec.relativize(file),
@@ -321,7 +324,7 @@ export class Spec {
     static render (diagnostic: Diagnostic, colors: boolean): string {
         let code: string
         try {
-            code = fs.readFileSync(path.resolve(Task.projectRoot(), diagnostic.file), "utf8")
+            code = fs.readFileSync(path.resolve(worktreeRoot(), diagnostic.file), "utf8")
         }
         catch {
             return `${renderDiagnostic(diagnostic)}\n`
@@ -410,7 +413,7 @@ export class Spec {
     static search (log: Log, term: string, fetch?: FetchMode): Promise<SearchHit[]> {
         return Spec.unmarked(Spec.api(log).then((api) => api.search({
             term,
-            cwd: Task.projectRoot(),
+            cwd: worktreeRoot(),
             fetch
         })))
     }
@@ -738,11 +741,11 @@ export class SpecMCP {
                 /*  the image references of the normalized Markdown are re-based
                     onto the directory of the output file  */
                 const rebase = spec.format === "md" && spec.output !== undefined && spec.output !== "-" ?
-                    path.dirname(path.resolve(Task.projectRoot(), spec.output)) : undefined
+                    path.dirname(path.resolve(worktreeRoot(), spec.output)) : undefined
                 const [ data ] = await Spec.exportIsolated(this.log, [ spec.format ],
                     { notices, schema: args.schema ?? false, omit: args.omit, fetch: args.fetch, rebase: [ rebase ] })
                 if (spec.output !== undefined && spec.output !== "-") {
-                    await fs.promises.writeFile(path.resolve(Task.projectRoot(), spec.output), data)
+                    await fs.promises.writeFile(path.resolve(worktreeRoot(), spec.output), data)
                     return {
                         structuredContent: { notices },
                         content: [ { type: "text", text: `exported specification into "${spec.output}" (${data.length} bytes)` } ]
@@ -810,7 +813,7 @@ export class SpecMCP {
                 const text = await Spec.queryIsolated(this.log, args.selector, args.params ?? {},
                     spec.format, notices, { schema: args.schema ?? false, fetch: args.fetch })
                 if (spec.output !== "-") {
-                    await fs.promises.writeFile(path.resolve(Task.projectRoot(), spec.output), text)
+                    await fs.promises.writeFile(path.resolve(worktreeRoot(), spec.output), text)
                     return {
                         structuredContent: { notices },
                         content: [ { type: "text", text: `queried specification into "${spec.output}" (${Buffer.byteLength(text)} bytes)` } ]

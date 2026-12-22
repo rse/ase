@@ -31,7 +31,8 @@ All commands are forwarded to the *task store* selected by the
 project is identified in the task store by `project.id` (default: the
 sanitized basename of the project root, i.e., the Git top-level
 directory, or the current working directory outside a Git working
-tree).
+tree). Inside a temporary worktree `.ase/worktree/.temp/`*id*, the
+project root is the one of the working copy owning the worktree.
 
 The `Status` of the task plans follows the *task lifecycle model* of
 the project (see **TASK LIFECYCLE MODELS** below), and new task ids

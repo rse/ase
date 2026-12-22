@@ -8,11 +8,11 @@ import path               from "node:path"
 import fs                 from "node:fs"
 
 import { Command }        from "commander"
-import { execaSync }      from "execa"
 import { z }              from "zod"
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 
+import { gitProjectRoot } from "./ase-config-scope.js"
 import { writeStdout }    from "./ase-lib-stdio.js"
 
 /*  the repository-root-relative path components of the base directory
@@ -37,18 +37,13 @@ export class Worktree {
 
     /*  determine the fully resolved top-level directory of the Git
         working tree of a directory, as a Git worktree can only be
-        created from inside one  */
+        created from inside one (for a temporary worktree the one of
+        its owning working copy, so worktrees are never nested)  */
     static repoRoot (cwd = process.cwd()): string {
-        let top = ""
-        try {
-            top = execaSync("git", [ "rev-parse", "--show-toplevel" ], { cwd, stderr: "ignore" }).stdout.trim()
-        }
-        catch {
-            /*  not inside a Git working tree  */
-        }
-        if (top === "")
+        const root = gitProjectRoot(cwd)
+        if (root === null)
             throw new Error("worktree: not inside a Git working tree -- cannot create a worktree")
-        return fs.realpathSync(top)
+        return fs.realpathSync(root)
     }
 
     /*  assert that an already existing path is a real, non-aliased
@@ -162,6 +157,7 @@ export class WorktreeMCP {
                 "Set `temp` to `true` for a *temporary* worktree, which is a worktree the caller " +
                 "may remove forcibly: it is then resolved below `<repo-root>/.ase/worktree/.temp` " +
                 "instead, a namespace disjoint from all regular worktrees. " +
+                "Inside a temporary worktree, `<repo-root>` is the one of its owning working copy. " +
                 "Fails with an error if the path is unsafe or the current directory is not a " +
                 "Git working tree; in that case you MUST NOT create the worktree at all.",
             inputSchema: {

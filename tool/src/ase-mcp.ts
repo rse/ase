@@ -18,7 +18,9 @@ import type { JSONRPCMessage }           from "@modelcontextprotocol/sdk/types.j
 import type Log                 from "./ase-lib-log.js"
 import { sessionState }         from "./ase-config-core.js"
 import ServiceCommand           from "./ase-service.js"
-import { SERVICE_HOST as HOST, MCP_CLIENT_HEADER, probe, isConnRefused, loadServiceContext, serviceAuth } from "./ase-service.js"
+import { SERVICE_HOST as HOST, MCP_CLIENT_HEADER, MCP_CALLER_DIR_HEADER, probe, isConnRefused, loadServiceContext, serviceAuth } from "./ase-service.js"
+import { worktreeRoot }         from "./ase-config-scope.js"
+import { TaskStoreConnect }     from "./ase-task-store-connect.js"
 
 /*  the innermost reason of a failed HTTP send, and whether it failed on the socket level  */
 const sendFailure = (err: unknown): { reason: string, socket: boolean } => {
@@ -67,7 +69,7 @@ export default class MCPCommand {
         only learn it from the environment of its MCP server process, where GitHub
         Copilot CLI (and only it) exports both COPILOT_PLUGIN_ROOT and the session id
         in COPILOT_AGENT_SESSION_ID; an empty result (always the case under the
-        other tools) disables the project directory lookup  */
+        other tools) disables the working tree lookup  */
     private sessionIdFromEnv (): string {
         if ((process.env.COPILOT_PLUGIN_ROOT ?? "") === "")
             return ""
@@ -75,10 +77,12 @@ export default class MCPCommand {
         return /^[A-Za-z0-9._-]+$/.test(value) ? value : ""
     }
 
-    /*  read the project directory which the session-start hook recorded for a
-        session; the session scope resolves below the home directory and hence
-        does not itself depend on the working directory to be correct already  */
-    private readSessionProjectDir (sessionId: string): string | null {
+    /*  read the working tree which the session-start hook recorded for a
+        session (inside a temporary ASE worktree only, as it otherwise is the
+        also recorded project directory); the session scope resolves below
+        the home directory and hence does not itself depend on the working
+        directory to be correct already  */
+    private readSessionWorkDir (sessionId: string): string | null {
         try {
             /*  read without locking: this is polled until the session-start
                 hook has recorded the directory, and locking would both create
@@ -87,7 +91,7 @@ export default class MCPCommand {
                 observe a partial file  */
             const state = sessionState(this.log, sessionId)
             state.read()
-            const value = state.getExplicit("basedir")
+            const value = state.getExplicit("workdir") ?? state.getExplicit("basedir")
             return typeof value === "string" && value !== "" ? value : null
         }
         catch {
@@ -106,7 +110,7 @@ export default class MCPCommand {
         /*  determine whether the service has to be deferred: GitHub Copilot CLI
             starts the MCP server in the plugin installation directory and reveals
             the project only to its hooks, so the service of the project can be
-            started only once the session-start hook recorded the project directory
+            started only once the session-start hook recorded the working tree
             (GitHub Copilot CLI only -- the other tools already start the bridge
             inside the project, so their service is started right away)  */
         const sessionId = this.sessionIdFromEnv()
@@ -121,6 +125,10 @@ export default class MCPCommand {
         /*  the MCP client of the handshake ("<name>/<version>"), told to the
             service, which never sees the handshake  */
         let peer: string | null = null
+
+        /*  the directory the bridge was started in, if inside a temporary ASE worktree,
+            told to the service, which runs in the owning working copy  */
+        let worktree: string | null = null
 
         /*  create MCP STDIO server (lives for the entire bridge lifetime)  */
         const server = new StdioServerTransport()
@@ -147,6 +155,8 @@ export default class MCPCommand {
             const headers = new Headers(init?.headers)
             if (peer !== null)
                 headers.set(MCP_CLIENT_HEADER, peer)
+            if (worktree !== null)
+                headers.set(MCP_CALLER_DIR_HEADER, encodeURIComponent(worktree))
             const response = await fetch(url, { ...init, headers })
             const msg = init?.method === "POST" && typeof init.body === "string" ?
                 JSON.parse(init.body) as JSONRPCMessage : null
@@ -241,6 +251,13 @@ export default class MCPCommand {
             buffered and all further requests at once instead of after the deadline  */
         const startService = async () => {
             try {
+                /*  remember and leave a temporary ASE worktree, as it can vanish before a
+                    reconnect, which has to still find the service of the project  */
+                const root = TaskStoreConnect.projectRoot()
+                if (root !== worktreeRoot()) {
+                    worktree = process.cwd()
+                    process.chdir(root)
+                }
                 const ctx = await this.ensureService()
                 port        = ctx.port
                 token       = ctx.token
@@ -387,7 +404,7 @@ export default class MCPCommand {
         let listedLocally = false
         let deferring     = deferred
 
-        /*  stop deferring: switch into the recorded project directory (if any),
+        /*  stop deferring: switch into the recorded working tree (if any),
             so the service is looked up -- and if needed started -- inside the
             project, then connect to it and flush the held tool calls  */
         const POLL_INTERVAL_MS = 250
@@ -403,14 +420,14 @@ export default class MCPCommand {
             if (fallbackTimer !== null)
                 clearTimeout(fallbackTimer)
             if (dir === null)
-                this.log.write("warning", "mcp: no project directory recorded by session-start hook " +
+                this.log.write("warning", "mcp: no working tree recorded by session-start hook " +
                     `-- falling back to the current directory "${process.cwd()}"`)
             else {
                 try {
                     process.chdir(dir)
                 }
                 catch (err: unknown) {
-                    this.log.write("warning", `mcp: cannot switch to recorded project directory "${dir}": ` +
+                    this.log.write("warning", `mcp: cannot switch to recorded working tree "${dir}": ` +
                         `${this.asError(err).message} -- falling back to the current directory`)
                 }
             }
@@ -424,9 +441,9 @@ export default class MCPCommand {
             })
         }
 
-        /*  look for the recorded project directory  */
-        const checkProjectDir = () => {
-            const dir = this.readSessionProjectDir(sessionId)
+        /*  look for the recorded working tree  */
+        const checkWorkDir = () => {
+            const dir = this.readSessionWorkDir(sessionId)
             if (dir !== null)
                 undefer(dir)
         }
@@ -457,7 +474,7 @@ export default class MCPCommand {
                 sendToClient(msg)
             else if ("method" in msg && msg.method === "tools/call") {
                 /*  hold back tool calls, and in case the session-start hook
-                    never records a project directory, do not hold them back
+                    never records a working tree, do not hold them back
                     forever (measured from the first held call and not from
                     the start, as an interactive session can idle arbitrarily
                     long before the hook runs with its first prompt)  */
@@ -465,7 +482,7 @@ export default class MCPCommand {
                 if (deferring) {
                     if (fallbackTimer === null)
                         fallbackTimer = setTimeout(() => { undefer(null) }, FALLBACK_MS)
-                    checkProjectDir()
+                    checkWorkDir()
                 }
             }
             else {
@@ -483,7 +500,7 @@ export default class MCPCommand {
             shutdown().catch(() => {})
         }
 
-        /*  start server and initial client (or the polling for the recorded project directory)  */
+        /*  start server and initial client (or the polling for the recorded working tree)  */
         await server.start()
         if (!deferred) {
             const run = async () => {
@@ -496,7 +513,7 @@ export default class MCPCommand {
             })
         }
         else {
-            pollTimer = setInterval(checkProjectDir, POLL_INTERVAL_MS)
+            pollTimer = setInterval(checkWorkDir, POLL_INTERVAL_MS)
             pollTimer.unref()
         }
 

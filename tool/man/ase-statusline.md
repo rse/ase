@@ -104,8 +104,11 @@ Scope:
   The user (`USER`, else `LOGNAME`, else `unknown`), with icon `※`.
 
 - `%p`:
-  The project id, derived from the basename of the current directory
-  of the workspace (`workspace.current_dir`), with icon `⚑`.
+  The project id, derived from the basename of the project root of the
+  current directory of the workspace (`workspace.current_dir`), i.e.,
+  its Git top-level directory (inside a temporary worktree
+  `.ase/worktree/.temp/`*id* the one of the working copy owning it),
+  else the current directory itself, with icon `⚑`.
 
 - `%T`:
   The active task id of the session (from its internal session state),

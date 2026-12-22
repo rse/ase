@@ -18,6 +18,7 @@ import { z }                                     from "zod"
 import type { McpServer }                        from "@modelcontextprotocol/sdk/server/mcp.js"
 
 import type Log                                  from "./ase-lib-log.js"
+import { worktreeRoot }                          from "./ase-config-scope.js"
 import { readStdinBuffer, writeStdout }          from "./ase-lib-stdio.js"
 import { Diagram, parseInteger }                 from "./ase-util-diagram.js"
 
@@ -965,10 +966,8 @@ export class RasterizeMCP {
                 if ((data === undefined) === (file === undefined))
                     throw new Error("either `data` or `file` has to be given")
                 let raw: Uint8Array | string
-                if (file !== undefined) {
-                    const { Task } = await import("./ase-task.js")
-                    raw = new Uint8Array(await fs.promises.readFile(path.resolve(Task.projectRoot(), file)))
-                }
+                if (file !== undefined)
+                    raw = new Uint8Array(await fs.promises.readFile(path.resolve(worktreeRoot(), file)))
                 else
                     raw = data!
                 const input = Rasterize.decode(raw)

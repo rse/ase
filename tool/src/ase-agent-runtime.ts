@@ -19,6 +19,7 @@ import type Log                     from "./ase-lib-log.js"
 import { Task }                     from "./ase-task.js"
 import * as TaskFormat              from "./ase-task-format.js"
 import { Config }                   from "./ase-config-core.js"
+import { worktreeRoot }             from "./ase-config-scope.js"
 import { configSchema, parsePrices, modelPrice, tokenCost } from "./ase-config-schema.js"
 import type { TokenCounts }         from "./ase-config-schema.js"
 import { writeStdout }              from "./ase-lib-stdio.js"
@@ -605,7 +606,7 @@ export abstract class Agent {
         /*  the agent tool runs in the working copy of "--cwd" (or its Git top-level), where
             the skills resolve their project context from it and hence can only reach a task
             store not located inside the project the agent is started in  */
-        let root = Task.projectRoot()
+        let root = worktreeRoot()
         if (opts.cwd !== undefined) {
             const dir = path.resolve(opts.cwd)
             if (!(await fs.promises.stat(dir).catch(() => null))?.isDirectory())

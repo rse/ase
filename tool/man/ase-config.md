@@ -513,7 +513,9 @@ Task board (all writable on the `user` and `project` scopes only, see
 - `.ase/config.yaml`:
   The configuration of scope `project`, searched upward from the
   current working directory up to the project root, else located in the
-  project root.
+  project root. Inside a temporary worktree `.ase/worktree/.temp/`*id*,
+  it is always the one in the project root of the working copy owning
+  the worktree.
 
 - `.ase/task/`*id*`/config.yaml`:
   The configuration of scope `task:`*id*, located in the project root

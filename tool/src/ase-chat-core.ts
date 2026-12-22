@@ -22,6 +22,7 @@ import { userStateDir }      from "./ase-config-scope.js"
 import { Config }            from "./ase-config-core.js"
 import { configSchema, chatIdleMax } from "./ase-config-schema.js"
 import { Task }              from "./ase-task.js"
+import { TaskStoreConnect }  from "./ase-task-store-connect.js"
 import { toolSpecs }         from "./ase-setup-common.js"
 import type { Tool }         from "./ase-setup-common.js"
 import { ptyTermEnv }        from "./ase-pty-process.js"
@@ -170,7 +171,7 @@ type Sessions = v.InferOutput<typeof sessionsSchema>
 /*  update the sessions under a cross-process lock (as several chats can start and end at
     once), failing on a corrupt state file instead of dropping all sessions  */
 const updateSessions = async (fn: (known: Sessions) => void): Promise<Sessions> => {
-    const file = path.join(userStateDir(), "chat", `${Task.projectIdOf(Task.projectRoot())}.yaml`)
+    const file = path.join(userStateDir(), "chat", `${Task.projectIdOf(TaskStoreConnect.projectRoot())}.yaml`)
     fs.mkdirSync(path.dirname(file), { recursive: true })
 
     /*  ensure the lockable file exists without truncating a concurrently written one  */
@@ -268,8 +269,9 @@ const chatPrepare = async (opts: ChatOptions): Promise<ChatInvocation> => {
         throw new Error(`chat: requires "${cli}", which was not found in $PATH`)
     })
 
-    /*  run the agent tool in the project root, as it keeps its sessions per directory  */
-    const cwd = Task.projectRoot()
+    /*  run the agent tool in the project root (never in a temporary ASE worktree), as it
+        keeps its sessions per directory, matching the persisted sessions of the project  */
+    const cwd = TaskStoreConnect.projectRoot()
     const env = chatEnv(opts.task)
 
     /*  determine the named session, else create one outside of the lock (as for Codex this

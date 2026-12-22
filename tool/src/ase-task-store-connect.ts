@@ -7,14 +7,15 @@
 import path                                               from "node:path"
 import fs                                                 from "node:fs"
 
-import { execaSync }                                      from "execa"
 import { isScalar }                                       from "yaml"
 import { LRUCache }                                       from "lru-cache"
 
 import type Log                                           from "./ase-lib-log.js"
 import { Config }                                         from "./ase-config-core.js"
 import { configSchema }                                   from "./ase-config-schema.js"
-import { parseScope, userStateDir, projectIdOf }          from "./ase-config-scope.js"
+import {
+    parseScope, userStateDir, projectIdOf, gitProjectRoot
+}                                                         from "./ase-config-scope.js"
 import { storeSchema }                                    from "./ase-task-store-server-cli.js"
 import { urlHost, isLoopback }                            from "./ase-lib-server-bind.js"
 import * as Delegate                                      from "./ase-task-store-plugin-delegate.js"
@@ -34,34 +35,15 @@ export type TaskStoreSpec = {
 /*  reusable functionality: the connection to the task store of the current
     project, selected by the "project.task.store.url" configuration URL  */
 export class TaskStoreConnect {
-    /*  cached project root determination (TTL-bounded, as the ASE
-        service is long-running and the Git context can change)  */
-    private static projectRootCache = new LRUCache<string, string>({ max: 4, ttl: 10 * 1000 })
-
     /*  determine the project root (Git top-level if inside a Git
         working tree, otherwise the current working directory);
-        cached, as each determination spawns a Git subprocess  */
+        temporary ASE worktrees resolve to their owning working copy  */
     static projectRoot (): string {
-        const cwd    = process.cwd()
-        const cached = TaskStoreConnect.projectRootCache.get(cwd)
-        if (cached !== undefined)
-            return cached
-        let root = cwd
-        try {
-            const result = execaSync("git", [ "rev-parse", "--show-toplevel" ], { stderr: "ignore" })
-            const top = result.stdout.trim()
-            if (top !== "")
-                root = top
-        }
-        catch {
-            /*  not inside a Git working tree  */
-        }
-        TaskStoreConnect.projectRootCache.set(cwd, root)
-        return root
+        return gitProjectRoot() ?? process.cwd()
     }
 
-    /*  cached task store specification (TTL-bounded, mirroring the project
-        root cache, as each read parses the whole layered YAML config chain)  */
+    /*  cached task store specification (TTL-bounded, matching the Git dirs
+        cache, as each read parses the whole layered YAML config chain)  */
     private static specCache = new LRUCache<string, TaskStoreSpec>({ max: 4, ttl: 2 * 1000 })
 
     /*  the configuration files the task store specification is read from

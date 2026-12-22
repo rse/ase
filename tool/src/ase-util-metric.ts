@@ -5,12 +5,14 @@
 */
 
 import fs                 from "node:fs"
+import path               from "node:path"
 
 import { Command }        from "commander"
 import { z }              from "zod"
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
 
+import { worktreeRoot }   from "./ase-config-scope.js"
 import { writeStdout }    from "./ase-lib-stdio.js"
 
 /*  the length metrics of a text  */
@@ -98,7 +100,8 @@ export class MetricMCP {
                 "estimating the length yourself.",
             inputSchema: {
                 file: z.string().optional()
-                    .describe("path of the file whose content is measured (mutually exclusive with `text`)"),
+                    .describe("path of the file whose content is measured, absolute or relative to the " +
+                        "project root (mutually exclusive with `text`)"),
                 text: z.string().optional()
                     .describe("literal text which is measured (mutually exclusive with `file`)")
             },
@@ -110,7 +113,12 @@ export class MetricMCP {
             }
         }, async (args) => {
             try {
-                const result = measureInput(args.file, args.text)
+                /*  resolve the file against the working tree of the caller, as the
+                    service can run in another directory  */
+                let file = args.file
+                if (file !== undefined)
+                    file = path.resolve(worktreeRoot(), file)
+                const result = measureInput(file, args.text)
                 return {
                     structuredContent: result,
                     content: [ { type: "text", text: JSON.stringify(result) } ]

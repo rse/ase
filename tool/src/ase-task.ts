@@ -58,11 +58,6 @@ export class Task {
             throw new Error("task: session must match [A-Za-z0-9_-]+")
     }
 
-    /*  determine the project root (see "TaskStoreConnect.projectRoot")  */
-    static projectRoot (): string {
-        return TaskStoreConnect.projectRoot()
-    }
-
     /*  derive the fallback project id from a project root
         (shared by task store, hook, and service)  */
     static projectIdOf (root: string): string {
@@ -375,7 +370,7 @@ export class Task {
         }
         if (renamed !== null) {
             const Usage = await import("./ase-service-otel-common.js")
-            await Usage.renameRemote(Task.projectRoot(), oldId, newId).catch((err: unknown) => {
+            await Usage.renameRemote(TaskStoreConnect.projectRoot(), oldId, newId).catch((err: unknown) => {
                 log.write("warning", `task: failed to report rename of "${oldId}" to "${newId}" to the ASE service: ` +
                     `${err instanceof Error ? err.message : String(err)}`)
             })

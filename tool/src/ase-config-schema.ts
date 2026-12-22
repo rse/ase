@@ -572,10 +572,12 @@ export const configSchema = v.nullish(v.strictObject({
 /*  schema for the session-scoped internal "state.yaml", carrying the machine-local
     runtime state shared between the hooks, the MCP server, and the skills, which is
     intentionally not part of the user-facing configuration: "basedir" is the project
-    directory, "task" is the id of the active task, "skill" is the id of the active
-    edit-capable skill, and "headless" whether the session is a headless one of an agent  */
+    directory, "workdir" is its working tree (present inside a temporary ASE worktree
+    only), "task" is the id of the active task, "skill" is the id of the active edit-capable
+    skill, and "headless" whether the session is a headless one of an agent  */
 export const sessionStateSchema = v.nullish(v.strictObject({
     basedir:  v.optional(v.pipe(v.string(), v.minLength(1))),
+    workdir:  v.optional(v.pipe(v.string(), v.minLength(1))),
     task:     v.optional(v.pipe(v.string(), v.minLength(1))),
     skill:    v.optional(v.pipe(v.string(), v.minLength(1))),
     headless: v.optional(v.picklist([ "true", "false" ]))

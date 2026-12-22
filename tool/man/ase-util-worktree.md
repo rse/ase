@@ -24,6 +24,8 @@ below the base directory `<repo-root>/.ase/worktree`, where
 working tree of the current working directory. The *temporary*
 worktrees reside below `<repo-root>/.ase/worktree/.temp`, a namespace
 disjoint from all regular worktree ids (as ids never contain a `.`).
+Inside a temporary worktree, *repo-root* is the one of the working copy
+owning it, so worktrees are never nested.
 
 The resolution is *validated*: as `git worktree add` silently follows
 a symbolic link, every already existing path component below the

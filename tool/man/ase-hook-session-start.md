@@ -41,12 +41,15 @@ following steps:
    were not modified for more than 7 days, i.e., the leftovers of agent
    tool sessions which ended without running `ase hook session-end`.
 
-5. It determines the project directory (the Git top-level directory of
-   `cwd`, else `cwd` itself) and, for a valid session id (matching
-   `[A-Za-z0-9._-]+`), persists the active task id (`$ASE_TASK_ID`,
-   else `default`), the project directory, and the headless mode
-   (`true` if `$ASE_HEADLESS` is `true`, else `false`) into the internal
-   session state *per-user state directory*`/session/`*id*`/state.yaml`.
+5. It determines the working tree (the Git top-level directory of
+   `cwd`, else `cwd` itself) and the project directory (the same, but
+   inside a temporary worktree `.ase/worktree/.temp/`*id* the working
+   copy owning it). For a valid session id (matching
+   `[A-Za-z0-9._-]+`), it persists the active task id (`$ASE_TASK_ID`,
+   else `default`), the project directory, the working tree (only if it
+   differs from the project directory), and the headless mode (`true` if
+   `$ASE_HEADLESS` is `true`, else `false`) into the internal session
+   state *per-user state directory*`/session/`*id*`/state.yaml`.
 
 6. Inside a *tmux* pane, it sets the per-pane user option
    `@ase_agent_status` to `⏸` (ready).
@@ -185,7 +188,8 @@ following steps:
 
 - *per-user state directory*`/session/`*id*`/state.yaml`:
   The internal session state, holding the active task id, the project
-  directory, and the headless mode of the session.
+  directory, the working tree (only if it differs from the project
+  directory), and the headless mode of the session.
 
 ## EXIT STATUS
 

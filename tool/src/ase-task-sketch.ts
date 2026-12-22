@@ -13,8 +13,9 @@ import * as path        from "node:path"
 import { execa }        from "execa"
 import which            from "which"
 
-import type Log         from "./ase-lib-log.js"
-import { Task }         from "./ase-task.js"
+import type Log                      from "./ase-lib-log.js"
+import { Task }                      from "./ase-task.js"
+import { TaskStoreConnect }          from "./ase-task-store-connect.js"
 import { attachmentTime, typeParam } from "./ase-task-request.js"
 
 /*  the timeout of "sketchbook" (which starts its local service on demand), the budget in bytes for
@@ -57,9 +58,9 @@ const sketchbookRun = async (command: string, id: string, page?: number, args: s
             "(install it with \"npm install -g @rse/sketchbook\")")
     })
     const uri = `sk://project/${sketchBook(id)}${page !== undefined ? `#${page}` : ""}`
-    const dir = path.join(Task.projectRoot(), ".sketchbook")
+    const dir = path.join(TaskStoreConnect.projectRoot(), ".sketchbook")
     const res = await execa("sketchbook", [ command, "--json", ...args, "--project-dir", dir, uri ],
-        { cwd: Task.projectRoot(), env: { FORCE_COLOR: "0" }, timeout: SKETCH_MS, reject: false })
+        { cwd: TaskStoreConnect.projectRoot(), env: { FORCE_COLOR: "0" }, timeout: SKETCH_MS, reject: false })
     let data: unknown = null
     try {
         data = JSON.parse(String(res.stdout)) as unknown

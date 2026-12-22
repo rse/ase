@@ -53,6 +53,12 @@ ChangeLog
     The `ase hook session-start` no longer shows the ASE banner after a compaction of the session,
     as it was already shown at its start, but still re-injects the ASE context into it.
 
+-   BUGFIX [code, docs]: No Task Attachments in Temporary Worktree Stores
+    Inside a temporary worktree `.ase/worktree/.temp/<id>`, the configuration, the task store, and
+    the service are now the ones of the owning working copy, so the change set attachments of
+    `ase-task-implement` no longer land in a throw-away task store, while the file-related CLI
+    commands and MCP tools (told by `ase mcp`) still operate on the files of the worktree.
+
 2.2.0 (2026-12-19)
 ------------------
 

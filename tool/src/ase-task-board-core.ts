@@ -19,6 +19,7 @@ import type { HighlighterCore }  from "shiki/core"
 import type Log                  from "./ase-lib-log.js"
 import { userStateDir }          from "./ase-config-scope.js"
 import { Task }                  from "./ase-task.js"
+import { TaskStoreConnect }      from "./ase-task-store-connect.js"
 import { Problem }               from "./ase-task-store-core.js"
 import type { TaskLifecycle }    from "./ase-task-format.js"
 import * as TaskFormat           from "./ase-task-format.js"
@@ -289,7 +290,7 @@ const stateSchema = v.object({
 export class BoardState {
     /*  resolve the state file of the current project  */
     static filename (): string {
-        return path.join(userStateDir(), "board", `${Task.projectIdOf(Task.projectRoot())}.yaml`)
+        return path.join(userStateDir(), "board", `${Task.projectIdOf(TaskStoreConnect.projectRoot())}.yaml`)
     }
 
     /*  parse a state file text, falling back to the empty state on any error  */

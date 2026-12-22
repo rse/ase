@@ -4,12 +4,13 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
-import { parentPort, workerData }  from "node:worker_threads"
+import { parentPort, workerData }   from "node:worker_threads"
 
-import Log                         from "./ase-lib-log.js"
-import type { LogLevel }           from "./ase-lib-log.js"
-import { Spec }                    from "./ase-spec.js"
-import type { SpecJob, SpecReply } from "./ase-spec.js"
+import Log                          from "./ase-lib-log.js"
+import type { LogLevel }            from "./ase-lib-log.js"
+import { callerDir }                from "./ase-config-scope.js"
+import { Spec }                     from "./ase-spec.js"
+import type { SpecWork, SpecReply } from "./ase-spec.js"
 
 /*  worker thread entry point of "Spec.isolated": run one SpecBook job
     off the event loop of the service and post its replies back  */
@@ -26,8 +27,8 @@ class ForwardLog extends Log {
 }
 const log = new ForwardLog("ase", "debug", "-")
 
-/*  run the job  */
-const job = workerData as SpecJob
+/*  run the job on behalf of its caller  */
+const { job, dir } = workerData as SpecWork
 const run = async (): Promise<SpecReply> => {
     if (job.op === "lint")
         return { type: "lint", diagnostics: await Spec.lint(log, job.markdown, job.fetch) }
@@ -42,7 +43,7 @@ const run = async (): Promise<SpecReply> => {
         { notices, schema: job.schema, omit: job.omit, fetch: job.fetch, rebase: job.rebase })
     return { type: "export", buffers, notices }
 }
-run().then(post, (err: unknown) => {
+callerDir.run(dir, run).then(post, (err: unknown) => {
     post({ type: "error", message: err instanceof Error ? err.message : String(err) })
 })
 

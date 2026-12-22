@@ -59,17 +59,22 @@ robust against a vanishing service:
 - Every 30 seconds, the service is probed, and a vanished service
   triggers the same reconnect.
 
+Inside a temporary worktree `.ase/worktree/.temp/`*id*, the bridge
+connects to the service of the working copy owning the worktree. The
+file-related tools, like `ase_artifact_list` and `ase_specbook_lint`,
+nevertheless operate on the files of the worktree.
+
 Under *GitHub Copilot CLI* (detected by the environment variable
 `COPILOT_PLUGIN_ROOT`), the MCP server is started in the plugin
 installation directory instead of the project. Hence, the bridge
 defers the start of the service until the `SessionStart` hook (see
-`ase-hook`(1)) recorded the project directory of the session (with id
+`ase-hook`(1)) recorded the working tree of the session (with id
 `COPILOT_AGENT_SESSION_ID`), while it keeps answering in-process and
 holding back the tool calls.
 
 It then switches into this directory, starts or connects the service
-of the project there, and forwards the held tool calls. If no project
-directory is recorded within 30 seconds of the first held tool call, it
+of the project there, and forwards the held tool calls. If no working
+tree is recorded within 30 seconds of the first held tool call, it
 falls back to the current directory.
 
 The service provides the `ase_*` MCP tools of the skills, e.g.,
@@ -98,7 +103,7 @@ told by the MCP handshake of the agent tool.
 - `COPILOT_PLUGIN_ROOT`, `COPILOT_AGENT_SESSION_ID`:
   Exported by *GitHub Copilot CLI* to its MCP servers. When both are
   set (and the session id matches `[A-Za-z0-9._-]+`), the service is
-  deferred until the project directory of the session is known (see
+  deferred until the working tree of the session is known (see
   **DESCRIPTION**).
 
 ## FILES
@@ -107,9 +112,9 @@ told by the MCP handshake of the agent tool.
   The persisted port and bearer token of the per-project service.
 
 - *per-user state directory*`/session/`*id*`/state.yaml`:
-  The internal session state, from which the project directory
-  (`basedir`) recorded by the `SessionStart` hook is read under *GitHub
-  Copilot CLI*.
+  The internal session state, from which the working tree (`workdir`,
+  falling back to the project directory `basedir`) recorded by the
+  `SessionStart` hook is read under *GitHub Copilot CLI*.
 
 ## EXIT STATUS
 

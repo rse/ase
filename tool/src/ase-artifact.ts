@@ -16,7 +16,7 @@ import type { McpServer }       from "@modelcontextprotocol/sdk/server/mcp.js"
 import type Log                 from "./ase-lib-log.js"
 import { Config }               from "./ase-config-core.js"
 import { configSchema }         from "./ase-config-schema.js"
-import { Task }                 from "./ase-task.js"
+import { worktreeRoot }         from "./ase-config-scope.js"
 import { Ignore }               from "./ase-lib-ignore.js"
 import type { IgnoreRule }      from "./ase-lib-ignore.js"
 import { writeStdout }          from "./ase-lib-stdio.js"
@@ -47,7 +47,7 @@ export class Artifact {
         pruning ".git". Yields POSIX project-relative, sorted,
         de-duplicated file paths  */
     static universe (): string[] {
-        const root  = Task.projectRoot()
+        const root  = worktreeRoot()
         const files = new Set<string>()
         const walk = (dir: string, relDir: string, inherited: IgnoreRule[]): void => {
             const rules = [ ...inherited, ...Ignore.rules(dir, relDir) ]
@@ -189,7 +189,7 @@ export class Artifact {
             throw new Error("artifact: kind \"othr\" has no configured basedir")
         const cfg = new Config("config", configSchema, log)
         cfg.read()
-        return Artifact.spec(cfg, kind).basedirs.map((basedir) => path.join(Task.projectRoot(), basedir))
+        return Artifact.spec(cfg, kind).basedirs.map((basedir) => path.join(worktreeRoot(), basedir))
     }
 }
 

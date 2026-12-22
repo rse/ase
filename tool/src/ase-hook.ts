@@ -18,6 +18,7 @@ import Version                                            from "./ase-lib-versio
 import { Config, sessionState }                           from "./ase-config-core.js"
 import { configSchema }                                   from "./ase-config-schema.js"
 import { parseScope, userStateDir }                       from "./ase-config-scope.js"
+import { gitProjectRoot, gitToplevel }                    from "./ase-config-scope.js"
 import { readStdin, writeStdout }                         from "./ase-lib-stdio.js"
 import { Task }                                           from "./ase-task.js"
 import * as TaskFormat                                    from "./ase-task-format.js"
@@ -313,21 +314,11 @@ export default class HookCommand {
         process.chdir(dir)
     }
 
-    /*  determine the project directory: the Git top-level directory of "cwd",
-        or "cwd" itself when outside a Git working tree  */
+    /*  determine the project directory: the Git project root of "cwd" (for a temporary
+        ASE worktree its owning working copy, as for the project service), or "cwd"
+        itself when outside a Git working tree  */
     private determineProjectDir (cwd: string): string {
-        let projectDir = cwd
-        try {
-            const result = execaSync("git", [ "rev-parse", "--show-toplevel" ], {
-                stderr: "ignore", cwd
-            })
-            if (result.stdout.trim() !== "")
-                projectDir = result.stdout.trim()
-        }
-        catch {
-            /*  not inside a Git working tree  */
-        }
-        return projectDir
+        return gitProjectRoot(cwd) ?? cwd
     }
 
     /*  determine the project id: the valid configured "project.id", or else
@@ -408,26 +399,27 @@ export default class HookCommand {
         const cfg = new Config("config", configSchema, this.log,
             hasSession ? parseScope(`session:${sessionId}`) : parseScope(undefined))
 
-        /*  determine the project directory, persisted below, because for GitHub Copilot
-            CLI it is the single piece of context this agent tool withholds from the MCP
-            server: it starts the MCP server in the plugin installation directory, long
-            before this hook runs, so the server can only learn it from here (and for all
-            agent tools, the project service determines the sessions of its project by it,
-            in order to attach them to the usage windows of their tasks assigned elsewhere)  */
-        const projectDir = this.determineProjectDir(input.cwd ?? process.cwd())
+        /*  determine the project directory, by which the project service determines the
+            sessions of its project (to attach them to the usage windows of their tasks
+            assigned elsewhere), and the working tree (differing inside a temporary ASE
+            worktree only), which the MCP server can only learn from here under GitHub
+            Copilot CLI, as it is started there in the plugin installation directory  */
+        const cwd        = input.cwd ?? process.cwd()
+        const projectDir = this.determineProjectDir(cwd)
+        const workDir    = gitToplevel(cwd) ?? cwd
 
         cfg.read()
 
         /*  determine headless mode  */
         const headless = process.env.ASE_HEADLESS === "true" ? "true" : "false"
 
-        /*  determine task id and persist it, together with the project directory
-            (see above) and the headless mode (as the project service never attaches
-            the headless sessions of the agents, which book their usage themselves, to
-            usage windows), into the internal session state (only when scoped to a real
-            session), normalizing the path separators of the project directory, as Git
-            reports the top-level directory with forward slashes even on Windows, and
-            keeping the task id set earlier on a compaction or resume of the session  */
+        /*  determine task id and persist it, together with both directories (see above)
+            and the headless mode (as the project service never attaches the headless
+            sessions of the agents, which book their usage themselves, to usage windows),
+            into the internal session state (only when scoped to a real session),
+            normalizing the path separators of the directories, as Git reports them
+            with forward slashes even on Windows, and keeping the task id set earlier
+            on a compaction or resume of the session  */
         let taskId = process.env.ASE_TASK_ID ?? "default"
         if (hasSession) {
             const state = sessionState(this.log, sessionId)
@@ -438,6 +430,13 @@ export default class HookCommand {
                     taskId = task
                 state.set("task", taskId)
                 state.set("basedir", path.resolve(projectDir))
+
+                /*  record the working tree only if it differs, as ASE versions before 2.2.1
+                    do not know this key and hence would refuse to write the state  */
+                if (path.resolve(workDir) !== path.resolve(projectDir))
+                    state.set("workdir", path.resolve(workDir))
+                else
+                    state.delete("workdir")
                 state.set("headless", headless)
                 state.write()
             })

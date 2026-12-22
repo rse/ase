@@ -28,7 +28,7 @@ import { ErrorCode }                     from "@modelcontextprotocol/sdk/types.j
 import { ConfigMCP }                     from "./ase-config.js"
 import { Config }                        from "./ase-config-core.js"
 import { configSchema }                  from "./ase-config-schema.js"
-import { ensureAseGitignore }            from "./ase-config-scope.js"
+import { ensureAseGitignore, callerDir, worktreeRoot } from "./ase-config-scope.js"
 import type Log                          from "./ase-lib-log.js"
 import { isLogLevel }                    from "./ase-lib-log.js"
 import type { LogLevel }                 from "./ase-lib-log.js"
@@ -37,6 +37,7 @@ import { buildStamp, buildStale, OUTDATED_MSG } from "./ase-lib-build.js"
 import { CompatMCP }                     from "./ase-util-compat.js"
 import { DiagramMCP }                    from "./ase-util-diagram.js"
 import { Task }                          from "./ase-task.js"
+import { TaskStoreConnect }              from "./ase-task-store-connect.js"
 import { TaskMCP }                       from "./ase-task-mcp.js"
 import { PLAN_MAX }                      from "./ase-task-format.js"
 import { MarkdownMCP }                   from "./ase-service-markdown.js"
@@ -95,6 +96,22 @@ export const MCP_CLIENT_HEADER = "x-ase-mcp-client"
 export const mcpClient = (value: unknown): McpClient | undefined => {
     const m = typeof value === "string" ? /^([^/\s]+)\/(\S+)$/.exec(value) : null
     return m !== null ? { name: m[1]!, version: m[2]! } : undefined
+}
+
+/*  the request header by which the "ase mcp" bridge names the temporary ASE worktree it runs
+    in (URI-encoded, as a header takes ASCII only), as the service runs in the owning working
+    copy, and its parsing  */
+export const MCP_CALLER_DIR_HEADER = "x-ase-mcp-caller-dir"
+const mcpCallerDir = (value: unknown): string | undefined => {
+    if (typeof value !== "string")
+        return undefined
+    try {
+        const dir = decodeURIComponent(value)
+        return path.isAbsolute(dir) ? dir : undefined
+    }
+    catch (_err: unknown) {
+        return undefined
+    }
 }
 
 /*  distinguish ECONNREFUSED from other ofetch transport errors  */
@@ -180,7 +197,7 @@ export const loadServiceContext = (log: Log): Context => {
     svc.read()
 
     /*  determine project id  */
-    const projectId = (cfg.get("project.id") as string | null | undefined) || Task.projectIdOf(Task.projectRoot())
+    const projectId = (cfg.get("project.id") as string | null | undefined) || Task.projectIdOf(TaskStoreConnect.projectRoot())
 
     /*  determine service port and token  */
     const port      = (svc.get("port")       as number | null | undefined) ?? null
@@ -504,7 +521,7 @@ export default class ServiceCommand {
         })
 
         /*  establish the usage tracker of the AI usage accounting (and the OTLP ingress)  */
-        const usage = new UsageTracker(this.log, Task.projectRoot(), ctx.projectId, ctx.aseDir, () => {
+        const usage = new UsageTracker(this.log, TaskStoreConnect.projectRoot(), ctx.projectId, ctx.aseDir, () => {
             lastActivity = Date.now()
         })
 
@@ -595,7 +612,8 @@ export default class ServiceCommand {
             })
             try {
                 await mcp.connect(transport)
-                await transport.handleRequest(request.raw.req, request.raw.res, body)
+                await callerDir.run(mcpCallerDir(request.headers[MCP_CALLER_DIR_HEADER]), () =>
+                    transport.handleRequest(request.raw.req, request.raw.res, body))
             }
             catch (err: unknown) {
                 const message = err instanceof Error ? err.message : String(err)
@@ -810,6 +828,12 @@ export default class ServiceCommand {
 
     /*  start flow: ensure port, probe, optionally detach (or run in the foreground)  */
     private async doStart (opts: { foreground?: boolean } = {}): Promise<number> {
+        /*  leave a temporary ASE worktree for its owning working copy, as the service
+            is the one of the latter and outlives the throw-away directory  */
+        const root = TaskStoreConnect.projectRoot()
+        if (root !== worktreeRoot())
+            process.chdir(root)
+
         const ctx = this.loadContext()
         let port = ctx.port
         if (process.env[SERVE_ENV] === "1")

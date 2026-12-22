@@ -17,7 +17,8 @@ import type { ForegroundColorName }                 from "chalk"
 import type Log                                     from "./ase-lib-log.js"
 import { Config, sessionState }                     from "./ase-config-core.js"
 import { configSchema }                             from "./ase-config-schema.js"
-import { parseScope, userStateDir, projectIdOf }    from "./ase-config-scope.js"
+import { parseScope, userStateDir }                 from "./ase-config-scope.js"
+import { projectIdOf, gitProjectRoot }              from "./ase-config-scope.js"
 import { readStdin, writeStdout }                   from "./ase-lib-stdio.js"
 import { parseTool, type Tool }                     from "./ase-setup-common.js"
 import pkg                                          from "../package.json" with { type: "json" }
@@ -480,7 +481,8 @@ const createRenderers = (ctx: RenderCtx): Record<string, () => void> => {
             emit(`${prefix("※", "user")}${c.bold(user)}`)
         },
         p: () => {
-            const id = projectIdOf(data.workspace?.current_dir ?? "")
+            const dir = data.workspace?.current_dir ?? ""
+            const id  = projectIdOf(dir !== "" ? gitProjectRoot(dir) ?? dir : "")
             emit(`${prefix("⚑", "project")}${c.bold(id)}`)
         },
         T: cfgValue("taskId", "◉", "task"),
