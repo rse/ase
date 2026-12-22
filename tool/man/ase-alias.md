@@ -59,8 +59,9 @@ by the AI. Three kinds of aliases exist:
   SKILLS**), which just forwards to its target, and which is invoked as
   `/foo-bar` in *Anthropic Claude Code CLI* and *GitHub Copilot CLI*,
   and as `$foo-bar` in *OpenAI Codex CLI*. Its name consists of up to 64
-  lower-case letters, digits, and dashes, and must not start with
-  `ase-`.
+  lower-case letters, digits, and dashes. It can start with `ase-`, but
+  must not be the name of an existing *ASE* skill, and is always invoked
+  without the `ase:` prefix.
 
 - An *option alias* is a new option like `--custom` of a particular
   skill, which is expanded *in place* into a sequence of real options of

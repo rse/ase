@@ -56,8 +56,7 @@ const optionNameRe = /^--[a-z][a-z0-9-]*$/
 const aliasSchema = v.nullish(v.strictObject({
     alias: v.nullish(v.record(
         v.pipe(v.string(),
-            v.regex(aliasNameRe, "invalid alias name (expected up to 64 lower-case letters, digits, and dashes)"),
-            v.check((name) => !name.startsWith("ase-"), "alias name must not start with \"ase-\"")),
+            v.regex(aliasNameRe, "invalid alias name (expected up to 64 lower-case letters, digits, and dashes)")),
         v.pipe(v.string(), v.nonEmpty("empty command line")))),
     option: v.nullish(v.record(
         v.pipe(v.string(), v.regex(skillNameRe, "invalid skill name")),
@@ -311,7 +310,8 @@ export class Aliases {
 
     /*  resolve a full alias (chain), of both scopes or of a single scope only, into its
         final ASE skill and its prefix tokens, where each alias of the chain appends its
-        options and fixed arguments to the ones of the alias (or skill) it targets  */
+        options and fixed arguments to the ones of the alias (or skill) it targets, and
+        where an alias never overrides a bundled ASE skill of the same name  */
     resolve (name: string, only?: AliasScope): { skill: string, tokens: string[] } {
         const aliases = new Map(this.entries(only).filter((entry) => entry.kind === "alias")
             .map((entry) => [ entry.name, entry.value ]))
@@ -321,7 +321,7 @@ export class Aliases {
                 throw new Error(`alias: cyclic alias chain "${[ ...chain, name ].join(" -> ")}"`)
             const [ head = "", ...tokens ] = splitArgs(aliases.get(name)!)
             const target = commandName(head)
-            if (aliases.has(target)) {
+            if (aliases.has(target) && skills?.includes(target) !== true) {
                 const resolved = walk(target, [ ...chain, name ])
                 return { skill: resolved.skill, tokens: [ ...resolved.tokens, ...tokens ] }
             }
@@ -332,6 +332,8 @@ export class Aliases {
         }
         if (!aliases.has(name))
             throw new Error(`alias: unknown alias "${name}"`)
+        if (skills?.includes(name) === true)
+            throw new Error(`alias "${name}": collides with the existing ASE skill "${name}"`)
         return walk(name, [])
     }
 

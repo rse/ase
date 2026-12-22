@@ -67,7 +67,7 @@ the shim skills of the scope are synchronized (see `ase-alias-sync`(1)).
 
 - *name*:
   The name of the full alias, consisting of up to 64 lower-case letters,
-  digits, and dashes, and not starting with `ase-`.
+  digits, and dashes, and not being the name of an existing *ASE* skill.
 
 - *command-line*:
   The command line of the full alias, where the first token is the

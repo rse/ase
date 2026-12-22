@@ -486,10 +486,10 @@ export default class HookCommand {
         let getoptTuned = ""
         try {
             const aliases = Aliases.load()
+            getoptTuned = aliases.tuned().join(" ")
             for (const scope of aliasScopes)
                 for (const change of aliases.sync(scope, tool))
                     this.log.write("debug", `hook: alias: ${change}`)
-            getoptTuned = aliases.tuned().join(" ")
         }
         catch (err: unknown) {
             this.log.write("warning", `hook: ${err instanceof Error ? err.message : String(err)}`)

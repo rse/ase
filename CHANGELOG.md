@@ -53,6 +53,10 @@ ChangeLog
     The `ase hook session-start` no longer shows the ASE banner after a compaction of the session,
     as it was already shown at its start, but still re-injects the ASE context into it.
 
+-   IMPROVEMENT [code, docs]: Full Aliases with `ase-` Prefix
+    The name of a full alias of `ase alias` can now start with `ase-`, like `ase-task-add` for
+    `ase-task-edit`, as long as it is not the name of an existing ASE skill.
+
 -   BUGFIX [code, docs]: No Task Attachments in Temporary Worktree Stores
     Inside a temporary worktree `.ase/worktree/.temp/<id>`, the configuration, the task store, and
     the service are now the ones of the owning working copy, so the change set attachments of
