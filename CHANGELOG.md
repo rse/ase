@@ -63,6 +63,11 @@ ChangeLog
     `ase-task-implement` no longer land in a throw-away task store, while the file-related CLI
     commands and MCP tools (told by `ase mcp`) still operate on the files of the worktree.
 
+-   BUGFIX [code]: Agents and Fleets Found under Another Locale or Time Zone
+    `ase agent` now determines the start time of processes independent of the locale and time zone,
+    so `status` and `stop` no longer report a running agent or fleet as not running. Stop running
+    agents and fleets before updating, as their already recorded start times no longer match.
+
 2.2.0 (2026-12-19)
 ------------------
 

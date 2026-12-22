@@ -43,12 +43,13 @@ export const pidAlive = (pid: number): boolean => {
 }
 
 /*  the start time of a process (as rendered by "ps", else empty if unavailable, e.g. on
-    Windows), which identifies the process beyond its process id (as the latter is reused)  */
+    Windows), which identifies the process beyond its process id (as the latter is reused),
+    where the fixed locale and time zone keep it comparable across differing environments  */
 export const pidStart = async (pid: number): Promise<string> => {
     if (!Number.isInteger(pid) || pid <= 0)
         return ""
     const result = await execa("ps", [ "-o", "lstart=", "-p", String(pid) ],
-        { reject: false, stdin: "ignore", timeout: 10 * 1000 })
+        { reject: false, stdin: "ignore", timeout: 10 * 1000, env: { LC_ALL: "C", TZ: "UTC" } })
     return result.exitCode === 0 ? result.stdout.trim() : ""
 }
 
