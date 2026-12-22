@@ -636,11 +636,12 @@ by the *ASE* session-start hook instead.
 
 The *ASE* plugin also ships Claude Code function hooks modules, which
 enhance the terminal UI (e.g. the grilling tables, the skill manpage
-browser, and the inline image rendering). For `--tool claude`, `ase setup
-install` (and `ase setup update`) enables them by writing
-`"CLAUDE_CODE_ENABLE_FUNCTION_HOOKS": "1"` into the `env` of the
-`settings.json` of the given `--scope`, `ase setup uninstall` removes
-this again, and a foreign value is always preserved.
+browser, and the inline image rendering) and immediately answer a typed
+skill command with invalid options or with `--help`, without any model
+turn. For `--tool claude`, `ase setup install` (and `ase setup update`)
+enables them by writing `"CLAUDE_CODE_ENABLE_FUNCTION_HOOKS": "1"` into
+the `env` of the `settings.json` of the given `--scope`, `ase setup
+uninstall` removes this again, and a foreign value is always preserved.
 
 ### Statusline
 

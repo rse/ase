@@ -17,7 +17,8 @@
     ("ase-mods-render-thumbnail.ts"), the table rendering
     ("ase-mods-render-table.ts"), the reference rendering
     ("ase-mods-render-refs.ts"), the cache controller
-    ("ase-mods-cache.ts"), and the turn adjusting ("ase-mods-turn-adjust.ts").
+    ("ase-mods-cache.ts"), the turn adjusting ("ase-mods-turn-adjust.ts"),
+    and the skill check ("ase-mods-skill-check.ts").
     As the engine loads only a module spelling "on", "$", and "next" literally,
     this is the only module touching the engine, and it binds the engine
     services needed by the other modules as plain functions.  */
@@ -38,6 +39,7 @@ import { modRenderTable }     from "./ase-mods-render-table"
 import { modRenderRefs, type Opener } from "./ase-mods-render-refs"
 import { modCacheControl, type Controller, COMMAND as CACHE } from "./ase-mods-cache"
 import { modTurnAdjust }      from "./ase-mods-turn-adjust"
+import { checkSkill, SKILL }  from "./ase-mods-skill-check"
 
 /*  bind the engine services of the cache controller (at the top level of this
     module, as the engine follows "$" only into such a function)  */
@@ -79,8 +81,25 @@ const tuning = ($: EngineInterface): Engine["tuning"] => async (skill) => {
     return (result.structuredContent as Tuning | undefined) ?? JSON.parse(text) as Tuning
 }
 
+/*  bind the engine service of the skill check for the guidance level, where, as in
+    the session start hook, an explicitly configured value wins over the environment
+    variable, and hence the always present built-in default is skipped (at the top
+    level of this module, as the engine follows "$" only into such a function)  */
+const guidance = ($: EngineInterface) => async (): Promise<string | undefined> => {
+    type Entries = { entries?: { key: string, value: string, scope: string }[] }
+    const scope  = `session:${await $.session.id()}`
+    const result = await $.mcp.call("plugin_ase_ase", "ase_config_list", { scope })
+    const block  = result.content.find((c) => c.type === "text")
+    const text   = block !== undefined && "text" in block ? String(block.text) : ""
+    if (result.isError)
+        throw new Error(`ase_config_list failed: ${text}`)
+    const config = (result.structuredContent as Entries | undefined) ?? JSON.parse(text) as Entries
+    const entry  = config.entries?.find((entry) => entry.key === "agent.guidance" && entry.scope !== "default")
+    return entry?.value ?? await $.env.get("ASE_GUIDANCE_LEVEL")
+}
+
 /*  the task band kept with the conversation (see "../types/ase.d.ts")  */
-const BAND = { plugin: "ase", key: "taskBand" } as const
+const BAND= { plugin: "ase", key: "taskBand" } as const
 
 /*  bind the engine services of the task band (at the top level of this module,
     as the engine follows "$" only into such a function)  */
@@ -281,6 +300,17 @@ export const register: Register = (on, options) => {
     on("command.run", { command: CACHE.name }, async ($, e) => {
         const text = await cache.command(e.args, controller($))
         return text !== "" ? { text } : {}
+    })
+
+    /*  answer a skill command with invalid options or "--help" in place of the
+        skill (without a model turn), else, also on a failed check, run the skill  */
+    on("command.run", { command: SKILL }, async ($, e, next) => {
+        const answer = await checkSkill(e.command, e.args, {
+            read:     (file) => $.fs.read(`${$.plugin.root}/${file}`),
+            getopt:   (args) => $.mcp.call("plugin_ase_ase", "ase_getopt", args),
+            guidance: guidance($)
+        }).catch(() => undefined)
+        return answer !== undefined ? { ...answer, isTextDisplayOnly: true } : next(e)
     })
 
     /*  add the label of the cache controller to the footer: on the terminal
@@ -670,7 +700,7 @@ export const register: Register = (on, options) => {
         skills from the typeahead and "/help", as the hint band shows it entirely  */
     on("command.describe", async ($, e, next) => {
         const result  = await next(e)
-        const command = /^(?:ase:)?(ase-[a-z0-9]+-[a-z0-9]+)$/.exec(e.command)
+        const command = SKILL.exec(e.command)
         const read    = (file: string) => $.fs.read(`${$.plugin.root}/${file}`)
         if (command === null || await hint.synopsis(command[1]!, { read }) === undefined)
             return result
