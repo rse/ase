@@ -2,7 +2,7 @@
 ChangeLog
 =========
 
-2.2.1 (2026-12-XX)
+2.2.1 (2026-12-22)
 ------------------
 
 -   FEATURE [code, docs]: Specification Grilling
