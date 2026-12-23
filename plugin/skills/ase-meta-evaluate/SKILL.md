@@ -76,6 +76,12 @@ multi-*criteria* decision matrix.
         `ERROR: ...`, treat the shared budget as exhausted and proceed
         from your own knowledge. Do not output anything.
 
+        To bound the costs, end the prompt of every such sub-agent in
+        STEP 2 and STEP 3 with: `Perform just 1 search, answer from its
+        results only, and do not use WebFetch.` Beyond this shared budget
+        and the grounding of STEP 4, do *not* access the Internet/Web in
+        any step.
+
     -   For each alternative <alternative-K/> (K=1-N), decide which *one*
         of *USP* (Unique Selling Point -- what makes it unique), *Crux*
         (what you should notice), or *Gotcha* (what you should not stumble

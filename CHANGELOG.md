@@ -15,6 +15,11 @@ ChangeLog
     and then output all sections in a single reply, as Opus dropped sections due before a tool call.
     `ase-meta-why` states the problem first and investigates with tools under `--ground` only.
 
+-   IMPROVEMENT [code]: Bounded Web Access of Component Discovery and Evaluation
+    `ase-arch-discover` and `ase-meta-evaluate` now limit the searches of their Web search
+    sub-agents and no longer let them fetch individual pages, as this multiplied the costs. The
+    explicitly requested grounding of `ase-meta-evaluate --ground` is unchanged.
+
 -   UPDATE [infr]: Upgraded NPM Dependencies
     Upgraded `@rse/specbook` to 1.7.0 in `plugin/` and `tool/`, and `better-ink-ui` to 0.1.5 in
     `tool/`.

@@ -188,6 +188,11 @@ for the technology stack to *provide* the *needed functionality*
         ⧉ **ASE**: **WARNING**: Web search unavailable -- general discovery fell back to model knowledge and may miss newer components.
         </template>
 
+        To bound the costs, end the prompt of this sub-agent with:
+        `Perform at most 3 searches, answer from their results only, do
+        not use WebFetch, and do not look up versions, dates, stars, or
+        downloads.` All those metadata are determined in item 11 only.
+
         In any case, before item 11, drop every discovered candidate
         which clearly does not provide the <functionality/>.
 
@@ -356,9 +361,10 @@ for the technology stack to *provide* the *needed functionality*
         where N is at most <getopt-option-limit/>). All subsequent steps
         operate solely on this retained set.
 
-    13. For each component <component-K/> (K=1-N), research and then
-        decide which *one* of *USP* (Unique Selling Point -- what makes
-        it unique), *Crux* (what you should notice), or *Gotcha* (what
+    13. For each component <component-K/> (K=1-N), based on the already
+        gathered information and your own knowledge only (*without* any
+        further tool call), decide which *one* of *USP* (Unique Selling
+        Point -- what makes it unique), *Crux* (what you should notice), or *Gotcha* (what
         you should not stumble over) is its single most distinguishing
         perspective, and remember this as an <info-K/> (K=1-N) formatted
         like `<type/>: <hint/>` where <type/> is one of `USP`, `Crux`,
