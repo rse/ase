@@ -186,14 +186,14 @@ const initConfig = (tool: string, lifecycle: string): string => [
 
     #   the implementation phase agent (PLANNED > IMPLEMENTING > IMPLEMENTED)
     implementer:
-        mode:           implement       # "implement" (into changeset) or "draft" (into attachment)
+        mode:           implement       # "implement" (into changeset), "compete" (into candidates), or "draft" (into attachment)
         parallel:       2               # maximum number of tasks processed in parallel
         #cwd:           <dir>           # working copy to run the agent tool in (relative to this file)
         #params:        { effort-wait: false }  # do not wait for the effort estimation (without "estimator")
 
     #   the qualification phase agent (IMPLEMENTED > QUALIFYING > IMPLEMENTED)
     qualifier:
-        mode:           judge           # "judge" (verdict tag only) or "qualify" (also decide status)
+        mode:           judge           # "judge" (verdict tag only), "qualify" (also decide status), or "select" (best candidate)
         parallel:       2               # maximum number of tasks processed in parallel
 
     #   the integration phase agent (QUALIFIED > INTEGRATING > INTEGRATED)

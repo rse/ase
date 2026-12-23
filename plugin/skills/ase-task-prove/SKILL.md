@@ -591,17 +591,22 @@ Procedure
         the attachment below *only*; the `Modified:` frontmatter key
         stays *untouched*.
 
-    4.  Append <ledger/> as an attachment block to the "backmatter" of
-        <task-content/> with the following <template/>, where <payload/>
-        is <ledger/> with *every* line indented by *exactly* 4 spaces. If
-        an attachment block of type `text/markdown; charset=utf-8;
-        kind="proof"` exists, *replace* it in place and keep its
+    4.  Set <ledger-kind/> to `proof-<changeset-name/>` if the proven
+        changeset is an `attachment` one with a <changeset-name/> of
+        `candidate-<n/>` (<n/> from `1` to `9`), as every competing
+        implementation candidate has its *own* ledger, or to `proof`
+        otherwise. Append <ledger/> as an attachment block to the
+        "backmatter" of <task-content/> with the following <template/>,
+        where <payload/> is <ledger/> with *every* line indented by
+        *exactly* 4 spaces. If an attachment block of type
+        `text/markdown; charset=utf-8; kind="<ledger-kind/>"` exists,
+        *replace* it in place and keep its
         `Created` value as <timestamp-attachment-created/>, else use
         <timestamp-modified/>:
 
         <template>
         ---
-        Type:      text/markdown; charset=utf-8; kind="proof"
+        Type:      text/markdown; charset=utf-8; kind="<ledger-kind/>"
         Desc:      Proof Ledger
         Created:   <timestamp-attachment-created/>
         Modified:  <timestamp-modified/>

@@ -12,6 +12,7 @@
     [`--source`|`-s` *source*]
     [`--changeset`|`-c` *changeset*]
     [`--draft`|`-d`]
+    [`--candidate`|`-C` *n*]
     [`--no-cleanup`|`-K`]
     [`--stateless`|`-S`]
     [`--ground`|`-G`]
@@ -77,6 +78,15 @@ overridable via `--changeset`:
     `ase-task-integrate --draft`. An undelivered draft is *ignored* by
     any other changeset (with a warning), as only `attachment:draft`
     builds upon it.
+
+The `--candidate` *n* shorthand creates one of several *competing*
+implementations of the same plan as the attachment
+`candidate-`*n*. Every candidate starts afresh from the source,
+implements the entire plan, replaces an earlier candidate of the same
+number, and leaves the body, checkboxes, and `Status:` key of the plan
+untouched. An incomplete one is marked `partial` in its `Desc:` key.
+Candidates can also be created for an `IMPLEMENTED` or `DECLINED` plan.
+Afterwards, `ase-task-compete` selects the best candidate.
 
 For derived changesets (`branch:` and `attachment:`), *uncommitted*
 changes of a `worktree` source are *not* carried over, as they start
@@ -191,6 +201,12 @@ plan, unless `--next` pre-selects this choice.
     *implementation draft* of the plan only, leaving all artifacts
     untouched (a dry-run). Mutually exclusive with `--changeset`.
 
+-   `--candidate`|`-C` *n*:
+    Create the *implementation candidate* *n* (`1` to `9`) of the plan
+    only, as the attachment `candidate-`*n*, leaving all artifacts and
+    the plan body and status untouched. Mutually exclusive with
+    `--draft`, `--changeset`, and `--worktree`.
+
 -   `--no-cleanup`|`-K`:
     For a `branch:` changeset, keep the worktree `.ase/worktree/<name>`
     newly created by this run, instead of removing it after the commit,
@@ -247,6 +263,7 @@ plan, unless `--next` pre-selects this choice.
 -   You want the change set committed onto a dedicated branch
 -   You want the change set attached to the plan for review only
 -   You want a dry-run of the implementation as a reviewable draft
+-   You want multiple competing implementations to pick the best one from
 -   You want the implementation isolated in a Git worktree
 -   You want the change set reviewed and fixed before it is stored
 
@@ -269,6 +286,15 @@ done:
 
 ```text
 ❯ /ase-task-implement --draft --next INTEGRATE hello
+```
+
+Create two competing implementation candidates of the task `hello` and
+select the best one:
+
+```text
+❯ /ase-task-implement --candidate 1 --next DONE hello
+❯ /ase-task-implement --candidate 2 --next DONE hello
+❯ /ase-task-compete hello
 ```
 
 Implement the task `hello` inside the isolated Git worktree
@@ -296,5 +322,5 @@ fixed by a fresh reviewer before it is stored:
 
 [`ase-task-edit`](../ase-task-edit/help.md), [`ase-task-integrate`](../ase-task-integrate/help.md),
 [`ase-task-view`](../ase-task-view/help.md), [`ase-task-delete`](../ase-task-delete/help.md),
-[`ase-task-prove`](../ase-task-prove/help.md).
+[`ase-task-prove`](../ase-task-prove/help.md), [`ase-task-compete`](../ase-task-compete/help.md).
 

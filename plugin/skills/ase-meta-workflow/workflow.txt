@@ -104,6 +104,7 @@ ase-task-reboot     -> TASK
 TASK                -> ase-task-clear
 ase-task-clear      -> TASK
 TASK                -> ase-task-implement
+TASK                -> ase-task-compete
 TASK                -> ase-task-prove
 TASK                -> ase-task-integrate
 TASK                -> ase-task-view
@@ -111,6 +112,8 @@ TASK                -> ase-task-list
 TASK                -> ase-task-rename
 TASK                -> ase-task-delete
 ase-task-implement  -> ARTIFACT
+ase-task-compete    -> ARTIFACT
+ase-task-compete    -> TASK
 ase-task-prove      -> TASK
 ase-task-prove      -> END
 ase-task-integrate  -> ARTIFACT

@@ -87,6 +87,7 @@ export const skillGroups: SkillGroup[] = [
             "ase-task-reboot",
             "ase-task-clear",
             "ase-task-implement",
+            "ase-task-compete",
             "ase-task-prove",
             "ase-task-integrate",
             "ase-task-view",
@@ -152,7 +153,7 @@ const subGroups: Record<string, SkillGroup[]> = {
         { label: "TASK: HANDLE",   skills: [ "ase-task-id", "ase-task-status", "ase-task-assign", "ase-task-file" ] },
         { label: "TASK: EDIT",     skills: [ "ase-task-edit", "ase-task-view", "ase-task-grill", "ase-task-lint", "ase-task-research",
             "ase-task-estimate", "ase-task-reboot", "ase-task-clear", "ase-task-condense", "ase-task-dissect" ] },
-        { label: "TASK: EXECUTE",  skills: [ "ase-task-implement", "ase-task-prove", "ase-task-integrate" ] }
+        { label: "TASK: EXECUTE",  skills: [ "ase-task-implement", "ase-task-compete", "ase-task-prove", "ase-task-integrate" ] }
     ]
 }
 export const skillPrefixGroups: SkillGroup[] = prefixes.flatMap((prefix) => {

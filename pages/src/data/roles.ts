@@ -59,7 +59,7 @@ export const roles: Role[] = [
         entry:  "terminal, autonomous agents",
         skills: [
             "ase-code-edit", "ase-code-analyze", "ase-code-lint",
-            "ase-task-implement", "ase-task-prove", "ase-task-integrate",
+            "ase-task-implement", "ase-task-compete", "ase-task-prove", "ase-task-integrate",
             "ase-repo-stage", "ase-repo-commit", "ase-repo-merge", "ase-repo-resolve", "ase-repo-dissect"
         ]
     }

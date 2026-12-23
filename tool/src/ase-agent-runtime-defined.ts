@@ -573,13 +573,15 @@ export class DefinedCore {
             await this.attachOutput(task, result.output).catch((err: unknown) =>
                 log("warning", `output not attached to task: ${reason(err)}`))
 
-        /*  the snapshot is partial on a failed processing or a missed phase state (request agents have none)  */
+        /*  the work is partial on a failed processing or a missed phase state (request agents have
+            none), where an unknown status never counts as missed  */
+        const partial = !result.ok || (def.type === "phase"
+            && await this.status(task).catch(() => def.state.phase) !== def.state.phase)
         if (work.snapshot !== undefined)
-            await this.attachSnapshot(task, work.snapshot,
-                !result.ok || (def.type === "phase" && await this.status(task) !== def.state.phase), log)
+            await this.attachSnapshot(task, work.snapshot, partial, log)
                 .catch((err: unknown) => log("warning", `change set snapshot not attached to task: ${reason(err)}`))
         try {
-            await work.finish?.(log, result)
+            await work.finish?.(log, partial)
         }
         catch (err: unknown) {
             this.records.set(task.id, { verdict: "", checks: [], fixed: "finishing failed" })

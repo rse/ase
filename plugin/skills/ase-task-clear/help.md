@@ -25,8 +25,10 @@ the plan was post-adjusted. It loads the current (or given) plan and:
     tags of `ase-task-grill` (dropping the key if no tag remains),
 
 -   removes its *undelivered* change set attachments (like the
-    implementation draft of `ase-task-implement --draft`) and its proof
-    ledger of `ase-task-prove`, while the *delivered* ones stay, and
+    implementation draft of `ase-task-implement --draft` and the
+    candidates of `ase-task-implement --candidate`), its proof ledgers of
+    `ase-task-prove`, and its candidate selection of `ase-task-compete`,
+    while the *delivered* change sets stay, and
 
 -   resets a `Status:` key not accepted by `ase-task-implement` to
     `PLANNED` (`enterprise` task lifecycle model) resp. `PLANNING`

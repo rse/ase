@@ -5,6 +5,11 @@ ChangeLog
 2.2.2 (2026-12-23)
 ------------------
 
+-   FEATURE [code, docs]: Best-of-N Implementation with Competing Candidates
+    `ase-task-implement --candidate` stores competing implementations as attachments, and the new
+    skill `ase-task-compete` proves, reviews, and ranks them, and promotes the winner. The agents
+    automate this with `implementer --mode compete` and `qualifier --mode select`.
+
 -   FEATURE [code, docs]: Parallel Agent Tool Invocations via Agent Hook
     The new hook `fanout` of agent definitions replaces the single agent tool invocation of a job by
     multiple parallel ones, each with its own prompt and model. The job continues, including its

@@ -353,6 +353,18 @@ You *MUST* honor the following hints on this *task* format:
     on every proof (keeping its `Created` key, but leaving the `Modified` key of
     the frontmatter alone), and becomes stale like any other attachment.
 
+    The *implementation candidates* are competing change sets of the same
+    plan, created by `ase-task-implement --candidate <n/>` (<n/> from `1` to
+    `9`). They carry the `Type` key value
+    `text/x-diff; charset=utf-8; kind="candidate-<n/>"` and a `Desc` key of
+    `base <commit/>` (plus `, partial` for an incomplete one), and change
+    neither the "body" nor the `Status` key. The proof ledger of a candidate
+    carries the `Type` key value
+    `text/markdown; charset=utf-8; kind="proof-candidate-<n/>"`. The skill
+    `ase-task-compete` promotes the winner into the `Changeset`, removes the
+    candidates and their ledgers, and records the ranking in the *selection*
+    attachment of `Type` `text/markdown; charset=utf-8; kind="selection"`.
+
     The *sketch pages* carry the drawn pages of the sketch of the task (the
     book `task-<id/>` of *SketchBook*), one attachment per drawn page, except
     blank pages (but a just added empty one) and those beyond 512 KiB in all.

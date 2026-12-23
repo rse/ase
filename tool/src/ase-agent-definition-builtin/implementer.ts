@@ -40,6 +40,44 @@ const paramsImplement = {
     }
 }
 
+/*  the additional parameters of the competing: the number of the candidates
+    and the models creating them  */
+const paramsCompete = {
+    ...params,
+    "candidates": {
+        desc:    "number of the implementation candidates created in parallel",
+        default: "3",
+        allow:   [ "2", "3", "4", "5" ]
+    },
+    "models": {
+        desc:    "comma-separated models assigned to the candidates in turn (default: the model of the agent)",
+        default: ""
+    }
+}
+
+/*  create the candidates in parallel, each by an own invocation of the skill, with
+    the models of the parameter "models" (if any) assigned to them in turn  */
+const fanout: AgentHooks["fanout"] = (_task, prompt, _job, ctx) => {
+    if (!("skill" in prompt))
+        throw new Error("skill prompt expected")
+    const models = ctx.params.models.split(",").map((model) => model.trim()).filter((model) => model !== "")
+    return Array.from({ length: Number.parseInt(ctx.params.candidates, 10) }, (_, i) => ({
+        prompt: { skill: prompt.skill, args: `--candidate ${i + 1} ${prompt.args}` },
+        ...(models.length > 0 ? { model: models[i % models.length] } : {})
+    }))
+}
+
+/*  the competing succeeded once at least one candidate is both reported as stored
+    by the skill and really attached to the task, so neither a leftover candidate of an
+    earlier run nor a silently lost one counts  */
+const stored: AgentHooks["success"] = async (task, result, ctx) => {
+    const attached = (await ctx.attachments(task)).map((att) => /^text\/x-diff;.*\bkind="(candidate-[1-9])"/.exec(att.type)?.[1])
+    return result.output.some((line) => {
+        const kind = /\battachment:(candidate-[1-9])\b.*\bcandidate stored\b/.exec(line)?.[1]
+        return kind !== undefined && attached.includes(kind)
+    }) || "no implementation candidate stored"
+}
+
 /*  with the parameter "effort-wait", a task is claimed only once the estimator is done
     with it, i.e., once it no longer awaits its effort estimation, or once the estimator
     failed on it (and hence tagged it, so it is not estimated again), as the estimator
@@ -51,13 +89,24 @@ const ready: AgentHooks["ready"] = async (task, ctx) =>
     || !(await estimable(task, ctx))
     || "its effort estimation by the agent \"estimator\""
 
+/*  the competing additionally claims a task only once its plan has an active (neither
+    cancelled nor deferred) verification claim, as the skill "ase-task-compete" refuses
+    to select a candidate without one, so all candidates would be created in vain  */
+const provable: AgentHooks["ready"] = async (task, ctx) =>
+    /^[ \t]*-[ \t]+\[[ ?/x]\][ \t]+(?:REG|CON):/m.test((await ctx.plan(task)) ?? "") ?
+        ready(task, ctx) :
+        "an active \"REG\" or \"CON\" verification claim in its plan"
+
 /*  a predecessor passed the implementation phase for its successor only once its change
     set is contained in the "Source:" of the successor, from which the successor is
     implemented resp. drafted, i.e., once integrated (and its integrated target branch
     published, i.e., not still held by the integrator or failed there), or, for a
     successor stacked onto it (with the "branch:" changeset of the predecessor as its
     "Source:"), already once implemented (and its changeset branch committed and
-    published, i.e., not still held by the implementer or failed there), where an
+    published, i.e., not still held by the implementer or failed there, and without
+    candidates still to be selected, as its branch lacks the winner until then, and even
+    forever if a candidate was integrated directly, so the successor then has to be
+    changed to the integration target as its "Source:" by a human), where an
     invalid "Source:" or "Changeset:" value never stacks, and where the implementer is
     recognized by the tag <implementer> (default: the tag of the agent itself, so the
     definition reused under another tag recognizes its own implementing), while the
@@ -68,9 +117,11 @@ const passes = (implementer?: string): AgentHooks["passes"] => (pred, succ, ctx)
     const source    = ctx.flow(succ, "Source")
     const stacked   = changeset?.type === "branch" && source?.type === "branch" && changeset.name === source.name
     const states    = ctx.lifecycle.states
+    const tag       = implementer ?? ctx.agent.tag
     if (stacked)
         return states.indexOf(pred.status) >= states.indexOf("IMPLEMENTED")
-            && !(pred.status === "IMPLEMENTED" && held(implementer ?? ctx.agent.tag))
+            && !(pred.status === "IMPLEMENTED" && held(tag))
+            && !pred.tags.includes(`${tag}:candidates`)
     else
         return pred.status === "INTEGRATED" && !held("ase-agent-integrator")
 }
@@ -86,12 +137,15 @@ export default {
         "\"IMPLEMENTING\", implement it from its \"Source:\" into its \"Changeset:\" via the " +
         "\"ase-task-implement\" skill (in a Git worktree where needed), tag it, and put it into " +
         "\"STALLED\" unless it became \"IMPLEMENTED\" (tagged \"ase-agent-implementer:failed\" " +
-        "if its branch could not be published), or, with \"--mode draft\", only draft the " +
+        "if its branch could not be published), or, with \"--mode compete\", implement it into " +
+        "multiple competing \"candidate-<n>\" attachments in parallel (tagged " +
+        "\"ase-agent-implementer:candidates\"), or, with \"--mode draft\", only draft the " +
         "implementation of tasks without a draft yet into their \"draft\" attachment and put " +
         "them back into \"PLANNED\", logging to stdout and to the \"agent\" " +
         "attachment of the task",
     modeDesc:
-        "\"implement\" to implement the task into its changeset, or \"draft\" " +
+        "\"implement\" to implement the task into its changeset, \"compete\" to implement it into " +
+        "multiple competing candidate attachments in parallel, or \"draft\" " +
         "to just draft its implementation into its \"draft\" attachment",
     mode: "implement",
     modes: {
@@ -149,6 +203,29 @@ export default {
             attach:    { changeset: "changeset" },
             finish:    { commit: true },
             hooks:     { passes: passes(), ready }
+        },
+
+        /*  implement the task into multiple competing candidate attachments only (each in a temporary
+            worktree of the skill, like a draft), in parallel within a single job, where the skill
+            leaves the task status untouched, so the agent itself puts it into "IMPLEMENTED",
+            tagged as still carrying candidates, so the qualifier selects one of them first  */
+        compete: {
+            title:     "Implement planned tasks into competing candidates",
+            description:
+                "Claims every PLANNED task unassigned or assigned to the implementer, not yet implemented, " +
+                "and with integrated After: predecessors into IMPLEMENTING. Implements its plan from its " +
+                "Source: multiple times in parallel, optionally by different models, via the " +
+                "ase-task-implement skill into candidate attachments only, and puts it into IMPLEMENTED " +
+                "once at least one candidate exists, else into STALLED. The qualifier selects the winner.",
+            params:    paramsCompete,
+            type:      "phase",
+            lifecycle: "enterprise",
+            workdir:   "source",
+            state:     { incoming: "PLANNED", activity: "IMPLEMENTING", success: "IMPLEMENTED", failure: "STALLED", passed: "IMPLEMENTED" },
+            tag:       { name: "ase-agent-implementer", success: "ase-agent-implementer:candidates" },
+            prompt:    { skill: "ase-task-implement", args: "--next DONE {id}" },
+            success:   { criterion: [ "exit" ] },
+            hooks:     { passes: passes(), ready: provable, fanout, success: stored }
         },
 
         /*  draft the implementation of the task into its "draft" attachment only (in a temporary

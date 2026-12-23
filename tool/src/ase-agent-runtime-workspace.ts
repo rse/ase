@@ -430,9 +430,16 @@ export class AgentWorkspace {
                 cloned repository, where the worktree of the agent is removed only if clean, a
                 branch moved on the origin meanwhile is caught up with (see "catchUp"), and a
                 branch which could still not be published is rescued (as the commit would
-                otherwise be lost with the clone, see "Agent.settle"), so the change set is not lost  */
-            let dir   = await gitWorktree(cwd, changeset.name)
-            const own = dir === ""
+                otherwise be lost with the clone, see "Agent.settle"), so the change set is not lost,
+                while a branch created here is discarded again (instead of published) if a partial
+                processing left it untouched (e.g. without a selected candidate), as it would
+                else pin a later processing to an outdated source  */
+            const tip   = async () => (await execaJob("git", [ "rev-parse", "--verify", "--quiet", `refs/heads/${changeset.name}` ],
+                { cwd, reject: false })).stdout.trim()
+            let created = ""
+            let discard = false
+            let dir     = await gitWorktree(cwd, changeset.name)
+            const own   = dir === ""
             if (own) {
                 /*  an existing directory (e.g. the worktree of another branch of the same
                     name, like "a-b" for "a/b") is never replaced, as it is not the agent's own  */
@@ -440,7 +447,10 @@ export class AgentWorkspace {
                 if (fs.existsSync(dir))
                     throw new Error(`agent: directory "${dir}" for branch "${changeset.name}" already exists ` +
                         "-- cannot implement task into it")
+                const missing = (await tip()) === ""
                 await gitWorktreeAdd(cwd, dir, changeset.name, source.type === "branch" ? source.name : "HEAD")
+                if (missing)
+                    created = await tip()
             }
             else if (!(await gitClean(dir)))
                 throw new Error(`agent: working copy "${dir}" with branch "${changeset.name}" checked out has ` +
@@ -454,7 +464,7 @@ export class AgentWorkspace {
                     snapshot: async (partial: boolean) => this.worktreeSnapshot(dir, base, partial)
                 } : {}),
                 ...(commit ? {
-                    finish: async (log: AgentLog) => {
+                    finish: async (log: AgentLog, partial: boolean) => {
                         /*  the ASE state (e.g. the local task store) is never committed  */
                         await execaJob("git", [ "add", "--all", "--", ".", ":(exclude).ase" ], { cwd: dir })
                         if ((await execaJob("git", [ "diff", "--cached", "--quiet" ], { cwd: dir, reject: false })).exitCode !== 0) {
@@ -464,6 +474,9 @@ export class AgentWorkspace {
                         }
                         else
                             await log("warning", `no change set to commit onto branch "${changeset.name}"`)
+                        discard = partial && created !== "" && (await tip()) === created
+                        if (discard)
+                            return
                         await this.publish(cwd, changeset.name, log).catch(async (err: unknown) => {
                             if (!(await this.catchUp(cwd, dir, changeset.name, log)))
                                 throw err
@@ -479,8 +492,14 @@ export class AgentWorkspace {
                 cleanup: async (log: AgentLog) => {
                     /*  a worktree nested inside the working directory of the task in the
                         temporary clone of "--repo" is kept only by preserving the clone  */
-                    if (own && await gitClean(dir).catch(() => false))
+                    if (own && await gitClean(dir).catch(() => false)) {
                         await gitWorktreeRemove(cwd, dir)
+                        if (discard) {
+                            await gitLocked(cwd, () =>
+                                execaJob("git", [ "branch", "--quiet", "-D", changeset.name ], { cwd }))
+                            await log("info", `untouched branch "${changeset.name}" removed again`)
+                        }
+                    }
                     else if (own && !(await this.preserve(cwd, task, `worktree "${dir}" with uncommitted change set`, log)))
                         await log("warning", `worktree "${dir}" with uncommitted change set kept for a manual recovery`)
                 }

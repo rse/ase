@@ -101,11 +101,14 @@ Procedure
             "backmatter" which carries either a `Type` key value
             `text/x-diff; charset=utf-8; kind="<name/>"` (any <name/>)
             and a `Desc` key without a `merged <commit/>` value -- the
-            *undelivered* change sets, like the implementation draft or
-            the change set snapshot, as `ase-task-implement` refuses a
-            stale one and builds upon a non-stale one -- or the `Type`
-            key value `text/markdown; charset=utf-8; kind="proof"` -- the
-            proof ledger of the discarded implementation. Pass all
+            *undelivered* change sets, like the implementation draft, the
+            implementation candidates, or the change set snapshot, as
+            `ase-task-implement` refuses a stale one and builds upon a
+            non-stale one -- or the `Type` key value
+            `text/markdown; charset=utf-8; kind="<name/>"` with a <name/>
+            of `proof`, `proof-candidate-<n/>`, or `selection` -- the
+            proof ledgers and the candidate selection of the discarded
+            implementation. Pass all
             other attachment blocks through *verbatim*, especially the
             *delivered* change sets.
 

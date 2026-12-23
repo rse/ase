@@ -73,8 +73,9 @@ agent engine:
   be referenced as `builtin:`*kind*`-`*mode* (resp. `builtin:`*kind* for
   its default mode): `builtin:rebooter-reboot`,
   `builtin:condenser-condense`, `builtin:griller-grill`, `builtin:linter-lint`,
-  `builtin:implementer-implement`, `builtin:implementer-draft`,
-  `builtin:qualifier-judge`, `builtin:qualifier-qualify`,
+  `builtin:implementer-implement`, `builtin:implementer-compete`,
+  `builtin:implementer-draft`, `builtin:qualifier-judge`,
+  `builtin:qualifier-qualify`, `builtin:qualifier-select`,
   `builtin:integrator-merge`, `builtin:integrator-rebase`,
   `builtin:integrator-squash`, `builtin:editor-edit`,
   `builtin:estimator-phase`, `builtin:estimator-request`,

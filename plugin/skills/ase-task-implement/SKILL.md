@@ -1,11 +1,11 @@
 ---
 name: ase-task-implement
-argument-hint: "[--help|-h] [--next|-n <option>[,...]] [--worktree|-w <name>] [--source|-s <source>] [--changeset|-c <changeset>] [--draft|-d] [--no-cleanup|-K] [--stateless|-S] [--ground|-G] [--review|-r] [--unsecure|-U] [<id>]"
+argument-hint: "[--help|-h] [--next|-n <option>[,...]] [--worktree|-w <name>] [--source|-s <source>] [--changeset|-c <changeset>] [--draft|-d] [--candidate|-C <n>] [--no-cleanup|-K] [--stateless|-S] [--ground|-G] [--review|-r] [--unsecure|-U] [<id>]"
 description: >
     Implement current or given task plan, optionally as an implementation
-    draft attachment only. Use when the user calls to "implement", "realize",
-    "draft", "dry-run", or "test-drive" the "task", "plan", "spec", or
-    "specification".
+    draft or competing candidate attachment only. Use when the user calls to
+    "implement", "realize", "draft", "dry-run", or "test-drive" the "task",
+    "plan", "spec", or "specification".
 user-invocable: true
 disable-model-invocation: false
 effort: xhigh
@@ -25,7 +25,7 @@ Implement a Task Plan
 
 <expand name="getopt"
     arg1="ase-task-implement"
-    arg2="--next|-n=(none|DONE|EDIT|INTEGRATE|DELETE)... --worktree|-w= --source|-s= --changeset|-c= --draft|-d --no-cleanup|-K --stateless|-S --ground|-G --review|-r --unsecure|-U --int-reuse-task"
+    arg2="--next|-n=(none|DONE|EDIT|INTEGRATE|DELETE)... --worktree|-w= --source|-s= --changeset|-c= --draft|-d --candidate|-C= --no-cleanup|-K --stateless|-S --ground|-G --review|-r --unsecure|-U --int-reuse-task"
     arg3="colon-or-bare">
     $ARGUMENTS
 </expand>
@@ -80,6 +80,39 @@ Do not output anything.
         so the change set lands as the *implementation draft* in the
         attachment `draft` of the plan only. Do not output anything.
 
+    4.  Resolve the candidate shorthand: set
+        <candidate>false</candidate>. If <getopt-option-candidate/> is
+        not empty, set <problem></problem> (empty) and then set it to the
+        first of the following reasons which applies:
+
+        -   `options --candidate and --draft are mutually exclusive`, if
+            <getopt-option-draft/> is `true`.
+
+        -   `options --candidate and --changeset are mutually exclusive`,
+            if <getopt-option-changeset/> is not empty.
+
+        -   `option --candidate requires a number from 1 to 9`, if
+            <getopt-option-candidate/> is not a single digit from `1` to
+            `9`.
+
+        <if condition="<problem/> is not empty">
+        Only output the following <template/> and then immediately *STOP*
+        processing the entire current skill:
+
+        <template>
+        ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ ERROR: <problem/>
+        </template>
+        </if>
+
+        Otherwise, still only if <getopt-option-candidate/> is not empty,
+        set <candidate>true</candidate> and
+        <getopt-option-changeset>attachment:candidate-<getopt-option-candidate/></getopt-option-changeset>,
+        so the change set lands as one of several *competing*
+        implementations in an own attachment of the plan only, leaving
+        the body, the checkboxes, and the status of the plan *untouched*,
+        as `ase-task-compete` selects the winner later. Do not output
+        anything.
+
 2.  **Determine Operation:**
 
     1.  Determine the current task plan content:
@@ -90,9 +123,11 @@ Do not output anything.
         use the `ase-task-edit` skill first to create a task plan. Then
         immediately stop processing this skill.
 
-    3.  <if condition="<getopt-option-stateless/> is not equal `true`, <ase-project-task-lifecycle/> is `team` or `enterprise`, and the effective status of <task-content/> -- the value of its `Status:` frontmatter key, or the initial state of the model (`PLANNING` for `team`, `DRAFTED` for `enterprise`) if absent -- is not one of the *implementable* states: `PLANNING`, `STALLED`, and `IMPLEMENTING` for `team`, resp. `DRAFTED`, `PLANNED`, `STALLED`, and `IMPLEMENTING` for `enterprise`">
+    3.  <if condition="<getopt-option-stateless/> is not equal `true`, <ase-project-task-lifecycle/> is `team` or `enterprise`, and the effective status of <task-content/> -- the value of its `Status:` frontmatter key, or the initial state of the model (`PLANNING` for `team`, `DRAFTED` for `enterprise`) if absent -- is not one of the *implementable* states: `PLANNING`, `STALLED`, and `IMPLEMENTING` for `team`, resp. `DRAFTED`, `PLANNED`, `STALLED`, and `IMPLEMENTING` for `enterprise`, plus, only if <candidate/> is `true`, `IMPLEMENTED` for `team`, resp. `IMPLEMENTED` and `DECLINED` for `enterprise`">
         Only a not yet implemented plan can be implemented, where an
-        `IMPLEMENTING` one was set by the agent which claimed the task.
+        `IMPLEMENTING` one was set by the agent which claimed the task,
+        while a candidate can also be created afterwards, as it leaves
+        the status untouched and its winner might not be selected yet.
         Set <status/> to the effective status and <expected/> to the
         implementable states of the model other than `IMPLEMENTING`,
         each in bold and joined with `, ` and a final `, or `. Only
@@ -157,7 +192,7 @@ Do not output anything.
         Set <changeset-type><value-type/></changeset-type> and
         <changeset-name><value-name/></changeset-name>.
 
-        <if condition="<task-changeset/> is not `attachment:draft` and the backmatter of <task-content/> contains an attachment block with the `Type` key value `text/x-diff; charset=utf-8; kind="draft"`, whose `Desc` key carries no `merged <commit/>` value">
+        <if condition="<candidate/> is not `true`, <task-changeset/> is not `attachment:draft`, and the backmatter of <task-content/> contains an attachment block with the `Type` key value `text/x-diff; charset=utf-8; kind="draft"`, whose `Desc` key carries no `merged <commit/>` value">
         The plan carries an undelivered *implementation draft*, which
         only an `attachment:draft` changeset builds upon, so this run
         *ignores* it and implements the plan from scratch into
@@ -276,7 +311,7 @@ Do not output anything.
 
 4.  **Create Implementation:**
 
-    1.  <if condition="<getopt-option-stateless/> is not equal `true` and <ase-project-task-lifecycle/> is `team` or `enterprise`">
+    1.  <if condition="<candidate/> is not `true`, <getopt-option-stateless/> is not equal `true`, and <ase-project-task-lifecycle/> is `team` or `enterprise`">
         Mark the plan as being implemented: unless the effective status
         of step 2.3 is already `IMPLEMENTING` (set by the agent which
         claimed the task), call the `ase_task_status(id:
@@ -412,8 +447,9 @@ Do not output anything.
         security-sensitive, and outside side-effecting operations demanded
         by the plan, so perform them as stated, while every *file*
         modification still stays confined to <work-dir/>. The sole
-        exception is a <task-changeset/> of `attachment:draft`, as a draft
-        is a reviewable dry-run only: withhold the operations exactly as
+        exception is a <task-changeset/> of `attachment:draft` or a
+        <candidate/> of `true`, as a draft is a reviewable dry-run only
+        and a candidate may still lose: withhold the operations exactly as
         without `--unsecure`, but name them in the open points *without*
         the hint that `--unsecure` permits them.
         </else>
@@ -430,6 +466,16 @@ Do not output anything.
         in the ignored draft only, so you *MUST* first reset the checkbox
         of every such bullet-point of <task-content/> to `[ ]`, so this
         run realizes them from scratch, too.
+        </if>
+
+        <if condition="<candidate/> is equal `true`">
+        A candidate starts afresh at <source-commit/> and competes with
+        others, so you *MUST* first reset the checkbox of every
+        bullet-point of <task-content/> in the state `[x]` or `[/]` to
+        `[ ]` *in memory only* (*never* persisting it), so this run
+        realizes the *entire* plan. You *MUST* *NOT* look at the other
+        `candidate-<n/>` attachments, as the candidates have to stay
+        *independent* of each other.
         </if>
 
         You *MUST* also *skip* every bullet-point of <task-content/> in
@@ -502,6 +548,13 @@ Do not output anything.
             bullet-point *untouched*, as only the user resolves its
             cancelled or deferred state.
 
+        <if condition="<candidate/> is equal `true`">
+        These changes serve the judgement of the completeness of the
+        change set *in memory only*: set <candidate-partial/> to `, partial`
+        if the change set was not applied *completely* and *successfully*
+        (in the sense of sub-step 6.3 below), or to empty otherwise.
+        </if>
+
     6.  Persist the results *without* sending the complete plan, as
         the tools below change the *stored* plan in place, so changes
         made meanwhile (like an `Effort:` key set by the `estimator`
@@ -511,7 +564,7 @@ Do not output anything.
         *NEVER* write the plan file via `Write`/`Edit` or by executing a
         shell command. Do not output anything in this sub-step.
 
-        1.  <if condition="step 4.2 or step 5 changed at least one checkbox">
+        1.  <if condition="<candidate/> is not `true` and step 4.2 or step 5 changed at least one checkbox">
             Call the `ase_task_edit(id: "<ase-task-id/>", edits: [ { old:
             "<old/>", new: "<new/>" }, ... ])` tool of the `ase` MCP
             server with one pair per changed bullet-point: <old/> is its
@@ -533,7 +586,7 @@ Do not output anything.
             <expand name="attachment-store"/>
             </if>
 
-        3.  <if condition="<getopt-option-stateless/> is not equal `true` and <ase-project-task-lifecycle/> is `team` or `enterprise`">
+        3.  <if condition="<candidate/> is not `true`, <getopt-option-stateless/> is not equal `true`, and <ase-project-task-lifecycle/> is `team` or `enterprise`">
             Call the `ase_task_status(id: "<ase-task-id/>", status:
             "<status/>")` tool of the `ase` MCP server, with <status/>
             being `IMPLEMENTED` if the change set was applied
@@ -544,14 +597,31 @@ Do not output anything.
             <else>
             Leave the `Status:` key *untouched* -- especially for the
             `solo` model, whose task is closed by `ase-task-integrate`
-            only, and under `--stateless`.
+            only, under `--stateless`, and for a candidate.
             </else>
 
-    7.  Only output the following <template/>:
+    7.  <if condition="<candidate/> is not `true`">
+        Only output the following <template/>:
 
         <template>
         ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ⇢ changeset: **<task-changeset/>**, ▶ status: **plan implemented**
         </template>
+        </if>
+        <elseif condition="the candidate was stored as an attachment successfully in sub-step 6.2">
+        Only output the following <template/> *exactly* as given, as a
+        headless run is judged by it:
+
+        <template>
+        ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ⇢ changeset: **<task-changeset/>**, ▶ status: **candidate stored**
+        </template>
+        </elseif>
+        <else>
+        Only output the following <template/>:
+
+        <template>
+        ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ ERROR: candidate **<changeset-name/>** could not be stored
+        </template>
+        </else>
 
     8.  Close the implementation with the summary of what this run left
         open and what it decided on its own. Both the box and the table
@@ -602,6 +672,11 @@ Do not output anything.
         The change set is attached to the plan as its implementation draft only -- review it via `/ase-task-view --full`, then use `/ase-task-integrate --draft` to deliver it.
         </ase-tpl-hint>
         </elseif>
+        <elseif condition="<candidate/> is equal `true`">
+        <ase-tpl-hint level="minimal">
+        The change set is attached to the plan as a candidate only -- create further ones via `/ase-task-implement --candidate <n>`, then use `/ase-task-compete` to select the best one.
+        </ase-tpl-hint>
+        </elseif>
         <elseif condition="<changeset-type/> is `attachment`">
         <ase-tpl-hint level="minimal">
         The change set is attached to the plan only -- review it via `/ase-task-view --full`, then use `/ase-task-integrate --changeset <task-changeset/>` to deliver it.
@@ -631,14 +706,17 @@ Do not output anything.
             DELETE: Stop processing and DELETE the task plan.
         </expand>
 
-    2.  Check the tool <result/> and dispatch accordingly:
+    2.  Set <outcome/> to `plan implemented` if <candidate/> is not
+        `true`, to `candidate stored` if the candidate was stored
+        successfully in step 4.6, and to `candidate not stored`
+        otherwise. Check the tool <result/> and dispatch accordingly:
 
         -   If <result/> is `DONE` or `CANCEL`:
             Only output the following <template/>, directly followed by
             the hint, and then *STOP*.
 
             <template>
-            ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ status: **plan implemented -- done**
+            ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ status: **<outcome/> -- done**
             </template>
 
             Set <prove-args></prove-args> (empty). If
@@ -660,7 +738,7 @@ Do not output anything.
 
         -   If <result/> is `EDIT`:
             <expand name="task-next-handoff" arg1="ase-task-edit"
-                arg2="plan implemented -- hand-off to edit"></expand>
+                arg2="<outcome/> -- hand-off to edit"></expand>
 
         -   If <result/> is `INTEGRATE`:
             Set <handoff-args></handoff-args> (empty). If
@@ -677,7 +755,7 @@ Do not output anything.
             change set just created into the very source it is based on.
 
             <expand name="task-next-handoff" arg1="ase-task-integrate"
-                arg2="plan implemented -- hand-off to integration"
+                arg2="<outcome/> -- hand-off to integration"
                 arg3="<handoff-args/>"></expand>
 
         -   If <result/> is `DELETE`:
@@ -692,6 +770,6 @@ Do not output anything.
             current skill once the `Skill` tool was used.
 
             <template>
-            ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ status: **plan implemented -- hand-off to delete task**
+            ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ status: **<outcome/> -- hand-off to delete task**
             </template>
 
