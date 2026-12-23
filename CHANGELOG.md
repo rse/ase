@@ -20,6 +20,11 @@ ChangeLog
     sub-agents and no longer let them fetch individual pages, as this multiplied the costs. The
     explicitly requested grounding of `ase-meta-evaluate --ground` is unchanged.
 
+-   IMPROVEMENT [code]: Clearer Table of Diff Summary
+    `ase-repo-diff` now shows intent groups in the columns `INTENT` (type, keywords, and changes),
+    `CHANGES` (files with their changes, grouped by common directories), `WHAT` (one sentence on the
+    user-visible effect), and `HOW` (one sentence on the implementation).
+
 -   IMPROVEMENT [code]: Bordered Vertical Tables
     Tables which Claude Code draws vertically in a too narrow terminal are now redrawn as records
     inside a border, with joined lines between them, instead of borderless records.
