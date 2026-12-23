@@ -175,7 +175,7 @@ export const modRenderTable = () => {
                     Box({ paddingLeft: name !== "" ? 2 : 0, children: value })
                 ] }) :
                 Box({ flexDirection: "row", children: [
-                    Box({ width: key, flexShrink: 0, marginLeft: 2, children: Text({ bold: true, children: name }) }),
+                    Box({ width: key, flexShrink: 0, marginLeft: 1, children: Text({ bold: true, children: name }) }),
                     Box({ width: val, flexShrink: 0, marginLeft: 1, children: value })
                 ] })
         }
@@ -192,16 +192,16 @@ export const modRenderTable = () => {
             ] })
         }
 
-        /*  draw the frame as a bordered box spanning the entire table, as the heights of
-            the values are known to the engine only, and paint the rules over it  */
-        const rule = (l: string, r: string) =>
-            Text({ wrap: "truncate-end", children: l + "─".repeat(room - 2) + r })
+        /*  draw each record as a bordered box, overlapping the previous one by a row, and
+            paint the rule over the shared edge (in reverse order, to be painted last), as the
+            engine misplaces an absolute box once its top is scrolled out of view  */
+        const rule = Text({ wrap: "truncate-end", children: `├${"─".repeat(room - 2)}┤` })
         return Box({ flexDirection: "column", children: [
-            Box({ flexDirection: "column", width: room, children: [
-                Box({ position: "absolute", top: 0, bottom: 0, left: 0, width: room, borderStyle: "single" }),
-                ...shown.flatMap((fields, k) => [ k > 0 ? rule("├", "┤") : rule("┌", "┐"), ...fields ]),
-                rule("└", "┘")
-            ] }),
+            ...shown.map((fields, k) =>
+                Box({ flexDirection: "column-reverse", width: room, marginTop: k > 0 ? -1 : 0, children: [
+                    Box({ flexDirection: "column", width: room, borderStyle: "single", children: fields }),
+                    ...(k > 0 ? [ Box({ marginBottom: -1, children: rule }) ] : [])
+                ] })),
             ...rest
         ] })
     }

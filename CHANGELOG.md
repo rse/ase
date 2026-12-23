@@ -34,6 +34,10 @@ ChangeLog
     Tables which Claude Code draws vertically in a too narrow terminal are now redrawn as records
     inside a border, with joined lines between them, instead of borderless records.
 
+-   BUGFIX [code]: No Stray Border Lines Below Vertical Tables
+    The border of a vertical table no longer runs through the following output once the top of the
+    table is scrolled out of view, as it is now drawn per record instead of as an absolute overlay.
+
 -   UPDATE [infr]: Upgraded NPM Dependencies
     Upgraded `@rse/specbook` to 1.7.0 in `plugin/` and `tool/`, and `better-ink-ui` to 0.1.5 in
     `tool/`.
