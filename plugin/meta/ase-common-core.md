@@ -43,7 +43,9 @@ the `ase` MCP server into <plan/>, without any output. Set
 Set <plan-implemented/> to `true` if at least one bullet-point of
 <plan/> is in state `[x]`, and to `false` otherwise. Set
 <plan-finished/> to `true` if <plan-status/> is one of `CLOSED`,
-`INTEGRATED`, or `CANCELLED`, and to `false` otherwise. Set
+`INTEGRATED`, or `CANCELLED`, or if it is `IMPLEMENTED` and the `Tags:`
+frontmatter key contains the tag `shipped` (set by `ase-ship`, as the task
+lifecycle `team` has no status for it), and to `false` otherwise. Set
 <plan-changeset/> to its `Changeset:` frontmatter key, or, if absent, to
 <ase-project-task-default-changeset/>, with a placeholder `{id}` replaced
 by the task id (see the plan format rules of the ASE task plans).

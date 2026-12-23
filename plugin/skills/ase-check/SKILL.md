@@ -118,6 +118,12 @@ Procedure
     -   There was nothing to check:
         <expand name="core-next">Next: run `/ase-plan <what>` or `/ase-fix <what>` to make a change.</expand>
 
+    -   The proof is `NOT PROVEN` or the review verdict is a `REJECT`,
+        <review-args/> is `--branch <name/>`, and
+        <ase-project-task-lifecycle/> is `team`, where a built plan is
+        final and hence can neither be extended nor built again:
+        <expand name="core-next">Next: do not ship yet -- run `git switch <name/>`, fix the findings there with `/ase-fix <finding>`, commit, switch back, and run `/ase-check <ase-task-id/>` again.</expand>
+
     -   The proof is `NOT PROVEN` and <with-task/> is `true`:
         <expand name="core-next">Next: do not ship yet -- run `/ase-fix <finding>` for the failed claim, then `/ase-check` again.</expand>
 

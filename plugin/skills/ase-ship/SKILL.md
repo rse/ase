@@ -61,6 +61,16 @@ Procedure
     <skill name="ase:ase-task-integrate" args="<integrate-args/>"/>
 
     Set <shipped/> to `true` if the skill reported `plan integrated`.
+
+    If <shipped/> is `true` and <ase-project-task-lifecycle/> is `team`,
+    the status stays `IMPLEMENTED`, so remember the delivery: add the tag
+    `shipped` to the `Tags:` frontmatter key of the plan with the
+    `ase_task_edit(id: "<ase-task-id/>", edits: [ { old: "<old/>", new:
+    "<new/>" } ])` tool of the `ase` MCP server, without any output. For
+    an existing `Tags:` line, <old/> is this line and <new/> the line with
+    `, shipped` appended. Otherwise, <old/> is the last frontmatter line
+    preceding it in the key order `Status`, `Assignee`, `Kind`, `Effort`,
+    and <new/> is this line followed by the new line `Tags: shipped`.
     </if>
 
 3.  **Commit without Task:**
