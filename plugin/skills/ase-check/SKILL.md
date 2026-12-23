@@ -72,6 +72,16 @@ Procedure
     </template>
     </if>
 
+    <if condition="<getopt-option-deep/> is equal `true` and <review-args/> starts with `--branch`">
+    The analysis covers uncommitted changes only, so set
+    <getopt-option-deep>false</getopt-option-deep> and only output the
+    following <template/>:
+
+    <template>
+    ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ WARNING: `--deep` is ignored, as the change is already committed on its branch
+    </template>
+    </if>
+
 2.  **Review Change:**
 
     The review comes first, as its fixes have to be covered by the proof.
@@ -81,14 +91,7 @@ Procedure
 3.  **Analyze Change:**
 
     <if condition="<getopt-option-deep/> is equal `true`">
-    If <review-args/> starts with `--branch`, only output the following
-    <template/>, as the analysis covers uncommitted changes only:
-
-    <template>
-    ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ WARNING: `--deep` is ignored, as the change is already committed on its branch
-    </template>
-
-    Otherwise, set <analyze-args>--staged --unstaged --no-changelog</analyze-args>,
+    Set <analyze-args>--staged --unstaged --no-changelog</analyze-args>,
     append ` --auto` if <getopt-option-fix/> is `true`, and invoke:
 
     <skill name="ase:ase-code-analyze" args="<analyze-args/>"/>
@@ -111,9 +114,18 @@ Procedure
     -   The proof is `NOT PROVEN` and <with-task/> is `true`:
         <expand name="core-next">Next: do not ship yet -- run `/ase-fix <finding>` for the failed claim, then `/ase-check` again.</expand>
 
+    -   The review or the analysis reported problems, <review-args/>
+        contains `--auto`, and *all* of them were reported as fixed and
+        verified (the review verdict is the one *before* the fixes):
+        <expand name="core-next">Next: the findings are fixed -- look at the fixes, then run `/ase-ship` to deliver the change.</expand>
+
     -   The review verdict is a `REJECT`, or the analysis reported
         unfixed problems, and <review-args/> starts with `--branch`:
         <expand name="core-next">Next: do not ship yet -- add the findings with `/ase-plan <ase-task-id/>: <finding>`, then run `/ase-build` again.</expand>
+
+    -   <review-args/> contains `--auto`, and a fix is unresolved,
+        regressed, or unverified:
+        <expand name="core-next">Next: do not ship yet -- run `/ase-fix <finding>` for each finding which is left, then `/ase-check` again.</expand>
 
     -   The review verdict is a `REJECT`, or the analysis reported
         unfixed problems:
