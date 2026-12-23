@@ -2,13 +2,17 @@
 ChangeLog
 =========
 
-2.2.2 (2026-12-XX)
+2.2.2 (2026-12-23)
 ------------------
 
 -   IMPROVEMENT [code]: Immediate Skill Option Errors and Manual Pages
     Under Claude Code, a typed skill command with invalid options or with `--help` is now answered
     by the new skill check mod ahead of the skill, through the same `ase_getopt` MCP tool, but
     without any model turn. Other commands and agent tools still parse options in the skill.
+
+-   UPDATE [infr]: Upgraded NPM Dependencies
+    Upgraded `@rse/specbook` to 1.7.0 in `plugin/` and `tool/`, and `better-ink-ui` to 0.1.5 in
+    `tool/`.
 
 2.2.1 (2026-12-22)
 ------------------
