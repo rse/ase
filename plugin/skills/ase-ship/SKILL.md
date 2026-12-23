@@ -66,11 +66,17 @@ Procedure
     the status stays `IMPLEMENTED`, so remember the delivery: add the tag
     `shipped` to the `Tags:` frontmatter key of the plan with the
     `ase_task_edit(id: "<ase-task-id/>", edits: [ { old: "<old/>", new:
-    "<new/>" } ])` tool of the `ase` MCP server, without any output. For
+    "<new/>" } ])` tool of the `ase` MCP server. For
     an existing `Tags:` line, <old/> is this line and <new/> the line with
     `, shipped` appended. Otherwise, <old/> is the last frontmatter line
     preceding it in the key order `Status`, `Assignee`, `Kind`, `Effort`,
     and <new/> is this line followed by the new line `Tags: shipped`.
+    Then output the following <template/>, as the final report of the
+    invoked skill got lost in front of this tool call:
+
+    <template>
+    ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ status: **plan integrated -- marked as shipped**
+    </template>
     </if>
 
 3.  **Commit without Task:**
