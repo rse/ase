@@ -53,11 +53,19 @@ addressing surface-level symptoms.
     </template>
     </if>
 
-    State the problem statement.
+    State the problem statement *immediately*, as plain reply text (not
+    only in a thinking block), and *before* any further tool call:
 
     <template>
     ⧉ **ASE**: **PROBLEM**: <problem/>
     </template>
+
+    <if condition="<getopt-option-ground/> is not equal `true`">
+    The analysis is derived from your own knowledge and the current
+    context only: in *all* steps, do *not* perform any investigation tool
+    call (like `Bash`, `Read`, `Grep`, `Agent`, or `WebSearch`), as facts
+    are gathered in STEP 2 only.
+    </if>
 
     </step>
 

@@ -46,8 +46,8 @@ Give *insights* into the project through the source code of <getopt-arguments/>.
     The project source artifacts are classified as a *black box*, so the
     user does *not* want them inspected or their internals surfaced.
     *Skip* the entire insight gathering: do *not* read any source, only
-    output the following <template/> and then *SKIP* the remaining steps
-    STEP 2 through STEP 3:
+    output the following <template/> and then *SKIP* the remaining
+    STEP 2:
 
     <template>
     ⧉ **ASE**: **PROJECT INSIGHT**: *suppressed* (`project.boxing` is `black`)
@@ -79,15 +79,24 @@ Give *insights* into the project through the source code of <getopt-arguments/>.
         ```
         git log --format=format: --name-only --since="1 year ago" -- <getopt-arguments/> | grep -v '^$' | sort | uniq -c | sort -nr | head -10
         ```
+
+    -   *Module Structure*: Find all modules (or OOP classes) of
+        <getopt-arguments/> and build a Mermaid specification
+        <mermaid-spec/> for a `flowchart TB` diagram with all modules as
+        boxes and the imports between modules as the directed edges.
+        If the *Text Block* rendering of the *Diagrams* rule of the skill
+        conventions applies, already dispatch it *now* and remember its
+        result as <diagram/>.
     </step>
 
 2.  <step id="STEP 2: DISPLAY FACTS">
-    After gathering, you *MUST* output *all* of the three sections of
-    the following <template/> *now*, completely, in this order, and as
-    plain reply text (not only in a thinking block), even if their
-    commands were combined or batched, and *before* any tool call of
-    STEP 3 (like a `Read`, `Grep`, or `Agent` call). Do not display any
-    further explanation of these results.
+    With all facts at hand, you *MUST* output *all* of the four sections
+    of the following <template/>, completely, in this order, in a
+    *single* reply, and as plain reply text (not only in a thinking
+    block). Do *not* perform any tool call before or between them, except
+    for the *Inline Image* rendering of <mermaid-spec/> (if it applies)
+    at the position of <diagram/>. Do not display any further
+    explanation of these results.
 
     <template>
     ⧉ **ASE**: **PROJECT ABSTRACT**:
@@ -101,23 +110,11 @@ Give *insights* into the project through the source code of <getopt-arguments/>.
     ⧉ **ASE**: **SOURCE CHURN**:
 
     <churn/>
-    </template>
-    </step>
 
-3.  <step id="STEP 3: MODULE STRUCTURE">
-    Output the following <template/> as reply text, *before* any tool
-    call of this step:
-
-    <template>
     ⧉ **ASE**: **MODULE STRUCTURE**:
-    </template>
 
-    Find all modules (or OOP classes) of <getopt-arguments/> and build a
-    Mermaid specification <mermaid-spec/> for a `flowchart TB` diagram
-    with all modules as boxes and the imports between modules as the
-    directed edges. Then render <mermaid-spec/> according to the
-    *Diagrams* rule of the skill conventions. Do not display any
-    further explanation except for this diagram.
+    <diagram/>
+    </template>
     </step>
 </flow>
 

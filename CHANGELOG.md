@@ -10,6 +10,11 @@ ChangeLog
     by the new skill check mod ahead of the skill, through the same `ase_getopt` MCP tool, but
     without any model turn. Other commands and agent tools still parse options in the skill.
 
+-   BUGFIX [code]: No Dropped Skill Output Before Tool Calls
+    `ase-code-insight` and `ase-code-explain` now gather all facts and render a text diagram first,
+    and then output all sections in a single reply, as Opus dropped sections due before a tool call.
+    `ase-meta-why` states the problem first and investigates with tools under `--ground` only.
+
 -   UPDATE [infr]: Upgraded NPM Dependencies
     Upgraded `@rse/specbook` to 1.7.0 in `plugin/` and `tool/`, and `better-ink-ui` to 0.1.5 in
     `tool/`.

@@ -22,9 +22,12 @@ Skill Diagrams
     -   *Text Block*: Otherwise, or if the tool returns `ERROR: ...`,
         dispatch the rendering to the `ase-meta-diagram` sub-agent via
         the `Agent` tool (`subagent_type: "ase:ase-meta-diagram"`,
-        `prompt: <mermaid-spec/>`, `run_in_background: false`), then
-        reproduce its returned fenced code block verbatim in the
-        response text.
+        `prompt: <mermaid-spec/>`, `run_in_background: false`), and
+        reproduce its returned fenced code block verbatim at the
+        position of the diagram in the response text. Unless the
+        *Inline Image* rendering failed, dispatch *before* emitting any
+        text of the <template/> containing the diagram, then emit this
+        <template/> *completely* and without any tool call in between.
 
     Build <mermaid-spec/> for a *narrow and tall* layout, as wide
     diagrams are downscaled to the terminal width and become hard to

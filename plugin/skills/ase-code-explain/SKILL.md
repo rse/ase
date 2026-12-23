@@ -39,6 +39,28 @@ code, and *explain* it in a *brief*, *standardized*, and *concise* way.
     sizeable, independent parts of a large code base (like unrelated
     modules), not for work a handful of reads covers, as each
     sub-agent re-reads its context.
+
+    <if condition="<ase-project-boxing/> is not equal `black`">
+
+    Then prepare the diagram of STEP 3, showing the control or data flow,
+    code or data structure, or code or data relationships. What gives the
+    best overall overview of the code?
+    Build a Mermaid specification <mermaid-spec/>, choosing the Mermaid
+    diagram type per intent: `classDiagram` for class/method structure,
+    `sequenceDiagram` for actor/message flow, or `flowchart TB` for
+    boxes-and-lines component layouts. Do *not* hand-draw.
+    If the *Text Block* rendering of the *Diagrams* rule of the skill
+    conventions applies, already dispatch it *now* and remember its
+    result as <diagram/>.
+
+    </if>
+
+    All following steps only *output* text: emit all their <template/>
+    outputs in a *single* reply, as plain reply text (not only in a
+    thinking block), and without any tool call before or between them,
+    except for the *Inline Image* rendering of <mermaid-spec/> (if it
+    applies) at the position of <diagram/>. Update the status of their
+    tracked tasks (if any) only *after* this reply text.
     </step>
 
 2.  <step id="STEP 2: WHAT and WHY">
@@ -101,15 +123,7 @@ code, and *explain* it in a *brief*, *standardized*, and *concise* way.
     style of explanations. For very complex concepts, use multiple
     analogies.
 
-    Second, draw a diagram to show the control or data flow, code or
-    data structure, or code or data relationships. What gives the best
-    overall overview of the code?
-    Build a Mermaid specification <mermaid-spec/>, choosing the Mermaid
-    diagram type per intent: `classDiagram` for class/method structure,
-    `sequenceDiagram` for actor/message flow, or `flowchart TB` for
-    boxes-and-lines component layouts. Then render <mermaid-spec/>
-    at the position of the diagram in the response according to the
-    *Diagrams* rule of the skill conventions. Do *not* hand-draw.
+    Second, show the diagram <diagram/> prepared in STEP 1.
 
     Keep your explanation *brief* and *concise*.
     Output the result with the following <template/>:
@@ -121,7 +135,7 @@ code, and *explain* it in a *brief*, *standardized*, and *concise* way.
     - [...]
 
     ⧉ **ASE**: **DIAGRAM** (You should grasp):
-    [...]
+    <diagram/>
     </template>
     </step>
 
