@@ -44,9 +44,9 @@ request agents ignoring the prompts of their requests (like `ase agent
 estimator --mode request`) or taking them as optional (like `ase agent
 researcher`, which then researches the task plan itself), while a
 request agent consuming the prompts (by the placeholder `{prompt}` of
-its prompt template, or by its hooks `prepare`, `prompt`, or `finish`,
-see `ase-agent-adhoc`(1)) turns a request with an empty prompt into a
-failed one.
+its prompt template, or by its hooks `prepare`, `prompt`, `model`,
+`fanout`, or `finish`, see `ase-agent-adhoc`(1)) turns a request with an
+empty prompt into a failed one.
 
 The MCP tool `ase_task_request` provides the same functionality.
 

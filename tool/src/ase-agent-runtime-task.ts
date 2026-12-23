@@ -52,9 +52,14 @@ export type AgentResult = { ok: boolean, output: string[] }
     in a fresh session of the agent tool or resuming the session of the preceding invocation  */
 export type AgentFollowupJob = { cmd?: string, prompt?: string, resume: boolean }
 
+/*  a parallel invocation of a job (see "AgentJob"): a skill command or a raw prompt,
+    and its model (else the one of the job)  */
+export type AgentFanoutJob = { cmd?: string, prompt?: string, model?: string }
+
 /*  the invocation of a skill command "<skill> <args>" (rendered per agent tool, see
     "skillPrompt"), or alternatively of an already rendered raw prompt, in a working
-    directory, optionally with the models of the agent tool (else its defaults),
+    directory, optionally replaced by multiple parallel invocations (of which at least one
+    has to succeed), optionally with the models of the agent tool (else its defaults),
     optionally granting access to additional directories, optionally followed by
     further invocations (each only after the success of its predecessor), optionally
     finished after the invocation (e.g. by committing its result), and
@@ -63,6 +68,7 @@ export type AgentFollowupJob = { cmd?: string, prompt?: string, resume: boolean 
 export type AgentJob = {
     cmd?:      string
     prompt?:   string
+    fanout?:   AgentFanoutJob[]
     followup?: AgentFollowupJob[]
     model?:    string
     advisor?:  string

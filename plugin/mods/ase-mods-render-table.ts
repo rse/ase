@@ -6,9 +6,9 @@
 
 /*  Claude Code function hooks module ("mod", EARLY ACCESS):
     Table rendering, redrawing the Markdown tables of a reply, which the engine
-    (for a too narrow terminal) would draw in its vertical layout, as records
-    with their keys aligned in a column and their values wrapped beside it with
-    a hanging indent, separated by dimmed rules, while all other tables (resp. all
+    (for a too narrow terminal) would draw in its vertical layout, as records in
+    a frame, with their keys aligned in a column and their values wrapped
+    beside it, separated by rules, while all other tables (resp. all
     tables, once the terminal is wide enough again) stay the grids of the engine.  */
 
 import type { Elements, Frozen, MatchedEvent, RenderElement } from "claude-code"
@@ -23,11 +23,13 @@ const ROWS   = 200
 
 /*  the bullet gutter of a reply, the narrowest key column, the share of the
     columns taken at most by the key column, the narrowest value column (below
-    which a value is stacked below its key), and the size limit of the drawing  */
+    which a value is stacked below its key), the columns taken by the frame and
+    the padding inside it, and the size limit of the drawing  */
 const GUTTER = 2
 const KEY    = 8
 const SHARE  = 1 / 3
 const VALUE  = 20
+const FRAME  = 5
 const LIMIT  = 90000
 
 /*  a Markdown table: its original lines, its header cells, and its body rows  */
@@ -156,34 +158,51 @@ export const modRenderTable = () => {
 
     /*  draw a table as records: per body row its cells (except the empty ones), each
         with the header cell as its key in bold and the cell as its value beside it,
-        resp. below it (for too narrow values), and the records separated by rules  */
+        in a frame with rules between the records, resp. (for too narrow values)
+        below it, without a frame and with just dimmed rules  */
     const records = (ui: Elements["terminal"], table: Table): RenderElement => {
         const { Box, Text, Markdown } = ui
         const room    = Math.max(1, columns - GUTTER - 1)
-        const keys    = table.header.map((cell) => plain(cell))
-        const key     = Math.min(Math.max(...keys.map((text) => measure(text) + 1)), Math.max(KEY, Math.floor(room * SHARE)))
-        const stacked = room - key - 1 < VALUE
-        const rule    = Text({ dimColor: true, wrap: "truncate-end", children: "─".repeat(room) })
+        const keys    = table.header.map((cell) => plain(cell).replace(/(?<=[^:])$/, ":"))
+        const key     = Math.min(Math.max(MIN, ...keys.map(measure)), Math.max(KEY, Math.floor(room * SHARE)))
+        const val     = room - key - FRAME
+        const stacked = val < VALUE
         const field   = (name: string, cell: string): RenderElement => {
-            const label = Text({ bold: true, children: name !== "" ? `${name}:` : "" })
             const value = Markdown({ text: paragraph(cell) })
             return stacked ?
                 Box({ flexDirection: "column", children: [
-                    ...(name !== "" ? [ label ] : []),
+                    ...(name !== "" ? [ Text({ bold: true, children: name }) ] : []),
                     Box({ paddingLeft: name !== "" ? 2 : 0, children: value })
                 ] }) :
                 Box({ flexDirection: "row", children: [
-                    Box({ width: key, flexShrink: 0, children: label }),
-                    Box({ flexGrow: 1, flexShrink: 1, marginLeft: 1, children: value })
+                    Box({ width: key, flexShrink: 0, marginLeft: 1, children: Text({ bold: true, children: name }) }),
+                    Box({ width: val, flexShrink: 0, marginLeft: 1, children: value })
                 ] })
         }
         const shown = table.rows.slice(0, ROWS).map((row) =>
             keys.flatMap((name, c) => (row[c] ?? "") !== "" ? [ field(name, row[c]!) ] : []))
             .filter((fields) => fields.length > 0)
         const more  = table.rows.length - Math.min(table.rows.length, ROWS)
+        const rest  = more > 0 ? [ Text({ dimColor: true, children: `… ${more} more rows not shown` }) ] : []
+        if (stacked) {
+            const rule = Text({ dimColor: true, wrap: "truncate-end", children: "─".repeat(room) })
+            return Box({ flexDirection: "column", children: [
+                ...shown.flatMap((fields, k) => k > 0 ? [ rule, ...fields ] : fields),
+                ...(more > 0 ? [ rule, ...rest ] : [])
+            ] })
+        }
+
+        /*  draw each record as a bordered box, overlapping the previous one by a row, and
+            paint the rule over the shared edge (in reverse order, to be painted last), as the
+            engine misplaces an absolute box once its top is scrolled out of view  */
+        const rule = Text({ wrap: "truncate-end", children: `├${"─".repeat(room - 2)}┤` })
         return Box({ flexDirection: "column", children: [
-            ...shown.flatMap((fields, k) => k > 0 ? [ rule, ...fields ] : fields),
-            ...(more > 0 ? [ rule, Text({ dimColor: true, children: `… ${more} more rows not shown` }) ] : [])
+            ...shown.map((fields, k) =>
+                Box({ flexDirection: "column-reverse", width: room, marginTop: k > 0 ? -1 : 0, children: [
+                    Box({ flexDirection: "column", width: room, borderStyle: "single", children: fields }),
+                    ...(k > 0 ? [ Box({ marginBottom: -1, children: rule }) ] : [])
+                ] })),
+            ...rest
         ] })
     }
 

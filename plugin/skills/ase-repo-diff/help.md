@@ -27,9 +27,14 @@ intent* (such as *Feature*, *Improvement*, *Bugfix*, *Update*,
 changes, with both `--staged` and `--unstaged`, *all* uncommitted
 changes, with `--worktree`, those of an ASE worktree, with `--branch`,
 the changes of a *branch* against its *base*, or, with `--commit`, a
-*single commit*). The result is a compact table, one row per intent
-group, each naming the affected files with their per-file `[+N/-M]`
-line counts - giving you the essence of the changes at a glance. The
+*single commit*).
+
+The result is a compact table, one row per intent group, with four
+columns: **INTENT** gives the type, a few keywords, and the total
+`[+N/-M]` line counts, **CHANGES** lists the affected files with their
+per-file `[+N/-M]` line counts, grouped by their common directories (like
+`foo/ { bar, baz/quux }`), and **WHAT** and **HOW** describe in one
+sentence each what changed for the user and how it was implemented. The
 commit messages (of `--branch` and `--commit`) only contribute the
 *rationale*, while the diff stays authoritative.
 

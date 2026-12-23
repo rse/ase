@@ -196,8 +196,8 @@ export interface AgentHookUpdate {
     - the values of all declared parameters of the agent (empty if neither given nor defaulted)
     - the task lifecycle model of the project
     - the cancellation signal, aborted on the interrupt of the agent (and, within the hooks
-      "prepare", "prompt", "verdict", "success", "settle", and "finish", on the timeout of
-      the preparing resp. finishing of the job), which a long-running hook should honor
+      "prepare", "prompt", "model", "fanout", "verdict", "success", "settle", and "finish", on the
+      timeout of the preparing resp. finishing of the job), which a long-running hook should honor
     - the parsed change set flow value "Source:", "Changeset:", or "Target:" of a task (or its
       configured default, where a "Target:" of "source" reads as the "Source:", or null if invalid)
     - the attachments of a task, the plan body of a task (or null if it vanished), a task by its
@@ -239,6 +239,13 @@ export interface AgentHookJob {
 /*  the prompt of a job as passed to and returned by the hook "prompt":
     a skill with its (rendered) arguments, or a (rendered) prompt text  */
 export type AgentHookPrompt = { readonly skill: string, readonly args: string } | { readonly text: string }
+
+/*  an invocation of the agent tool as returned by the hook "fanout": its prompt (also as a
+    plain prompt text), and its model (default: the model of the job)  */
+export interface AgentHookFanout {
+    readonly prompt: AgentHookPrompt | string
+    readonly model?: string
+}
 
 /*  the result of the processing of a task as passed to the hooks "verdict" and "success":
     whether the agent tool succeeded, the output lines of the prompt, and the found verdict
@@ -298,6 +305,10 @@ type Async<T> = T | Promise<T>
     - "model": the model of the agent tool for the job, given the configured one <model> (of
       "model", by the "Effort:" size of the task, where empty means the default of the agent
       tool): a model, or undefined to keep the configured one, where a thrown error fails the processing
+    - "fanout": the invocations of the agent tool run in parallel instead of the single one of
+      the job, given its prompt <prompt> (as decided by the hook "prompt"), where the agent tool
+      succeeded once at least one of them did, or undefined to keep the single invocation, where
+      a thrown error fails the processing
     - "verdict" (after a successful agent tool only): the verdict of the result (an upper-case
       word, accepted only if listed by "verdict.allow", if given), an empty string for none,
       or undefined to keep the one found after "verdict.label" (if any)
@@ -317,6 +328,7 @@ export interface AgentHooks {
     prepare?: (task: AgentHookTask, job: AgentHookJob, ctx: AgentHookContext) => Async<void>
     prompt?:  (task: AgentHookTask, prompt: AgentHookPrompt, job: AgentHookJob, ctx: AgentHookContext) => Async<AgentHookPrompt | string | undefined>
     model?:   (task: AgentHookTask, model: string, job: AgentHookJob, ctx: AgentHookContext) => Async<string | undefined>
+    fanout?:  (task: AgentHookTask, prompt: AgentHookPrompt, job: AgentHookJob, ctx: AgentHookContext) => Async<readonly AgentHookFanout[] | undefined>
     verdict?: (task: AgentHookTask, result: AgentHookResult, ctx: AgentHookContext) => Async<string | undefined>
     success?: (task: AgentHookTask, result: AgentHookResult, ctx: AgentHookContext) => Async<boolean | string>
     settle?:  (task: AgentHookTask, outcome: AgentHookOutcome, ctx: AgentHookContext) => Async<AgentHookSettlement | undefined>

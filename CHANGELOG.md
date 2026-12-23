@@ -11,6 +11,11 @@ ChangeLog
     skills, and each one ends by naming the next command. `ase-plan` grills by default and hands a
     plan to the agent fleet with `--fleet`. See `docs/tutorial-core-commands.md`.
 
+-   FEATURE [code, docs]: Parallel Agent Tool Invocations via Agent Hook
+    The new hook `fanout` of agent definitions replaces the single agent tool invocation of a job by
+    multiple parallel ones, each with its own prompt and model. The job continues, including its
+    follow-up prompts, once all of them ended and at least one of them succeeded.
+
 -   IMPROVEMENT [code]: Immediate Skill Option Errors and Manual Pages
     Under Claude Code, a typed skill command with invalid options or with `--help` is now answered
     by the new skill check mod ahead of the skill, through the same `ase_getopt` MCP tool, but
@@ -25,6 +30,19 @@ ChangeLog
     `ase-arch-discover` and `ase-meta-evaluate` now limit the searches of their Web search
     sub-agents and no longer let them fetch individual pages, as this multiplied the costs. The
     explicitly requested grounding of `ase-meta-evaluate --ground` is unchanged.
+
+-   IMPROVEMENT [code]: Clearer Table of Diff Summary
+    `ase-repo-diff` now shows intent groups in the columns `INTENT` (type, keywords, and changes),
+    `CHANGES` (files with their changes, grouped by common directories), `WHAT` (one sentence on the
+    user-visible effect), and `HOW` (one sentence on the implementation).
+
+-   IMPROVEMENT [code]: Bordered Vertical Tables
+    Tables which Claude Code draws vertically in a too narrow terminal are now redrawn as records
+    inside a border, with joined lines between them, instead of borderless records.
+
+-   BUGFIX [code]: No Stray Border Lines Below Vertical Tables
+    The border of a vertical table no longer runs through the following output once the top of the
+    table is scrolled out of view, as it is now drawn per record instead of as an absolute overlay.
 
 -   UPDATE [infr]: Upgraded NPM Dependencies
     Upgraded `@rse/specbook` to 1.7.0 in `plugin/` and `tool/`, and `better-ink-ui` to 0.1.5 in

@@ -132,31 +132,60 @@ Procedure
 
             </template>
 
-        2.  Render a *three-column table* with one row per discovered
+        2.  Render a *four-column table* with one row per discovered
             *intent group* present in the <diff/>. Output the following
             table header <template/>:
 
             <template>
-            | Intent | Changes (LoC) | Files &amp; Description |
-            | ------ | ------------- | ----------------------- |
+            | INTENT | CHANGES | WHAT | HOW |
+            | ------ | ------- | ---- | --- |
             </template>
 
         3.  For each discovered *intent group*, emit the following row
-            <template/>, where <intent/> is the intent label, <loc/>
-            is the total number of lines changed per intent group in format
-            `+N/-M`, <files/> is the list of affected file references,
-            and <description/> is a *brief* one-to-two-sentence
-            narrative of what changed and why:
+            <template/>:
 
             <template>
-            | **<intent/>** | <loc/> | <files/>: <description/> |
+            | **<type/>**: **<keywords/>** [<changes/>] | <files/> | <what/> | <how/> |
             </template>
 
-            In the <files/> part of the third column, mark up all file
-            references as code (with backticks), prepend them with `▢ `,
-            append ` [+N/-M]` (based on the information in <stat/>) to them,
-            and separate them with `, ` (a comma and space). Do *not* repeat
-            file references in the <description/>.
+            -   <type/> is the intent label.
+
+            -   <keywords/> is an *ultra brief* summary of <what/> and
+                <how/> in just *1-6 words*.
+
+            -   <changes/> is the total number of lines changed in the
+                intent group in format `+N/-M`.
+
+            -   <files/> is the list of affected files, each followed by
+                ` [+N/-M]` (derived from <stat/>), separated with `, ` (a
+                comma and space), and *shortened* by factoring out *all*
+                common directories, recursively on *every* level:
+
+                -   Entries sharing a leading directory are grouped as
+                    `dir/ { entry, entry }`, where `dir/` is their *longest*
+                    common directory path. Hence, no two entries of the
+                    same list start with the same directory.
+
+                -   A directory with just a *single* entry gets no braces,
+                    but directly prefixes this entry, like `dir/file`.
+
+                -   Mark up directories as code and filenames as bold code.
+                    Keep braces, commas, and ` [+N/-M]` as plain text.
+
+                For example, the files `foo/bar/quux`, `foo/bar/quux2`,
+                `foo/baz/xxx`, and `yyy` are shown as:
+
+                <format>
+                `foo/` { `bar/` { **`quux`** [+N/-M], **`quux2`** [+N/-M] }, `baz/`**`xxx`** [+N/-M] }, **`yyy`** [+N/-M]
+                </format>
+
+            -   <what/> is a *single brief* sentence on *what* the change
+                does, focused on the *user-visible* aspects of domain and
+                interface, without repeating any file references.
+
+            -   <how/> is a *single brief* sentence on *how* the change
+                does it, focused on the aspects of *architecture* and
+                *implementation*, without repeating any file references.
 
             Keep the overall report *concise* and *brief*. Try to keep the
             number of intent groups (table rows) in the range of 1-10. Do

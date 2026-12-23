@@ -179,8 +179,8 @@ tags (except the request state tag) and, by default, gets its previous
 assignee back. An agent consumes the request prompts if its prompt
 template references `{prompt}` (except within the conditional
 `{?prompt:`*text*`}` only, which makes the prompt *optional*) or it
-has a hook `prepare`, `prompt`, `model`, or `finish` (which receive
-the request prompt in their *job*), where it then refuses a request
+has a hook `prepare`, `prompt`, `model`, `fanout`, or `finish` (which
+receive the request prompt in their *job*), where it then refuses a request
 with an empty prompt as failed, else it accepts requests with an empty
 prompt (which an agent with an optional prompt still passes on if
 non-empty), and announces this to the agent relay, so the task boards
@@ -676,6 +676,14 @@ lines count as output lines of the prompt (e.g., for `--success-match`,
 `--verdict-label`, and `--attach-output`), and the hook `prompt` covers
 the prompt only.
 
+If the hook `fanout` replaces the prompt by multiple parallel
+invocations (see **HOOKS**), the follow-up prompts are invoked only
+once, after all of these invocations ended and at least one of them
+succeeded. They use the model of the job (and not the ones of the
+invocations), share the `--timeout` with the invocations, and the first
+one always runs in a new session, as there is no single session to
+resume.
+
 Each of `--followup-skill`, `--followup-text`, and `--followup-file`
 starts a new follow-up prompt (with the same semantics as the
 corresponding option of the prompt), and each of `--followup-args`,
@@ -1110,6 +1118,17 @@ invocation:
   `undefined` to keep the configured one, where a thrown error fails the
   processing. This allows choosing the model per task by any means,
   e.g., by asking a cheap model via `ctx.exec`.
+
+- `fanout(task, prompt, job, ctx)`:
+  The invocations of the agent tool to run in parallel instead of the
+  single one of the job, given its *prompt* (as decided by the hook
+  `prompt`): a list of `{ prompt, model }` (where *prompt* is like the
+  result of the hook `prompt`, and *model* defaults to the one of the
+  job), or `undefined` to keep the single invocation, where a thrown
+  error fails the processing. The agent tool succeeded once at least one
+  invocation did. Each invocation has the full cost cap of `--budget`,
+  while all share the `--timeout`. All run in the same working
+  directory, so they must not modify the same files.
 
 - `verdict(task, result, ctx)`:
   (after a successful agent tool only) The verdict of the result (an

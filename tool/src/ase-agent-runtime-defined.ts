@@ -9,7 +9,7 @@ import { Task }                     from "./ase-task.js"
 import * as TaskFormat              from "./ase-task-format.js"
 import { attachmentTime }           from "./ase-task-request.js"
 import type {
-    AgentTask, AgentItem, AgentJob, AgentFollowupJob,
+    AgentTask, AgentItem, AgentJob, AgentFanoutJob, AgentFollowupJob,
     AgentLog, AgentResult, AgentWork, AgentSelection, AgentSnapshot, LineLevel
 }                                   from "./ase-agent-runtime-task.js"
 import { taskFlow, taskFlowRaw, tagsOf, setPlanTag, updateTask } from "./ase-agent-runtime-task.js"
@@ -86,6 +86,27 @@ const modelOf = (value: unknown, configured: string): string => {
     else if (typeof value !== "string")
         throw new Error("invalid model (expected a string)")
     return value.trim()
+}
+
+/*  the skill command or the raw prompt of an invocation of the agent tool  */
+const invocationOf = (spec: AgentHookPrompt): { cmd: string } | { prompt: string } =>
+    "skill" in spec ?
+        { cmd: `${spec.skill}${spec.args !== "" ? ` ${spec.args}` : ""}` } :
+        { prompt: spec.text }
+
+/*  the parallel invocations returned by the hook "fanout", validated, where undefined
+    keeps the single invocation of the job with the prompt <configured> and the model <model>  */
+const fanoutOf = (value: unknown, configured: AgentHookPrompt, model: string): AgentFanoutJob[] | undefined => {
+    if (value === undefined)
+        return undefined
+    else if (!Array.isArray(value) || value.length === 0)
+        throw new Error("invalid fan-out (expected a non-empty list of \"{ prompt, model? }\")")
+    return value.map((entry: unknown) => {
+        const spec = entry as { prompt?: unknown, model?: unknown } | null | undefined
+        if (spec?.prompt === undefined)
+            throw new Error("invalid fan-out entry (expected \"{ prompt, model? }\")")
+        return { ...invocationOf(promptOf(spec.prompt, configured)), model: modelOf(spec.model, model) }
+    })
 }
 
 /*  the settling of a processed task decided by the hook "settle" (see "AgentHookSettlement"),
@@ -416,7 +437,7 @@ export class DefinedCore {
 
     /*  prepare the job of a task in its work <work>: render the prompt (with the request
         prompt <prompt> of a request agent), run the preparing commands, and run the hooks
-        "prepare", "prompt", and "model", where the work is cleaned up again on a failure, and where
+        "prepare", "prompt", "model", and "fanout", where the work is cleaned up again on a failure, and where
         <changed> decides preliminarily whether the plan content of a request agent changed  */
     async prepare (task: AgentTask, log: AgentLog, work: AgentWork, prompt: string,
         changed?: () => Promise<boolean>): Promise<AgentJob> {
@@ -478,7 +499,7 @@ export class DefinedCore {
                 }
             }
 
-            /*  run the hooks "prepare", "prompt", and "model", where a failed hook fails the processing  */
+            /*  run the hooks "prepare", "prompt", "model", and "fanout", where a failed hook fails the processing  */
             const job: AgentHookJob = Object.freeze({
                 dir:               work.cwd,
                 dirs:              Object.freeze([ ...work.dirs ]),
@@ -496,7 +517,7 @@ export class DefinedCore {
                     throw new Error(`agent: hook "${name}" failed: ${reason(err)}`, { cause: err })
                 }
             }
-            const { prepare: prepareHook, prompt: promptHook, model: modelHook } = this.def.hooks
+            const { prepare: prepareHook, prompt: promptHook, model: modelHook, fanout: fanoutHook } = this.def.hooks
             if (prepareHook !== undefined)
                 await hooked("prepare", async () => prepareHook(this.task(task), job, ctx))
             let spec: AgentHookPrompt = this.def.prompt.skill !== "" ?
@@ -512,10 +533,12 @@ export class DefinedCore {
                 const configured = model
                 model = await hooked("model", async () => modelOf(await modelHook(this.task(task), configured, job, ctx), configured))
             }
+            const single = Object.freeze(spec)
+            const fanout = fanoutHook === undefined ? undefined :
+                await hooked("fanout", async () => fanoutOf(await fanoutHook(this.task(task), single, job, ctx), single, model))
             return {
-                ...("skill" in spec ?
-                    { cmd: `${spec.skill}${spec.args !== "" ? ` ${spec.args}` : ""}` } :
-                    { prompt: spec.text }),
+                ...invocationOf(single),
+                ...(fanout !== undefined ? { fanout } : {}),
                 followup,
                 model,
                 advisor: pick(this.def.advisor.sizes),
