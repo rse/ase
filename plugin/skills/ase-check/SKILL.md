@@ -113,10 +113,23 @@ Procedure
     </if>
 
     Pick the *first* matching case, where only the *reported* verdicts
-    count:
+    count. Unless there was nothing to check, output the following
+    <template/> *before* expanding its hint, with <check-verdict/> set to
+    `DO NOT SHIP` if the text of the hint starts with `Next: do not ship
+    yet`, and to `SHIP` otherwise. This is the verdict of the *entire*
+    check, so it can differ from the one of the review:
+
+    <template>
+    ⧉ **ASE**: **CHECK VERDICT**: **<check-verdict/>**
+    </template>
+
+    The cases are:
 
     -   There was nothing to check:
         <expand name="core-next">Next: run `/ase-plan <what>` or `/ase-fix <what>` to make a change.</expand>
+
+    -   An invoked skill reported an `ERROR:` or was cancelled:
+        <expand name="core-next">Next: do not ship yet -- resolve the reported error, then run `/ase-check` again.</expand>
 
     -   The proof is `NOT PROVEN` or the review verdict is a `REJECT`,
         <review-args/> is `--branch <name/>`, and

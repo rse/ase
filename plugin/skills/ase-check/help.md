@@ -20,6 +20,10 @@ showing that these tests fail once the code is broken.
 
 Without a built plan, all uncommitted changes are reviewed.
 
+The final `CHECK VERDICT` is `SHIP` or `DO NOT SHIP`. It covers all
+results together, so it can be `DO NOT SHIP` although the review approves
+the change, for example because a claim of the plan failed.
+
 ##  OPTIONS
 
 -   `--fix`|`-f`:

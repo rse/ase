@@ -52,10 +52,13 @@ Procedure
     <skill name="ase:ase-task-list"/>
     </if>
     <else>
-    Call the `ase_task_load(id: "<getopt-task/>")` tool of the `ase` MCP
-    server. If its result starts with `WARNING:`, do *not* switch the
-    task, only output the following <template/>, and continue with
-    item 2:
+    Set <ase-task-id><getopt-task/></ase-task-id>, and load the task
+    *once*, as nothing below changes it:
+
+    <expand name="core-changeset"/>
+
+    If <plan-exists/> is `false`, do *not* switch the task, only output
+    the following <template/>, and continue with item 2:
 
     <template>
     ⧉ **ASE**: ◉ task: **<getopt-task/>**, ▶ ERROR: no such task
@@ -67,7 +70,9 @@ Procedure
 
     <skill name="ase:ase-task-view"/>
 
-    <expand name="core-changeset"/>
+    The displayed plan is the result the user asked for, so output it
+    *completely*, and continue with item 2 in the *same* reply, without
+    any further tool call.
     </else>
 
 2.  **Next Command:**

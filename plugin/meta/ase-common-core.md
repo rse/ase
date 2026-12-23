@@ -26,13 +26,25 @@ ASE skills to run, runs them, and names the next command.
     take <ase-task-id/> as set by the most recent `ase_task_id` tool call.
 
 <define name="core-next">
-Tell the user how to proceed, as the *very last* output of the core
-command, with exactly *one* hint, whose text starts with `Next: ` and
-names at most *two* commands, core commands preferred:
+Tell the user how to proceed. End the core command with exactly the
+following, in exactly this order, all in *one* reply:
 
-<ase-tpl-hint level="minimal">
-<content/>
-</ase-tpl-hint>
+1.  Anything you still have to report to the user. It *MUST* *NOT*
+    mention the next command.
+
+2.  The `skill finished` output of the core command (see
+    `ase-skill.md`), if it is due at all. It is output *here*, and
+    *not* after the hint.
+
+3.  The following hint, which names at most *two* commands. It is the
+    *only* place where `Next: ` occurs in your output:
+
+    <ase-tpl-hint level="minimal">
+    <content/>
+    </ase-tpl-hint>
+
+The hint is the *very last* output: end the turn directly after it, with
+*no* summary, *no* explanation, and *no* tool call.
 </define>
 
 <define name="core-changeset">

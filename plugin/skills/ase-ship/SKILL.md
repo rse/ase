@@ -105,6 +105,11 @@ Procedure
         Set <result>CANCEL</result>, as nobody can confirm the commit.
         </if>
         <else>
+        Output the commit message and, directly below it in the *same*
+        reply, the following dialog as *text*, and then end the turn. The
+        <user-dialog-tool/> tool *MUST* *NOT* be called here, also not
+        for a mere confirmation:
+
         <expand name="custom-dialog">
             Commit: Commit the staged changes with this message?
             COMMIT: Commit the staged changes locally.

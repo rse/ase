@@ -165,6 +165,8 @@ Step 3: Check It
 ◉ task: hello, ⚖ verdict: PROVEN, ▶ status: proof completed -- done
 [...]
 REVIEW VERDICT: APPROVE
+[...]
+CHECK VERDICT: SHIP
 
 ▷ hint: Next: run /ase-ship to deliver the change.
 ```
@@ -172,7 +174,8 @@ REVIEW VERDICT: APPROVE
 -   **What happened:** an independent reviewer read the change. Then every
     claim of the plan was *proven*: ASE ran its test, broke the code on
     purpose, and made sure that the test noticed. The findings of the
-    reviewer are shown at the end.
+    reviewer are shown at the end, followed by one verdict for the
+    entire check.
 -   **Behind it:** `ase-repo-review`, `ase-task-prove`.
 -   **Good to know:** on a rejection, `/ase-check --fix` fixes the
     findings. `--deep` adds a deeper code analysis.

@@ -9,7 +9,8 @@ ChangeLog
     The nine new skills `ase-plan`, `ase-build`, `ase-check`, `ase-ship`, `ase-fix`, `ase-explain`,
     `ase-tasks`, `ase-spec`, and `ase-ask` cover the everyday work by dispatching to the detailed
     skills, and each one ends by naming the next command. `ase-plan` grills by default and hands a
-    plan to the agent fleet with `--fleet`. See `docs/tutorial-core-commands.md`.
+    plan to the agent fleet with `--fleet`. `ase-check` sums up the review, the analysis, and the
+    proof in one `CHECK VERDICT`. See `docs/tutorial-core-commands.md`.
 
 -   FEATURE [code, docs]: Parallel Agent Tool Invocations via Agent Hook
     The new hook `fanout` of agent definitions replaces the single agent tool invocation of a job by
