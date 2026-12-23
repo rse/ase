@@ -66,8 +66,9 @@ Procedure
 3.  **Commit without Task:**
 
     <if condition="<with-task/> is `false`">
-    1.  Run `git status --porcelain`. If its output is empty, only output
-        the following <template/> and continue with item 4:
+    1.  Run `git status --porcelain -- ":(top)" ":(top,exclude).ase"`. If
+        its output is empty, only output the following <template/> and
+        continue with item 4:
 
         <template>
         ⧉ **ASE**: ✪ skill: **ase-ship**, ▶ status: **nothing to ship**

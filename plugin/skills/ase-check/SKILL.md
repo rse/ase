@@ -54,7 +54,7 @@ Procedure
     If <with-task/> is `true` and <plan-changeset/> is `branch:<name/>`,
     set <review-args>--branch <name/></review-args> instead.
 
-    <if condition="<with-task/> is `false` and the output of the command `git status --porcelain` is empty">
+    <if condition="<with-task/> is `false` and the output of the command `git status --porcelain -- ":(top)" ":(top,exclude).ase"` is empty">
     Only output the following <template/> and continue with item 5:
 
     <template>
