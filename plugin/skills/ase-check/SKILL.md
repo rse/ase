@@ -1,0 +1,123 @@
+---
+name: ase-check
+argument-hint: "[--help|-h] [--fix|-f] [--deep|-d] [<id>]"
+description: >
+    Core command: check the change just made, by proving the claims of its
+    task plan and by reviewing its change set. Use when the user wants to
+    "check" a change before it is shipped.
+user-invocable: true
+disable-model-invocation: false
+effort: high
+allowed-tools:
+    - "Skill"
+    - "Bash(git status *)"
+---
+
+@${CLAUDE_SKILL_DIR}/../../meta/ase-control.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-control-workflow.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-hint.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-dialog.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
+@${CLAUDE_SKILL_DIR}/../../meta/ase-common-core.md
+
+<purpose name="ase-check">
+Check a Change
+</purpose>
+
+<expand name="getopt"
+    arg1="ase-check"
+    arg2="--fix|-f --deep|-d"
+    arg3="colon-or-bare">
+    $ARGUMENTS
+</expand>
+
+<objective>
+*Check* the current change and give a clear verdict whether it can be
+shipped.
+</objective>
+
+Procedure
+---------
+
+1.  **Determine Change:**
+
+    If <getopt-task/> is not empty, call the `ase_task_id(id:
+    "<getopt-task/>", session: "<ase-session-id/>")` tool of the `ase`
+    MCP server and set <ase-task-id><getopt-task/></ase-task-id>.
+
+    <expand name="core-changeset"/>
+
+    Set <with-task/> to `true` if <plan-exists/> is `true`,
+    <plan-implemented/> is `true`, and <plan-finished/> is `false`, and
+    to `false` otherwise. Set <review-args>--staged --unstaged</review-args>.
+    If <with-task/> is `true` and <plan-changeset/> is `branch:<name/>`,
+    set <review-args>--branch <name/></review-args> instead.
+
+    <if condition="<with-task/> is `false` and the output of the command `git status --porcelain` is empty">
+    Only output the following <template/> and continue with item 5:
+
+    <template>
+    ⧉ **ASE**: ✪ skill: **ase-check**, ▶ status: **nothing to check**
+    </template>
+    </if>
+
+    <if condition="<getopt-option-fix/> is equal `true`">
+    If <review-args/> starts with `--branch`, the change is committed and
+    not on disk, so it cannot be fixed in place: only output the
+    following <template/>. Otherwise, append ` --auto` to <review-args/>.
+
+    <template>
+    ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ WARNING: `--fix` is ignored, as the change is already committed on its branch
+    </template>
+    </if>
+
+2.  **Review Change:**
+
+    The review comes first, as its fixes have to be covered by the proof.
+
+    <skill name="ase:ase-repo-review" args="<review-args/>"/>
+
+3.  **Analyze Change:**
+
+    <if condition="<getopt-option-deep/> is equal `true`">
+    If <review-args/> starts with `--branch`, only output the following
+    <template/>, as the analysis covers uncommitted changes only:
+
+    <template>
+    ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ WARNING: `--deep` is ignored, as the change is already committed on its branch
+    </template>
+
+    Otherwise, set <analyze-args>--staged --unstaged --no-changelog</analyze-args>,
+    append ` --auto` if <getopt-option-fix/> is `true`, and invoke:
+
+    <skill name="ase:ase-code-analyze" args="<analyze-args/>"/>
+    </if>
+
+4.  **Prove Change:**
+
+    <if condition="<with-task/> is `true` and the `VERIFICATION (WHEN)` section of <plan/> contains a `REG` or `CON` bullet-point in a state other than `[-]` and `[>]`">
+    <skill name="ase:ase-task-prove" args="--next DONE"/>
+    </if>
+
+5.  **Next Command:**
+
+    Pick the *first* matching case, where only the *reported* verdicts
+    count:
+
+    -   There was nothing to check:
+        <expand name="core-next">Next: run `/ase-plan <what>` or `/ase-fix <what>` to make a change.</expand>
+
+    -   The proof is `NOT PROVEN` and <with-task/> is `true`:
+        <expand name="core-next">Next: do not ship yet -- run `/ase-fix <finding>` for the failed claim, then `/ase-check` again.</expand>
+
+    -   The review verdict is a `REJECT`, or the analysis reported
+        unfixed problems, and <review-args/> starts with `--branch`:
+        <expand name="core-next">Next: do not ship yet -- add the findings with `/ase-plan <ase-task-id/>: <finding>`, then run `/ase-build` again.</expand>
+
+    -   The review verdict is a `REJECT`, or the analysis reported
+        unfixed problems:
+        <expand name="core-next">Next: do not ship yet -- run `/ase-check --fix` to have the findings fixed, or `/ase-fix <finding>` for a single one.</expand>
+
+    -   Otherwise:
+        <expand name="core-next">Next: run `/ase-ship` to deliver the change.</expand>

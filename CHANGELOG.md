@@ -5,6 +5,12 @@ ChangeLog
 2.2.2 (2026-12-23)
 ------------------
 
+-   FEATURE [code, docs]: Core Commands
+    The nine new skills `ase-plan`, `ase-build`, `ase-check`, `ase-ship`, `ase-fix`, `ase-explain`,
+    `ase-tasks`, `ase-spec`, and `ase-ask` cover the everyday work by dispatching to the detailed
+    skills, and each one ends by naming the next command. `ase-plan` grills by default and hands a
+    plan to the agent fleet with `--fleet`. See `docs/tutorial-core-commands.md`.
+
 -   IMPROVEMENT [code]: Immediate Skill Option Errors and Manual Pages
     Under Claude Code, a typed skill command with invalid options or with `--help` is now answered
     by the new skill check mod ahead of the skill, through the same `ase_getopt` MCP tool, but

@@ -20,11 +20,13 @@ their details.
 
 -   `plugin/`: the agent tool plugin
 
-    -   `skills/ase-xxx-xxx/`: the 68 skills, each with a `SKILL.md`
+    -   `skills/ase-xxx{,-xxx}/`: the 79 skills, each with a `SKILL.md`
         (agent instructions) and a `help.md` (manual page), where
         `ase-help-intent/data.md` is generated from all `help.md` files;
         a `help.md` documents only the user-facing surface (purpose,
-        options, arguments, and examples), never implementation details
+        options, arguments, and examples), never implementation details;
+        the core commands `ase-xxx` only dispatch to the detailed skills
+        `ase-xxx-xxx` (see `meta/ase-common-core.md`)
     -   `agents/`: the sub-agents leveraged by the skills
     -   `meta/`: the shared meta files, imported by the skills or output
         by `ase util meta <name>`: the conventions

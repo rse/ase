@@ -23,7 +23,7 @@ import { type Engine, type Text, type Key, type BandRender, type BandScroll, typ
     a blank from it), the color of the drop-down box of a field with fixed
     values, the title placed into the top edge of the frame, and the name of
     the extra field with the typed words not recognized as of the synopsis  */
-const SYNOPSIS = /^(\/(?:ase:)?(ase-[a-z0-9]+-[a-z0-9]+))(?:\s+(\S(?:[^]*\S)?)\s+|\s*)!!$/
+const SYNOPSIS = /^(\/(?:ase:)?(ase-[a-z0-9]+(?:-[a-z0-9]+)?))(?:\s+(\S(?:[^]*\S)?)\s+|\s*)!!$/
 const CHOICES  = "gray"
 const TITLE    = "[ ⧉ ASE: Compose Skill Command ]"
 const UNKNOWN  = "unrecognized"
@@ -112,7 +112,7 @@ const synopsis = (manual: string): Field[] => {
     const result: Field[] = []
     let variants = 0
     for (const line of section(manual, "SYNOPSIS").split("\n").map((line) => line.trim())) {
-        const heading = /^`ase-[a-z0-9]+-[a-z0-9]+`$/.test(line)
+        const heading = /^`ase-[a-z0-9]+(?:-[a-z0-9]+)?`$/.test(line)
         variants += heading ? 1 : 0
         if (line === "" || heading)
             continue

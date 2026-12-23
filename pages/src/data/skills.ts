@@ -17,6 +17,20 @@ export interface SkillGroup {
 
 export const skillGroups: SkillGroup[] = [
     {
+        label: "Core Commands",
+        skills: [
+            "ase-plan",
+            "ase-build",
+            "ase-check",
+            "ase-ship",
+            "ase-fix",
+            "ase-explain",
+            "ase-tasks",
+            "ase-spec",
+            "ase-ask"
+        ]
+    },
+    {
         label: "Standalone Mode 1/3",
         skills: [
             "ase-help-skill",
@@ -121,6 +135,7 @@ export const skillGroups: SkillGroup[] = [
 /*  the alternative grouping of the same skills by their "ase-<group>-xxx"
     name prefix (ignoring the modes above) for the catalog grid of
     `Section-Usage.astro` and the sidebar and pane of `Modal-Help.astro`,
+    where the core commands (without such a group) form the leading group,
     keeping the skill order of the mode groups within
     each prefix group, where any skill of a prefix not explicitly listed
     here forms an own group at the end, so it never silently drops out of
@@ -130,8 +145,9 @@ export const skillGroups: SkillGroup[] = [
     are moved to the top of their prefix group. The resulting groups are copied into
     "skillGroups" of "tool/src/ase-man-catalog.ts" (the manual page browser of "ase man"),
     so keep both in sync.  */
-const prefixOf  = (id: string): string => id.split("-")[1] ?? ""
-const prefixes  = [ "help", "meta", "arch", "docs", "spec", "code", "repo", "sync", "task" ]
+const coreSkills = skillGroups[0].skills
+const prefixOf  = (id: string): string => coreSkills.includes(id) ? "core" : id.split("-")[1] ?? ""
+const prefixes  = [ "core", "help", "meta", "arch", "docs", "spec", "code", "repo", "sync", "task" ]
 const leading   = [ "ase-code-edit" ]
 const allSkills = skillGroups.flatMap((group) => group.skills)
     .sort((a, b) => Number(leading.includes(b)) - Number(leading.includes(a)))
