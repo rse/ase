@@ -27,6 +27,10 @@ file is changed.
 Without an *id*, a new task is created. If the current task has a plan
 which is not built yet, you are asked whether to refine it instead.
 
+With the *id* of an existing task, its plan is refined, and the task is
+re-opened if necessary. A finished task stays as it is: a new task like
+*id*`-2` is planned instead, so there is always something to build.
+
 With `--fleet`, the plan is additionally checked for contradictions,
 gets its own Git branch as the place of its change set, and is moved
 into the status `PLANNED`, in which the implementer of a running agent
