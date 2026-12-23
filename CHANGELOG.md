@@ -20,6 +20,10 @@ ChangeLog
     sub-agents and no longer let them fetch individual pages, as this multiplied the costs. The
     explicitly requested grounding of `ase-meta-evaluate --ground` is unchanged.
 
+-   IMPROVEMENT [code]: Bordered Vertical Tables
+    Tables which Claude Code draws vertically in a too narrow terminal are now redrawn as records
+    inside a border, with joined lines between them, instead of borderless records.
+
 -   UPDATE [infr]: Upgraded NPM Dependencies
     Upgraded `@rse/specbook` to 1.7.0 in `plugin/` and `tool/`, and `better-ink-ui` to 0.1.5 in
     `tool/`.
