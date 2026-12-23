@@ -29,8 +29,11 @@ ASE skills to run, runs them, and names the next command.
 Tell the user how to proceed. End the core command with exactly the
 following, in exactly this order, all in *one* reply:
 
-1.  Anything you still have to report to the user. It *MUST* *NOT*
-    mention the next command.
+1.  Every <template/> output of the last invoked skill which is still
+    due, like its final `▶ status:` line, *exactly* as this skill
+    requests it. *Never* replace it by a summary in your own words. Only
+    then add what else the user has to know, if anything, but *without*
+    mentioning the next command.
 
 2.  The `skill finished` output of the core command (see
     `ase-skill.md`), if it is due at all. It is output *here*, and
