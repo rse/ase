@@ -62,31 +62,21 @@ Procedure
     </template>
     </if>
 
-    <if condition="<getopt-option-fix/> is equal `true`">
-    If <review-args/> starts with `--branch`, the change is committed and
-    not on disk, so it cannot be fixed in place: only output the
-    following <template/>. Otherwise, append ` --auto` to <review-args/>.
-
-    <template>
-    ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ WARNING: `--fix` is ignored, as the change is already committed on its branch
-    </template>
-    </if>
-
-    <if condition="<getopt-option-deep/> is equal `true` and <review-args/> starts with `--branch`">
-    The analysis covers uncommitted changes only, so set
-    <getopt-option-deep>false</getopt-option-deep> and only output the
-    following <template/>:
-
-    <template>
-    ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ WARNING: `--deep` is ignored, as the change is already committed on its branch
-    </template>
-    </if>
+    Set <ignored></ignored> (empty). If <review-args/> starts with
+    `--branch`, the change is committed and not on disk, so it can neither
+    be fixed nor analyzed in place: set <ignored/> to those of the options
+    `--fix` and `--deep` which are `true`, and treat both as `false` from
+    now on. Otherwise, if <getopt-option-fix/> is `true`, append ` --auto`
+    to <review-args/>.
 
 2.  **Review Change:**
 
     The review comes first, as its fixes have to be covered by the proof.
 
     <skill name="ase:ase-repo-review" args="<review-args/>"/>
+
+    Its entire report, from the `REVIEW VERDICT` to the findings, has to
+    be *visible* in your reply *before* you continue with item 3 or 4.
 
 3.  **Analyze Change:**
 
@@ -104,6 +94,14 @@ Procedure
     </if>
 
 5.  **Next Command:**
+
+    <if condition="<ignored/> is not empty">
+    Only output the following <template/>:
+
+    <template>
+    ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ WARNING: `<ignored/>` was ignored, as the change is already committed on its branch
+    </template>
+    </if>
 
     Pick the *first* matching case, where only the *reported* verdicts
     count:
