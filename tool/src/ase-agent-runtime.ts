@@ -34,7 +34,7 @@ import type { ToolCosts }           from "./ase-agent-runtime-tool.js"
 import { withinJobTimeout, gitInside } from "./ase-agent-runtime-exec.js"
 import { AgentRun }                 from "./ase-agent-runtime-claim.js"
 import type {
-    AgentOpts, AgentTask, AgentItem, AgentSelection, LineLevel, AgentLog, AgentJob, AgentWork
+    AgentOpts, AgentTask, AgentItem, AgentSelection, LineLevel, AgentLog, AgentJob, AgentFanoutJob, AgentWork
 }                                   from "./ase-agent-runtime-task.js"
 import { AgentWorkspace }           from "./ase-agent-runtime-workspace.js"
 
@@ -444,6 +444,28 @@ export abstract class Agent {
         return { ok, session: session.id }
     }
 
+    /*  run the parallel invocations <calls> of a prepared job (see "invoke"), each with its
+        own log line prefix, awaiting all of them, where the result succeeded once at least one
+        of them did, but carries no session (as there is no single one to resume)  */
+    private async fanout (taskId: string, job: AgentJob, calls: AgentFanoutJob[],
+        deadline: number, abort: AbortSignal, log: AgentLog, echo: AgentLog, output: string[]): Promise<{ ok: boolean, session: string }> {
+        const results = await Promise.all(calls.map(async ({ cmd, prompt, model }, i) => {
+            const label = (to: AgentLog): AgentLog => (level, msg) => to(level, `fan-out #${i + 1}: ${msg}`)
+            try {
+                const { ok } = await this.invoke(taskId, { ...job, model: model ?? job.model }, { cmd, prompt, resume: "" },
+                    deadline, abort, label(log), label(echo), output)
+                return ok
+            }
+            catch (err: unknown) {
+                await label(log)("error", err instanceof Error ? err.message : String(err))
+                return false
+            }
+        }))
+        const count = results.filter((ok) => ok).length
+        await log(count === calls.length ? "info" : "warning", `fan-out: ${count} of ${calls.length} invocations succeeded`)
+        return { ok: count > 0, session: "" }
+    }
+
     /*  process a claimed task via the skill of the headless agent tool in a worker slot
         and afterwards settle it; finally the processing log is appended to the
         attachment of the task  */
@@ -470,7 +492,9 @@ export abstract class Agent {
                         .catch(() => {})
                 })
                 const deadline = Date.now() + this.timeout
-                let last = await this.invoke(task.id, job, { cmd: job.cmd, prompt: job.prompt, resume: "" }, deadline, abort, log, echo, output)
+                let last = job.fanout !== undefined ?
+                    await this.fanout(task.id, job, job.fanout, deadline, abort, log, echo, output) :
+                    await this.invoke(task.id, job, { cmd: job.cmd, prompt: job.prompt, resume: "" }, deadline, abort, log, echo, output)
 
                 /*  run the follow-up invocations, each only after the success of its predecessor,
                     where a resumed one falls back to a fresh session if its predecessor reported none  */

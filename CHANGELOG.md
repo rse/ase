@@ -5,6 +5,11 @@ ChangeLog
 2.2.2 (2026-12-23)
 ------------------
 
+-   FEATURE [code, docs]: Parallel Agent Tool Invocations via Agent Hook
+    The new hook `fanout` of agent definitions replaces the single agent tool invocation of a job by
+    multiple parallel ones, each with its own prompt and model. The job continues, including its
+    follow-up prompts, once all of them ended and at least one of them succeeded.
+
 -   IMPROVEMENT [code]: Immediate Skill Option Errors and Manual Pages
     Under Claude Code, a typed skill command with invalid options or with `--help` is now answered
     by the new skill check mod ahead of the skill, through the same `ase_getopt` MCP tool, but

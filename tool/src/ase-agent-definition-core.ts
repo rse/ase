@@ -576,7 +576,7 @@ export const resolveDefinition = async (opts: Record<string, unknown>, name: str
         (or within the condition of a follow-up prompt), else ignores them  */
     const templates = [ template, ...followups.map((followup) => followup.template) ]
     const consumes: AgentPrompt = type === "request" && (templates.some((t) => t.required.has("prompt"))
-        || ([ "prepare", "prompt", "model", "finish" ] as const).some((hook) => loaded.hooks[hook] !== undefined)) ? "required" :
+        || ([ "prepare", "prompt", "model", "fanout", "finish" ] as const).some((hook) => loaded.hooks[hook] !== undefined)) ? "required" :
         type === "request" && [ ...templates, ...followups.flatMap((followup) => followup.when) ]
             .some((t) => t.names.has("prompt")) ? "optional" : "ignored"
 

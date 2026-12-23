@@ -128,7 +128,10 @@ export const followupStarts = [ "skill", "text", "file" ]
 export const followupFields = [ ...followupStarts, "args", "session", "when" ]
 
 /*  the names of the hooks of a definition (see "AgentHooks")  */
-export const hookNames = [ "start", "order", "passes", "ready", "prepare", "prompt", "model", "verdict", "success", "settle", "finish", "stop" ]
+export const hookNames = [
+    "start", "order", "passes", "ready", "prepare", "prompt", "model", "fanout",
+    "verdict", "success", "settle", "finish", "stop"
+]
 
 /*  an attachment specification "[<mime-type>;]<kind>", and whether an attachment type matches it
     (by its "kind" parameter exactly, and, if given, by its MIME type)  */
