@@ -55,7 +55,7 @@ Procedure
     set <review-args>--branch <name/></review-args> instead.
 
     <if condition="<with-task/> is `false` and the output of the command `git status --porcelain -- ":(top)" ":(top,exclude).ase"` is empty">
-    Only output the following <template/> and continue with item 5:
+    Only output the following <template/> and continue with item 6:
 
     <template>
     ⧉ **ASE**: ✪ skill: **ase-check**, ▶ status: **nothing to check**
@@ -75,9 +75,6 @@ Procedure
 
     <skill name="ase:ase-repo-review" args="<review-args/>"/>
 
-    Its entire report, from the `REVIEW VERDICT` to the findings, has to
-    be *visible* in your reply *before* you continue with item 3 or 4.
-
 3.  **Analyze Change:**
 
     <if condition="<getopt-option-deep/> is equal `true`">
@@ -93,7 +90,19 @@ Procedure
     <skill name="ase:ase-task-prove" args="--next DONE"/>
     </if>
 
-5.  **Next Command:**
+5.  **Report Change:**
+
+    <if condition="item 3 or item 4 invoked a skill">
+    The final reports of the review and of the analysis belong to the end
+    of their skills, and hence got lost in front of the next skill. So
+    *now* output the *entire* final report of the review (`REVIEW
+    VERDICT`, `CHANGE INTENT`, the findings table or `NO FINDINGS`, and
+    any `REVIEW FIXES`), and, if item 4 invoked a skill, also the one of
+    the analysis (if any), exactly in the format their skills request.
+    *Never* skip this, even if there are no findings.
+    </if>
+
+6.  **Next Command:**
 
     <if condition="<ignored/> is not empty">
     Only output the following <template/>:

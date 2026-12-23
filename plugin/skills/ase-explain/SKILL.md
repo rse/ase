@@ -38,15 +38,15 @@ Procedure
 
 1.  **Explain:**
 
-    Set <what><getopt-arguments/></what> and pick the *first* matching
+    Set <subject><getopt-arguments/></subject> and pick the *first* matching
     case:
 
-    -   <what/> is empty, is a directory, or asks for the project as a
+    -   <subject/> is empty, is a directory, or asks for the project as a
         whole (its overview, structure, authors, or churn):
-        <skill name="ase:ase-code-insight" args="<what/>"/>
+        <skill name="ase:ase-code-insight" args="<subject/>"/>
 
-    -   Otherwise, i.e. <what/> names a file, a symbol, or a behavior:
-        <skill name="ase:ase-code-explain" args="<what/>"/>
+    -   Otherwise, i.e. <subject/> names a file, a symbol, or a behavior:
+        <skill name="ase:ase-code-explain" args="<subject/>"/>
 
 2.  **Next Command:**
 

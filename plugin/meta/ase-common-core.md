@@ -18,12 +18,6 @@ ASE skills to run, runs them, and names the next command.
     item of the procedure of the core command, in the *same* turn, up to
     and including its *final* item, which names the next command.
 
--   *IMPORTANT*: The *final report* of an invoked skill (like a verdict
-    with its findings) is meant for the *user*: you *MUST* output it
-    *completely* as reply text *before* you invoke the next skill, as
-    its "last tool call" is the last one of *this* skill, not of the
-    core command. *NEVER* keep a report or a finding to yourself.
-
 -   *IMPORTANT*: If an invoked skill reports an `ERROR:`, or the user
     cancels it, do *not* invoke the remaining skills, but continue
     directly with the *final* item of the procedure.
