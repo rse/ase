@@ -15,7 +15,7 @@
     },
     "devDependencies": {
         "@rse/stx":                         "1.1.7",
-        "@rse/specbook":                    "1.6.7",
+        "@rse/specbook":                    "1.7.0",
         "markdownlint":                     "0.42.2",
         "markdownlint-cli2":                "0.25.0",
         "eslint":                           "10.17.0",
