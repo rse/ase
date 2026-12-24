@@ -2,6 +2,15 @@
 ChangeLog
 =========
 
+2.2.3 (2026-12-XX)
+------------------
+
+-   FEATURE [code]: Activity Pane and Less Bookkeeping in the Transcript
+    Under Claude Code, the terminal no longer shows the bookkeeping of the skills: their
+    identification, options, objective, and progress lines, the hints of the levels `normal` and
+    `verbose`, and the successful calls of the own tools and skills. Results, errors, warnings, and
+    questions stay. The new command `/ase-mods-activity` shows resp. hides the bookkeeping in a pane.
+
 2.2.2 (2026-12-23)
 ------------------
 
