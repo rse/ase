@@ -9,6 +9,11 @@ upstream skills are converted: `ase-task-list`, `ase-task-id`, `ase-task-view`,
 lines before and none after, with the same results. The price is about 18,700
 additional tokens at the start of every session, even if ASE is not used in it.
 
+**Cost: every ASE command gets cheaper from the second one on.** Today, the large
+rule files are added to the conversation again with every command; with this
+change, only once. After two to three commands, this has paid back the more
+expensive session start. See [Why It Gets Cheaper](#why-it-gets-cheaper).
+
 ## 1. The Problem
 
 Every ASE skill imports shared rule files with lines like this one:
@@ -49,8 +54,8 @@ loaded.
 
 - Every ASE user gets the clean screen without knowing about `/focus`.
 - Tool calls stay visible in other work, where they are useful.
-- Later commands of a session get cheaper. Today, Claude Code loaded the three
-  largest rule files again with *every* command in my test.
+- From the second ASE command of a session on, every command gets cheaper (see
+  [Why It Gets Cheaper](#why-it-gets-cheaper)).
 
 ### Measured
 
@@ -66,8 +71,53 @@ Claude Code 2.1.358, Opus 5.6, small throwaway project, list prices:
 | All three commands, two runs                     | $0.54 / $0.54   | $0.56 / $0.47   |
 | `ase-code-lint`, then `ase-meta-mint`, one run   | $0.93           | $0.80           |
 
-It pays off from about the third ASE command of a session. A session with no or
-one ASE command gets more expensive.
+### Why It Gets Cheaper
+
+**Today, every ASE command loads its rules again. With this change, the rules are
+loaded once per session.** In the test, Claude Code added the three largest files
+(`ase-control.md`, `ase-skill.md`, `ase-getopt.md`) to the conversation again with
+each command, although they were already in it.
+
+New text added to the conversation, in tokens:
+
+|                                 | Upstream 2.2.2  | This branch         |
+| ------------------------------- | --------------- | ------------------- |
+| Session start                   | -               | about 18,700 extra  |
+| 2nd command, `ase-task-id`      | about 14,300    | about 1,800         |
+| 3rd command, `ase-task-view`    | about 17,200    | about 3,400         |
+
+- **New text is the expensive part.** Text which is already in the conversation is
+  cached, and reading it again costs only a fraction.
+- **Every copy stays in the conversation.** It is read again with each later
+  request and fills up the context window. This branch saves about 13,000 tokens
+  per command after the first one.
+- **The session start costs more than one command saves,** because it loads ten
+  files, while a simple command needs only three to five of them.
+
+**When does it pay off? After two to three ASE commands in a session.**
+
+- In the table under "Measured", it is about the third command. These runs were
+  repeats, though: upstream could reuse cached text of earlier identical runs,
+  which made its first command look cheap.
+- In the very first run, without this advantage, this branch was ahead after the
+  second command:
+
+| Total cost, very first run | Upstream 2.2.2  | This branch     |
+| -------------------------- | --------------- | --------------- |
+| After 1 command            | $0.49           | $0.53           |
+| After 2 commands           | $0.65           | $0.58           |
+| After 3 commands           | $0.82           | $0.64           |
+
+This is a single run, in which the ASE background service did not work, so the
+commands ended with an error in both versions. The rules were loaded normally.
+
+**When does it not pay off?**
+
+- A session without any ASE command costs about $0.15 more.
+- A session with a single ASE command also gets more expensive.
+- If Claude Code starts to recognize all files which are already loaded, most of
+  the savings disappear. It already did so for the smaller `ase-skill-hint.md`; I
+  do not know why it did not for the three large files.
 
 ## 2. The Code Changes
 
