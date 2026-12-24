@@ -18,7 +18,8 @@
     ("ase-mods-render-table.ts"), the reference rendering
     ("ase-mods-render-refs.ts"), the cache controller
     ("ase-mods-cache.ts"), the turn adjusting ("ase-mods-turn-adjust.ts"),
-    and the skill check ("ase-mods-skill-check.ts").
+    the skill check ("ase-mods-skill-check.ts"), and the activity pane
+    ("ase-mods-activity.ts").
     As the engine loads only a module spelling "on", "$", and "next" literally,
     this is the only module touching the engine, and it binds the engine
     services needed by the other modules as plain functions.  */
@@ -39,6 +40,7 @@ import { modRenderTable }     from "./ase-mods-render-table"
 import { modRenderRefs, type Opener } from "./ase-mods-render-refs"
 import { modCacheControl, type Controller, COMMAND as CACHE } from "./ase-mods-cache"
 import { modTurnAdjust }      from "./ase-mods-turn-adjust"
+import { modActivity, COMMAND as ACTIVITY, PANE } from "./ase-mods-activity"
 import { checkSkill, SKILL }  from "./ase-mods-skill-check"
 
 /*  bind the engine services of the cache controller (at the top level of this
@@ -160,6 +162,7 @@ export const register: Register = (on, options) => {
     const refs     = modRenderRefs()
     const cache    = modCacheControl()
     const adjust   = modTurnAdjust()
+    const activity = modActivity()
 
     /*  whether the terminal can show inline images (assumed until probed),
         else the image rendering shows the text art of the images  */
@@ -240,6 +243,7 @@ export const register: Register = (on, options) => {
         }
         adjust.session(e.isInteractive)
         await $.command.register(CACHE)
+        await $.command.register(ACTIVITY)
         await cache.start({ id: await $.session.id(), interactive: e.isInteractive }, controller($))
         return next(e)
     })
@@ -260,6 +264,7 @@ export const register: Register = (on, options) => {
     on("turn.start", async ($, e, next) => {
         if (e.agentId === undefined) {
             adjust.start(e.turnId)
+            activity.turn()
             await cache.turnStart(controller($))
         }
         return next(e)
@@ -296,6 +301,35 @@ export const register: Register = (on, options) => {
         cache.figures(e)
         return next(e)
     })
+    /*  hide the bookkeeping of the skills in the transcript (terminal only)  */
+    on("ui.render", { component: "AssistantMessage", surface: "terminal" }, ($, e, next) => {
+        const text = e.props.isSummary === true ? activity.thought(e.requestId, e.props.text) : activity.message(e.requestId, e.props.text)
+        return text === e.props.text ? next(e)
+            : text === "" ? $.ui.resolve(e).Box({ children: [] })
+                : next({ ...e, props: { ...e.props, text } })
+    })
+    on("ui.render", { component: "ToolGroup", surface: "terminal" }, ($, e, next) =>
+        e.props.isCallsOnly === true && activity.calls(e.requestId, e.props.calls, e.props.isExpanded) ?
+            $.ui.resolve(e).Box({ children: [] }) : next(e))
+    on("ui.render", { component: "ToolUse", surface: "terminal" }, ($, e, next) =>
+        activity.calls(e.requestId, [ e.props ], e.props.isExpanded === true) ?
+            $.ui.resolve(e).Box({ children: [] }) : next(e))
+    on("ui.render", { component: "ToolResult", surface: "terminal", props: { tool: "Skill" } }, ($, e, next) =>
+        !e.props.isErrored && e.props.isExpanded !== true
+            && /^ase:/.test(String((e.props.output as { commandName?: string } | undefined)?.commandName)) ?
+            $.ui.resolve(e).Box({ children: [] }) : next(e))
+
+    /*  show resp. hide the bookkeeping of the skills in a pane on request  */
+    on("command.run", { command: ACTIVITY.name }, async ($) => {
+        if ((await $.ui.panes()).some((pane) => pane.id === PANE))
+            await $.ui.close({ id: PANE })
+        else
+            await $.ui.open({ id: PANE, title: "ASE Activity" })
+        return {}
+    })
+    on("ui.render", { component: "Pane", surface: "terminal", requestId: PANE }, ($, e) =>
+        activity.pane($.ui.resolve(e)))
+
     /*  serve the command of the cache controller  */
     on("command.run", { command: CACHE.name }, async ($, e) => {
         const text = await cache.command(e.args, controller($))
