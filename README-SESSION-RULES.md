@@ -12,7 +12,7 @@ additional tokens at the start of every session, even if ASE is not used in it.
 **Cost: every ASE command gets cheaper from the second one on.** Today, the large
 rule files are added to the conversation again with every command; with this
 change, only once. After two to three commands, this has paid back the more
-expensive session start. See [Why It Gets Cheaper](#why-it-gets-cheaper).
+expensive session start. The appendix at the end of this file explains why.
 
 ## 1. The Problem
 
@@ -42,82 +42,34 @@ the ASE module (`plugin/mods/`) cannot hide them either.
 `/focus` is a view of Claude Code. It hides the lines, but the files are still
 loaded.
 
-|                                  | Today                  | Today with `/focus`                | This branch           |
-| -------------------------------- | ---------------------- | ---------------------------------- | --------------------- |
-| `Read` lines of the shared rules | shown                  | hidden                             | do not exist          |
-| Other tool calls                 | shown                  | hidden, also outside of ASE        | shown                 |
-| Earlier parts of an answer       | shown                  | hidden, only the final answer      | shown                 |
-| Who has to do something          | -                      | every user has to know and type it | nobody                |
-| Applies to                       | -                      | all work, also in later sessions   | ASE only              |
+|                                  | Today | Today with `/focus`                | This branch  |
+| -------------------------------- | ----- | ---------------------------------- | ------------ |
+| `Read` lines of the shared rules | shown | hidden                             | do not exist |
+| Other tool calls                 | shown | hidden, also outside of ASE        | shown        |
+| Earlier parts of an answer       | shown | hidden, only the final answer      | shown        |
+| Who has to do something          | -     | every user has to know and type it | nobody       |
+| Applies to                       | -     | all work, also in later sessions   | ASE only     |
 
 ### Advantages of Solving It in ASE
 
 - Every ASE user gets the clean screen without knowing about `/focus`.
 - Tool calls stay visible in other work, where they are useful.
-- From the second ASE command of a session on, every command gets cheaper (see
-  [Why It Gets Cheaper](#why-it-gets-cheaper)).
+- From the second ASE command of a session on, every command gets cheaper,
+  because the rules are not loaded again (details in the appendix).
 
 ### Measured
 
 Claude Code 2.1.358, Opus 5.6, small throwaway project, list prices:
 
-| Test                                             | Upstream 2.2.2  | This branch     |
-| ------------------------------------------------ | --------------- | --------------- |
-| `Read` lines, three commands in a terminal       | 12              | 0               |
-| Session without ASE ("reply OK"), one run        | $0.15           | $0.30           |
-| 1st command, `ase-task-list`, two runs           | $0.20 / $0.20   | $0.43 / $0.35   |
-| 2nd command, `ase-task-id`, two runs             | $0.15 / $0.15   | $0.05 / $0.05   |
-| 3rd command, `ase-task-view`, two runs           | $0.19 / $0.19   | $0.08 / $0.08   |
-| All three commands, two runs                     | $0.54 / $0.54   | $0.56 / $0.47   |
-| `ase-code-lint`, then `ase-meta-mint`, one run   | $0.93           | $0.80           |
-
-### Why It Gets Cheaper
-
-**Today, every ASE command loads its rules again. With this change, the rules are
-loaded once per session.** In the test, Claude Code added the three largest files
-(`ase-control.md`, `ase-skill.md`, `ase-getopt.md`) to the conversation again with
-each command, although they were already in it.
-
-New text added to the conversation, in tokens:
-
-|                                 | Upstream 2.2.2  | This branch         |
-| ------------------------------- | --------------- | ------------------- |
-| Session start                   | -               | about 18,700 extra  |
-| 2nd command, `ase-task-id`      | about 14,300    | about 1,800         |
-| 3rd command, `ase-task-view`    | about 17,200    | about 3,400         |
-
-- **New text is the expensive part.** Text which is already in the conversation is
-  cached, and reading it again costs only a fraction.
-- **Every copy stays in the conversation.** It is read again with each later
-  request and fills up the context window. This branch saves about 13,000 tokens
-  per command after the first one.
-- **The session start costs more than one command saves,** because it loads ten
-  files, while a simple command needs only three to five of them.
-
-**When does it pay off? After two to three ASE commands in a session.**
-
-- In the table under "Measured", it is about the third command. These runs were
-  repeats, though: upstream could reuse cached text of earlier identical runs,
-  which made its first command look cheap.
-- In the very first run, without this advantage, this branch was ahead after the
-  second command:
-
-| Total cost, very first run | Upstream 2.2.2  | This branch     |
-| -------------------------- | --------------- | --------------- |
-| After 1 command            | $0.49           | $0.53           |
-| After 2 commands           | $0.65           | $0.58           |
-| After 3 commands           | $0.82           | $0.64           |
-
-This is a single run, in which the ASE background service did not work, so the
-commands ended with an error in both versions. The rules were loaded normally.
-
-**When does it not pay off?**
-
-- A session without any ASE command costs about $0.15 more.
-- A session with a single ASE command also gets more expensive.
-- If Claude Code starts to recognize all files which are already loaded, most of
-  the savings disappear. It already did so for the smaller `ase-skill-hint.md`; I
-  do not know why it did not for the three large files.
+| Test                                           | Upstream 2.2.2 | This branch   |
+| ---------------------------------------------- | -------------- | ------------- |
+| `Read` lines, three commands in a terminal     | 12             | 0             |
+| Session without ASE ("reply OK"), one run      | $0.15          | $0.30         |
+| 1st command, `ase-task-list`, two runs         | $0.20 / $0.20  | $0.43 / $0.35 |
+| 2nd command, `ase-task-id`, two runs           | $0.15 / $0.15  | $0.05 / $0.05 |
+| 3rd command, `ase-task-view`, two runs         | $0.19 / $0.19  | $0.08 / $0.08 |
+| All three commands, two runs                   | $0.54 / $0.54  | $0.56 / $0.47 |
+| `ase-code-lint`, then `ase-meta-mint`, one run | $0.93          | $0.80         |
 
 ## 2. The Code Changes
 
@@ -158,18 +110,18 @@ commands ended with an error in both versions. The rules were loaded normally.
 
 ### Claude Code
 
-| Risk                                                | Tested | Result or assessment                                            |
-| --------------------------------------------------- | ------ | --------------------------------------------------------------- |
-| Rules are cut off by the size limit                 | yes    | all ten files arrive completely                                 |
-| Rules are lost after `/compact`                     | yes    | loaded again, the next command works                            |
-| Rules are lost or doubled after a resume            | yes    | neither, the next command works                                 |
-| A sub-agent calls a skill, but never got the rules  | yes    | it read the files itself, as the note says; correct result      |
-| The hook does not run at all                        | yes    | Claude read the files itself; correct result, but slower, the `Read` calls are back, and the opening status lines were missing |
-| Skills behave differently                           | partly | four skills gave the same result; `ase-code-lint` reported no visible problem in both, but upstream also counted one hidden `LOW` problem. One or two runs each, no benchmark |
-| Every session gets more expensive                   | yes    | about 18,700 tokens more, 9% of a 200,000 token context window  |
-| The rules influence work outside of ASE             | no     | possible, as they are always present; they are written for skills only |
-| Rule files grow beyond six parts                    | no     | the last rules would be missing; hence the build check          |
-| ASE is updated and an old session is resumed        | no     | old rules meet new skills; a version number in the note would solve it |
+| Risk                                               | Tested | Result or assessment                                                                                                                                                          |
+| -------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rules are cut off by the size limit                | yes    | all ten files arrive completely                                                                                                                                               |
+| Rules are lost after `/compact`                    | yes    | loaded again, the next command works                                                                                                                                          |
+| Rules are lost or doubled after a resume           | yes    | neither, the next command works                                                                                                                                               |
+| A sub-agent calls a skill, but never got the rules | yes    | it read the files itself, as the note says; correct result                                                                                                                    |
+| The hook does not run at all                       | yes    | Claude read the files itself; correct result, but slower, the `Read` calls are back, and the opening status lines were missing                                                |
+| Skills behave differently                          | partly | four skills gave the same result; `ase-code-lint` reported no visible problem in both, but upstream also counted one hidden `LOW` problem. One or two runs each, no benchmark |
+| Every session gets more expensive                  | yes    | about 18,700 tokens more, 9% of a 200,000 token context window                                                                                                                |
+| The rules influence work outside of ASE            | no     | possible, as they are always present; they are written for skills only                                                                                                        |
+| Rule files grow beyond six parts                   | no     | the last rules would be missing; hence the build check                                                                                                                        |
+| ASE is updated and an old session is resumed       | no     | old rules meet new skills; a version number in the note would solve it                                                                                                        |
 
 ### Codex CLI and Copilot CLI
 
@@ -218,3 +170,51 @@ change. Before that:
 2. Prefer the build variant for Claude Code only, unless somebody can test Codex
    CLI and Copilot CLI.
 3. Convert all skills and run the benchmark before and after.
+
+## Appendix: Why It Gets Cheaper
+
+**Today, every ASE command loads its rules again. With this change, the rules are
+loaded once per session.** In the test, Claude Code added the three largest files
+(`ase-control.md`, `ase-skill.md`, `ase-getopt.md`) to the conversation again with
+each command, although they were already in it.
+
+New text added to the conversation, in tokens:
+
+|                              | Upstream 2.2.2 | This branch        |
+| ---------------------------- | -------------- | ------------------ |
+| Session start                | -              | about 18,700 extra |
+| 2nd command, `ase-task-id`   | about 14,300   | about 1,800        |
+| 3rd command, `ase-task-view` | about 17,200   | about 3,400        |
+
+- **New text is the expensive part.** Text which is already in the conversation is
+  cached, and reading it again costs only a fraction.
+- **Every copy stays in the conversation.** It is read again with each later
+  request and fills up the context window. This branch saves about 13,000 tokens
+  per command after the first one.
+- **The session start costs more than one command saves,** because it loads ten
+  files, while a simple command needs only three to five of them.
+
+**When does it pay off? After two to three ASE commands in a session.**
+
+- In the table "Measured" in section 1, it is about the third command. These runs were
+  repeats, though: upstream could reuse cached text of earlier identical runs,
+  which made its first command look cheap.
+- In the very first run, without this advantage, this branch was ahead after the
+  second command:
+
+| Total cost, very first run | Upstream 2.2.2 | This branch |
+| -------------------------- | -------------- | ----------- |
+| After 1 command            | $0.49          | $0.53       |
+| After 2 commands           | $0.65          | $0.58       |
+| After 3 commands           | $0.82          | $0.64       |
+
+This is a single run, in which the ASE background service did not work, so the
+commands ended with an error in both versions. The rules were loaded normally.
+
+**When does it not pay off?**
+
+- A session without any ASE command costs about $0.15 more.
+- A session with a single ASE command also gets more expensive.
+- If Claude Code starts to recognize all files which are already loaded, most of
+  the savings disappear. It already did so for the smaller `ase-skill-hint.md`; I
+  do not know why it did not for the three large files.
