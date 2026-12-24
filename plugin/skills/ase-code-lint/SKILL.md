@@ -13,17 +13,22 @@ allowed-tools:
     - "Bash(find *)"
 ---
 
-@${CLAUDE_SKILL_DIR}/../../meta/ase-control.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-control-subagent.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-control-worktree.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-skill.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-hint.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-tracking.md
+The following shared rules apply to this skill. They were already loaded at
+the session start as `<ase-rules file="...">`. *Only* if one of them is *not*
+present in your context, silently `Read` it first from the directory
+`${CLAUDE_SKILL_DIR}/../../meta/`:
+`ase-control.md`,
+`ase-control-subagent.md`,
+`ase-control-worktree.md`,
+`ase-skill.md`,
+`ase-skill-hint.md`,
+`ase-skill-tracking.md`,
+`ase-skill-boxing.md`,
+`ase-skill-boxed.md`,
+`ase-dialog.md`,
+`ase-getopt.md`.
+
 @${CLAUDE_SKILL_DIR}/../../meta/ase-skill-findings.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxing.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-boxed.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-dialog.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
 
 <purpose name="ase-code-lint">
 Lint Source Code

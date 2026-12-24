@@ -9,10 +9,14 @@ disable-model-invocation: false
 effort: high
 ---
 
-@${CLAUDE_SKILL_DIR}/../../meta/ase-control.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-skill.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-skill-hint.md
-@${CLAUDE_SKILL_DIR}/../../meta/ase-getopt.md
+The following shared rules apply to this skill. They were already loaded at
+the session start as `<ase-rules file="...">`. *Only* if one of them is *not*
+present in your context, silently `Read` it first from the directory
+`${CLAUDE_SKILL_DIR}/../../meta/`:
+`ase-control.md`,
+`ase-skill.md`,
+`ase-skill-hint.md`,
+`ase-getopt.md`.
 
 <purpose name="ase-task-list">
 List Task Plans
