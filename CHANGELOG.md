@@ -2,6 +2,14 @@
 ChangeLog
 =========
 
+2.2.3 (2026-12-26)
+------------------
+
+-   IMPROVEMENT [code, docs]: Task Implementation Without Git Repository
+    `ase-task-implement` now implements directly in the current directory if there is no Git
+    repository or no commit yet, instead of stopping with an error. A separate worktree, branch, or
+    attachment as the location of the change set still requires a Git commit.
+
 2.2.2 (2026-12-23)
 ------------------
 

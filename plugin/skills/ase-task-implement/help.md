@@ -39,7 +39,12 @@ The *source* is selected by the plan's `Source:` frontmatter key
 overridable via `--source`:
 
 -   `worktree` (default): the *origin* working copy (the one the skill
-    was started in) with its checked-out branch.
+    was started in) with its checked-out branch. Without a Git
+    repository (or without any commit in it), a `worktree` changeset
+    without `--worktree` is implemented directly in the current
+    directory. There, `--review` is ignored, and `ase-task-prove` and
+    `ase-task-integrate` are not available. All other changesets and
+    `--worktree` require a Git repository with at least one commit.
 -   `branch:`*name*: the existing branch *name*. For a `worktree`
     changeset without `--worktree`, the origin working copy is
     *switched* to it in place first, but only if it has *no*

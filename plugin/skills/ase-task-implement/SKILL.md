@@ -210,17 +210,47 @@ Do not output anything.
 
     3.  Determine the *source commit* <source-commit/>: if
         <source-type/> is `worktree`, capture the output of the command
-        `git rev-parse HEAD` (the skill runs inside the origin working
-        copy); if it is `branch`, capture the output of the command
-        `git rev-parse --verify --quiet "refs/heads/<source-name/>"`.
-        If the command fails, only output the following <template/> and
-        then immediately *STOP* processing the entire current skill,
-        leaving the working copy *untouched* (so a bad source never
-        leaves a context worktree behind):
+        `git rev-parse --verify HEAD` (the skill runs inside the origin
+        working copy); if it is `branch`, capture the output of the
+        command `git rev-parse --verify --quiet "refs/heads/<source-name/>"`.
+        Set <git-repo>true</git-repo>. If the command fails:
 
-        <template>
-        ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ ERROR: source **<task-source/>** does not exist
-        </template>
+        -   <if condition="<source-type/> is `worktree`, <changeset-type/> is `worktree`, and <getopt-option-worktree/> is empty">
+            The change set stays uncommitted in the directory the skill
+            was started in, so *no* source commit is needed: set
+            <source-commit></source-commit> (empty) and *continue*
+            processing *without* asking the user. If the error message is
+            `not a git repository`, additionally set
+            <git-repo>false</git-repo> and only output the following
+            <template/>:
+
+            <template>
+            ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ status: **no Git repository -- implementing in current directory**
+            </template>
+
+            If <getopt-option-review/> is `true`, set
+            <getopt-option-review>false</getopt-option-review>, as the
+            review needs a commit to compare against, and only output the
+            following <template/>:
+
+            <template>
+            ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ WARNING: option `--review` is **ignored** without a Git commit
+            </template>
+            </if>
+
+        -   <else>
+            Set <problem/> to `source **<task-source/>** does not exist`
+            if <source-type/> is `branch`, or to `a Git repository with
+            at least one commit is required for a separate worktree,
+            branch, or attachment` otherwise. Only output the following
+            <template/> and then immediately *STOP* processing the entire
+            current skill, leaving the working copy *untouched* (so a bad
+            source never leaves a context worktree behind):
+
+            <template>
+            ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ ERROR: <problem/>
+            </template>
+            </else>
 
     4.  <if condition="<getopt-option-worktree/> is not empty and <changeset-type/> is not `worktree`">
         The context worktree serves the `worktree` changeset only, so a
@@ -234,8 +264,14 @@ Do not output anything.
         </template>
         </if>
 
-        Otherwise, prepare the context worktree, whose own branch -- if
-        created together with it -- starts at <source-commit/>:
+        <if condition="<git-repo/> is `false`">
+        Set <origin-dir/> to the output of the command `pwd`, and set
+        <context-dir><origin-dir/></context-dir> and
+        <context-label>.</context-label>. Do not output anything.
+        </if>
+        <else>
+        Prepare the context worktree, whose own branch -- if created
+        together with it -- starts at <source-commit/>:
 
         <expand name="changeset-context"
             arg1="<getopt-option-worktree/>"
@@ -243,6 +279,7 @@ Do not output anything.
             arg3="false"
             arg4="true"
             arg5="<source-commit/>"></expand>
+        </else>
 
     5.  Determine the *work directory* <work-dir/> -- the worktree in
         which the implementation happens -- according to <changeset-type/>:
@@ -730,7 +767,8 @@ Do not output anything.
             targets the very change set just created. Give the following
             hint only if the `VERIFICATION (WHEN)` section of the plan has
             a `REG` or `CON` bullet-point in a state other than `[-]` and
-            `[>]`, as the proof otherwise has nothing to prove:
+            `[>]`, as the proof otherwise has nothing to prove, and
+            <source-commit/> is not empty, as the proof needs a commit:
 
             <ase-tpl-hint level="normal">
             Use `/ase-task-prove<prove-args/>` to obtain evidence that the implementation satisfies the `REG` and `CON` claims of the plan, as a green test run alone is not evidence.
