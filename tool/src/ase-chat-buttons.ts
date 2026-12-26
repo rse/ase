@@ -42,3 +42,13 @@ export const chatButtonSend = async (button: ChatButton, send: (data: string) =>
     }
 }
 
+/*  whether Claude records a dictation, by its footer in the text of its screen (without spaces)  */
+export const chatRecording = (text: string): boolean => /●REC(?![A-Za-z])|REC·tap/.test(text)
+
+/*  the time a Space has for starting a dictation, the time the repetitions of a held Space are taken
+    as such, while the dictation is not yet recording, and the notice on a failed start  */
+export const CHAT_DICTATION_MS     = 6 * 1000
+export const CHAT_SPACE_MS         = 1 * 1000
+export const CHAT_DICTATION_FAILED =
+    "chat: starting the dictation failed (requires an empty prompt, see the chat for the reason)"
+

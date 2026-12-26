@@ -6,11 +6,12 @@
 
 <!--  a chat (about a task, resp. a board chat): the bar of the buttons of its target sending
       keystrokes (in the style of the tabs of the task, with a thin space widening the gap after
-      their glyph, and those not fitting hidden for an ellipsis), with the buttons placing (if its
-      target is placed) and closing the chat flush right, above the terminal emulator attached to
-      the chat kept running by the ASE service, which takes all keys while it has the focus, with a
-      note on its start, end, or failure (a box over the emulator, as it is empty until the agent
-      tool draws), where the buttons never take the focus from the emulator  -->
+      their glyph, and those not fitting hidden for an ellipsis), with the buttons dictating (if it
+      takes dictation, lit while it records), placing (if its target is placed) and closing the chat
+      flush right, above the terminal emulator attached to the chat kept running by the ASE service,
+      which takes all keys while it has the focus, with a note on its start, end, or failure (a box
+      over the emulator, as it is empty until the agent tool draws), where the buttons never take
+      the focus from the emulator  -->
 <template>
     <div id="chat" ref="chatEl">
         <div class="dtabs cbar">
@@ -20,6 +21,14 @@
                     @mousedown.prevent @click="press(button)">{{ button.label.replace(" ", " " + THIN_SPACE) }}</button>
                 <span ref="moreEl" class="cmore" :class="{ chide: shown >= target.buttons.length }">…</span>
             </span>
+            <button v-if="chatDictation !== 'none'" class="dbtn cmic" :class="chatDictation"
+                :title="`${chatDictation === 'on' ? 'send dictation' : 'dictate'} in ${chatVoice} (Space)`"
+                @mousedown.prevent @click="dictate()">
+                <svg viewBox="0 0 16 16">
+                    <rect x="5.5" y="1" width="5" height="8.5" rx="2.5" />
+                    <path d="M3 7.5a5 5 0 0 0 10 0M8 12.5V15M5.5 15h5" />
+                </svg>
+            </button>
             <button v-if="target.place" class="dbtn" :title="surface.beside ? 'place chat below (X)' : 'place chat beside (X)'"
                 @mousedown.prevent @click="chatPlace()">{{ surface.beside ? "⬓" : "◧" }}</button>
             <button class="dbtn" title="close chat (x, Alt+X)" @click="target.toggle()">✕</button>
@@ -34,7 +43,9 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from "vue"
-import { chatAttach, chatFocused, chatEnded, focusChat } from "./ase-task-board-web-client-chat"
+import {
+    chatAttach, chatFocused, chatEnded, chatDictation, chatVoice, focusChat
+} from "./ase-task-board-web-client-chat"
 import type { ChatAttached, ChatTarget } from "./ase-task-board-web-client-chat"
 import { surface } from "./ase-task-board-web-client-model"
 import { chatPlace } from "./ase-task-board-web-client-control"
@@ -51,10 +62,13 @@ const rootEl   = ref<HTMLElement | null>(null)
 const btnsEl   = ref<HTMLElement | null>(null)
 const moreEl   = ref<HTMLElement | null>(null)
 const note     = ref<string | null>("starting agent tool…")
-let   attached = { detach: () => {}, press: () => {} } as ChatAttached
+let   attached = { detach: () => {}, press: () => {}, dictate: () => {} } as ChatAttached
 let   hidden   = false
 const press    = (button: ChatButton) => {
     attached.press(button)
+}
+const dictate  = () => {
+    attached.dictate()
 }
 
 /*  the number of the shown buttons: all, if all fit into the bar, else those fitting with the

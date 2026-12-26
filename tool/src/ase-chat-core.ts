@@ -362,6 +362,9 @@ const chatVoice = (tool: Tool): string => {
     return known.find((settings) => (settings.language ?? "") !== "")?.language ?? "english"
 }
 
+/*  the languages of the voice dictation of the chats started by the ASE service, by their keys  */
+export const chatVoices = new Map<string, string>()
+
 /*  the key of the pseudo-terminal session of a detachable chat in the named session  */
 export const chatKey = (tool: Tool, session: string): string =>
     `chat:${tool}:${session}`
@@ -382,6 +385,7 @@ const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows:
     const cfg = new Config("config", configSchema, log)
     cfg.read()
     const voice    = chatVoice(opts.tool)
+    chatVoices.set(chatKey(opts.tool, opts.session), voice)
     const settings = { theme: "light", ...(voice !== "" ? { voice: { enabled: true, mode: "tap" } } : {}) }
     return {
         file: cli,

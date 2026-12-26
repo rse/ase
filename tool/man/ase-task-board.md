@@ -336,7 +336,8 @@ A chat with `claude` takes its voice dictation (given a sign-in with a
 Claude.ai account), unless it is disabled in the settings of `claude`:
 `Space` in an empty prompt starts it, and `Space` again stops and sends
 it. It uses the microphone of the machine of the *ASE* service and the
-`language` setting of `claude`.
+`language` setting of `claude`. The microphone button in the button bar
+does the same and is lit while the chat records (web board only).
 
 The button `◧` in the button bar places the chat beside the task plan
 in a wide task dialog, resp. the button `⬓` below it again, remembered
@@ -634,7 +635,7 @@ boards show, as their last view, the *board chats* view: one tab
 `❯` *name* per running *board chat*, a chat with `claude` not bound to
 a task, for coordinating the project, its tasks, and its agent fleet.
 Each runs in a detachable session shared by all boards, and its button
-bar offers only `⏻ EXIT` and `⎋ ESC` (see **Task Chat**). The button `＋ new chat`
+bar offers only `⏻ EXIT`, `⎋ ESC`, and the dictation (see **Task Chat**). The button `＋ new chat`
 (`+ new chat` in the terminal board) asks for the name of a board chat
 and starts it, resp. selects it if it runs already.
 

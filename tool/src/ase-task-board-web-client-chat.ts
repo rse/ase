@@ -11,7 +11,10 @@ import {
     api, openTask, task, view, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen, newChat, chatNames,
     SHARE_MIN, SHARE_MAX, SPLIT_DEFAULT
 } from "./ase-task-board-web-client-model"
-import { chatButtons, chatButtonSend }          from "./ase-chat-buttons"
+import {
+    chatButtons, chatButtonSend, chatRecording,
+    CHAT_DICTATION_MS, CHAT_SPACE_MS, CHAT_DICTATION_FAILED
+}                                               from "./ase-chat-buttons"
 import type { ChatButton }                      from "./ase-chat-buttons"
 import { ChatColors, chatRewriter, rgbOf, hexOf, darken, xterm } from "./ase-chat-colors"
 
@@ -22,6 +25,13 @@ import { ChatColors, chatRewriter, rgbOf, hexOf, darken, xterm } from "./ase-cha
 export const chatTask    = ref<string | null>(null)
 export const chatFocused = ref(false)
 export const chatEnded   = ref(false)
+
+/*  the dictation of the shown chat: not offered, off, starting, or on (while the agent tool
+    records), and the name of its language  */
+type Dictation = "none" | "off" | "starting" | "on"
+export const chatDictation = ref<Dictation>("none")
+export const chatVoice     = ref("")
+
 const chatGone = (label: string) => chatEnded.value ?
     `${label} closed` : `${label} suspended (it keeps running)`
 const taskLabel = (id: string) => `chat about task "${id}"`
@@ -239,6 +249,15 @@ const DA2_ANSWER   = "\x1b[>1;10;0c"
 /*  eslint-disable-next-line no-control-regex  */
 const DA_QUERY     = /\x1b\[(>?)0?c/g
 
+/*  the escape sequences of an output, the texts (without spaces) of Claude (as of 2.1.358) on a stopped
+    resp. failed dictation, and the input of a key changing the prompt, resp. of a Space  */
+/*  eslint-disable no-control-regex  */
+const ESCAPES       = /\x1b(?:\[[0-?]*[ -/]*[@-~]|[\]P_][^\x07\x1b]*(?:\x07|\x1b\\)|[()][0-9A-Z]|[=>78cDEHM])/g
+const DICTATION_OFF = /dictationstopped|Dictationerror|No(?:audio|speech)detected|Microphoneaccess|Voice(?:mode|input|connection|stream)/
+const KEY_INPUT     = /^(?:[^\x1b]|\x1b$|\x1b\[[\d;:]+(?<!:3)u)/
+const SPACE_INPUT   = /^(?: |\x1b\[32(?:;[\d:]+)?(?<!:3)u)$/
+/*  eslint-enable no-control-regex  */
+
 /*  the colors of the terminal, as the agent tool draws in its light color theme (as started for
     the web board, see "chatTaskStart"): the color configuration of a Ghostty, in its format,
     with its 16 ANSI colors (the light sources of the mapped colors of the output, see
@@ -325,14 +344,16 @@ export const focusChat = (): void => {
     the ASE service unless it runs already (as an ended one starts again when shown again),
     reporting its starting, its end, and its failures by <note>, following the color theme of the
     board, and return the detaching of it (on hiding the chat) and the pressing of a button of
-    the button bar above it, where a chat hidden meanwhile (<hidden>) is not attached at all  */
-export type ChatAttached = { detach: () => void, press: (button: ChatButton) => void }
+    the button bar above it, and the starting resp. stopping of its dictation, where a chat hidden
+    meanwhile (<hidden>) is not attached at all  */
+export type ChatAttached = { detach: () => void, press: (button: ChatButton) => void, dictate: () => void }
 export const chatAttach = async (target: ChatTarget, root: HTMLElement,
     note: (text: string | null) => void, hidden: () => boolean): Promise<ChatAttached> => {
-    const unattached: ChatAttached = { detach: () => {}, press: () => {} }
-    chatEnded.value = false
+    const unattached: ChatAttached = { detach: () => {}, press: () => {}, dictate: () => {} }
+    chatEnded.value     = false
+    chatDictation.value = "none"
     const [ state, emulator ] = await Promise.all([
-        api<{ url: string, neutral: string, accent: string }>(target.route, {
+        api<{ url: string, neutral: string, accent: string, voice: string }>(target.route, {
             method:  "POST",
             headers: { "Content-Type": "application/json" },
             body:    JSON.stringify({ cols: COLS_INIT, rows: ROWS_INIT })
@@ -355,6 +376,49 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
             (document.activeElement as HTMLElement).blur()
     }
     supersample()
+
+    /*  follow the dictation of the agent tool by its output, without its escape sequences and spaces
+        (as it only redraws the changes of its screen): its footer tells the recording, taken as
+        such only shortly after a Space, which alone starts it (so neither the replay of the past
+        output nor a text of the chat is mistaken for it), and why it stopped  */
+    let seen   = ""
+    let spaced = 0
+    let timer  = null as ReturnType<typeof setTimeout> | null
+    const dictation = (value: Dictation) => {
+        if (timer !== null)
+            clearTimeout(timer)
+        timer  = null
+        seen   = ""
+        spaced = value === "off" ? 0 : Date.now()
+        chatDictation.value = value
+    }
+    const listen = (text: string) => {
+        if (chatDictation.value !== "on" && Date.now() - spaced > CHAT_DICTATION_MS)
+            return
+        seen = (seen + text.replace(ESCAPES, "").replace(/\s+/g, "")).slice(-1024)
+        if (DICTATION_OFF.test(seen))
+            dictation("off")
+        else if (chatDictation.value !== "on" && chatRecording(seen))
+            dictation("on")
+    }
+    chatVoice.value = state.voice
+    if (state.voice !== "")
+        dictation("off")
+
+    /*  drop the repetitions of a held Space while the dictation starts resp. runs (as they would stop
+        it again), and those of its first moment (as it is not yet known whether it starts any)  */
+    let pressed = 0
+    const onSpace = (ev: KeyboardEvent) => {
+        if (ev.code !== "Space" || chatDictation.value === "none")
+            return
+        if (!ev.repeat)
+            pressed = Date.now()
+        else if (chatDictation.value !== "off" || Date.now() - pressed < CHAT_SPACE_MS) {
+            ev.preventDefault()
+            ev.stopImmediatePropagation()
+        }
+    }
+    root.addEventListener("keydown", onSpace, true)
 
     /*  start the emulator, attached to the chat, in the light resp. dark color theme of the board  */
     const start = (dark: boolean) => {
@@ -393,6 +457,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                     /*  note the device attributes queries of the output (before its recoloring),
                         which the emulator answers while processing it (see below)  */
                     onData: (text) => {
+                        listen(text)
                         for (const m of text.matchAll(DA_QUERY))
                             queried.push(m[1] === ">" ? "da2" : "da1")
                         options.callbacks.onData?.(rewrite(text))
@@ -404,6 +469,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                             return
 
                         /*  a regular end (like "/exit") hides the chat, a failed one stays with its note  */
+                        dictation("none")
                         if (code === 0 && target.close())
                             notify(`${target.label} ended`)
                         else if (code !== 0) {
@@ -418,6 +484,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                         if (!live)
                             return
                         chatEnded.value = true
+                        dictation("none")
                         release()
                         note(message)
                         notify(`${target.label}: agent tool failed: ${message}`)
@@ -455,6 +522,14 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                     const answer = queried.shift() === "da2" ? DA2_ANSWER : data
                     setTimeout(() => { transport.sendInput(answer) }, DA1_DELAY_MS)
                     return true
+                }
+
+                /*  a key into the prompt ends the dictation, and a Space can start it  */
+                if (chatDictation.value === "on" && KEY_INPUT.test(data))
+                    dictation("off")
+                else if (chatDictation.value === "off" && SPACE_INPUT.test(data)) {
+                    seen   = ""
+                    spaced = Date.now()
                 }
                 return transport.sendInput(data.replace("\x1bP>|libghostty", "\x1bP>|ghostty"))
             }
@@ -527,6 +602,12 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                 focuser = null
             watcher.disconnect()
             scheme.removeEventListener("change", recolor)
+            root.removeEventListener("keydown", onSpace, true)
+
+            /*  cancel a running dictation, as nothing shows the recording anymore  */
+            if (chatDictation.value === "on" || chatDictation.value === "starting")
+                current.transport.sendInput("\x1b")
+            dictation("none")
             current.stop()
         },
 
@@ -534,7 +615,26 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
             answers of the emulator above), keeping the keys where they are (as the buttons never take
             them, like in the terminal board)  */
         press: (button) => {
+            if (chatDictation.value === "on")
+                dictation("off")
             chatButtonSend(button, (data) => { current.transport.sendInput(data) }).catch(() => {})
+        },
+
+        /*  start resp. stop (and send) the dictation by the key of the agent tool for both, which
+            only types a space into a prompt which is not empty, so a failed start is told  */
+        dictate: () => {
+            if (chatDictation.value === "on")
+                dictation("off")
+            else if (chatDictation.value === "off") {
+                dictation("starting")
+                timer = setTimeout(() => {
+                    dictation("off")
+                    notify(CHAT_DICTATION_FAILED)
+                }, CHAT_DICTATION_MS)
+            }
+            else
+                return
+            current.transport.sendInput(" ")
         }
     }
 }
