@@ -538,12 +538,13 @@ The following sub-command groups exist:
 - `ase agent implementer` `start`|`status`|`log`|`stop`|`restart`:
   The agent of the `Implementation` phase of the `enterprise` task
   lifecycle model, implementing the tasks from their `Source:` into
-  their `Changeset:`, resp. drafting their implementation. See
-  `ase-agent-implementer`(1).
+  their `Changeset:` or into multiple competing candidates, resp.
+  drafting their implementation. See `ase-agent-implementer`(1).
 
 - `ase agent qualifier` `start`|`status`|`log`|`stop`|`restart`:
   The agent of the `Qualification` phase of the `enterprise` task
-  lifecycle model, reviewing the `Changeset:` of the tasks. See
+  lifecycle model, reviewing the `Changeset:` of the tasks, resp.
+  selecting the best of their competing implementation candidates. See
   `ase-agent-qualifier`(1).
 
 - `ase agent integrator` `start`|`status`|`log`|`stop`|`restart`:

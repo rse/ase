@@ -133,9 +133,14 @@ installation path. It therefore *MUST* strictly follow this contract:
     them from the bundled tool package, whereas the
     `@${CLAUDE_SKILL_DIR}/../../meta/` includes used *inside* the ASE
     plugin have *no* resolvable path from outside of it. Append further
-    meta names only when the workflow needs them (`dialog` and
+    commands only when the workflow needs their meta names (`dialog` and
     `skill-boxed` for a `custom-dialog`, `skill-boxed` for an
     `ase-tpl-boxed`, `tenets`, `format-task`, ...).
+
+    *IMPORTANT*: Agent tools cut the output of a *single* command (*Claude
+    Code* at about 30 KB) down to a short preview. Hence *never* merge the
+    commands below, *never* append further meta names to them, and always
+    give `format-task` a command of its *own*.
 
     *How* the command is pulled in is *tool-specific*, because only
     *Anthropic Claude Code* expands the ``!`<command/>` `` construct
@@ -148,20 +153,25 @@ installation path. It therefore *MUST* strictly follow this contract:
     model *verbatim* and silently stay unexpanded:
 
     <preamble-block>
-    *IMPORTANT*: *Before* anything else, run the shell command...
+    *IMPORTANT*: *Before* anything else, run the following shell commands,
+    each one in its *own* shell tool call...
 
-    `ase util meta control control-workflow control-subagent control-worktree skill skill-tracking getopt`
+    `ase util meta control control-workflow control-subagent control-worktree`
+    `ase util meta skill skill-tracking`
+    `ase util meta getopt`
 
-    ...and treat its *entire* output as if it were written here. It
-    defines the control flow constructs, the skill conventions, and the
+    ...and treat their *entire* output as if it were written here. They
+    define the control flow constructs, the skill conventions, and the
     option parsing used below. Do *not* proceed before you have done this.
     </preamble-block>
     </if>
 
     <else>
-    Emit the following *single* line as the first body line:
+    Emit the following *separate* lines as the first body lines:
 
-    ``!`ase util meta control control-workflow control-subagent control-worktree skill skill-tracking getopt` ``
+    ``!`ase util meta control control-workflow control-subagent control-worktree` ``
+    ``!`ase util meta skill skill-tracking` ``
+    ``!`ase util meta getopt` ``
     </else>
 
 -   **Identification**: a `<purpose name="<new-skill-name/>">` block

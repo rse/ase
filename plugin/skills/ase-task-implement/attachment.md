@@ -10,7 +10,7 @@ between the worktree and the plan via the *diff file*
 `<work-dir/>.diff` and the `ase task attachment` CLI command, so it
 never passes through the context.
 
-1.  <if condition="the backmatter of <task-content/> contains an attachment block with the `Type` key value `text/x-diff; charset=utf-8; kind="<changeset-name/>"`, whose `Desc` key carries no `merged <commit/>` value, and which is *stale* according to the plan <format/> (its `Modified` key is absent or older than the `Modified` key of the frontmatter)">
+1.  <if condition="<candidate/> is not `true` and the backmatter of <task-content/> contains an attachment block with the `Type` key value `text/x-diff; charset=utf-8; kind="<changeset-name/>"`, whose `Desc` key carries no `merged <commit/>` value, and which is *stale* according to the plan <format/> (its `Modified` key is absent or older than the `Modified` key of the frontmatter)">
     The change set of a *previous* run was created for an *earlier*
     version of the plan, so building on it would silently carry over
     changes the plan no longer asks for, and dropping it would leave
@@ -64,7 +64,7 @@ never passes through the context.
     exactly as given). As it starts at the source commit, *uncommitted*
     changes of the source are *not* carried over.
 
-5.  <if condition="the backmatter of <task-content/> contains an attachment block with the `Type` key value <attachment-type/>, whose `Desc` key carries no `merged <commit/>` value">
+5.  <if condition="<candidate/> is not `true` (as a candidate always starts afresh and replaces an earlier one of its number) and the backmatter of <task-content/> contains an attachment block with the `Type` key value <attachment-type/>, whose `Desc` key carries no `merged <commit/>` value">
     This block carries the change set of a *previous* run, which
     realized the `[x]` and `[/]` bullet-points. A block whose `Desc` key
     carries a `merged <commit/>` value was already *delivered* by
@@ -100,11 +100,13 @@ skill, leaving the task plan *untouched*:
 Store the *cumulative* change set as the attachment <attachment-type/>
 of the plan, *after* the checkboxes were persisted, so the `Modified`
 key of the attachment never falls behind the one of the frontmatter:
-set <store-time/> to the result of the `ase_timestamp()` tool of the
-`ase` MCP server and then run the commands
+set <store-desc/> to `base <source-commit/>`, directly followed by
+<candidate-partial/> if <candidate/> is `true`, set <store-time/> to the
+result of the `ase_timestamp()` tool of the `ase` MCP server and then
+run the commands
 `git -C "<work-dir/>" diff --cached --no-color --binary --output="<work-dir/>.diff" HEAD`
 and
-`cd "<origin-dir/>" && ase task attachment set -d "base <source-commit/>" "<ase-task-id/>" '<attachment-type/>' "<work-dir/>.diff"`
+`cd "<origin-dir/>" && ase task attachment set -d "<store-desc/>" "<ase-task-id/>" '<attachment-type/>' "<work-dir/>.diff"`
 (each taken exactly as given; the `cd` is mandatory, as the `ase` CLI of
 ASE versions before 2.2.1 resolves a throw-away task store inside
 <work-dir/>), which replaces an existing attachment block of this `Type`
@@ -112,11 +114,11 @@ in place (keeping its `Created` key) or appends a new one, and stamps
 its `Modified` key. If the `ase` command fails (e.g. in an older ASE
 version), or if a subsequent `ase_task_load(id: "<ase-task-id/>")` fails
 or does not show an attachment block with the `Type` key value
-<attachment-type/>, the `Desc` key value `base <source-commit/>`, and a
+<attachment-type/>, the `Desc` key value <store-desc/>, and a
 `Modified` key not older than <store-time/> (as a block of a *previous*
 run proves nothing), instead read the diff file and call the
 `ase_task_edit(id: "<ase-task-id/>", attach: [ { type:
-"<attachment-type/>", desc: "base <source-commit/>", data: "<diff/>" }
+"<attachment-type/>", desc: "<store-desc/>", data: "<diff/>" }
 ])` tool of the `ase` MCP server, with <diff/> being the content of the
 diff file *verbatim*. If this fails, too, the change set was *not*
 stored: keep the worktree and the diff file as its only copy, treat the

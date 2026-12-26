@@ -89,10 +89,11 @@ export type AgentSnapshot = { desc: string, diff: string } | "obsolete" | null
     temporary worktree of a "branch:" source (else empty), the ASE worktree id under
     which the skill finds the changeset (else empty), and optionally the capturing of the
     change set snapshot after the invocation, before its finishing (where <partial> tells
-    whether the skill did not reach its phase success state)  */
-export type AgentWork = Omit<AgentJob, "cmd" | "prompt" | "followup"> & {
+    both of them whether the skill did not reach its phase success state)  */
+export type AgentWork = Omit<AgentJob, "cmd" | "prompt" | "fanout" | "followup" | "finish"> & {
     dirs: string[], sourceDir: string, changesetWorktree: string,
     snapshot?: (partial: boolean) => Promise<AgentSnapshot>
+    finish?:   (log: AgentLog, partial: boolean) => Promise<void>
 }
 
 /*  the type ("worktree", "branch", or "attachment", as a "Target:" of "source" is

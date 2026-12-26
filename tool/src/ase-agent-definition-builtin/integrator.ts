@@ -11,8 +11,9 @@ import type { AgentKind }       from "../ase-agent-definition-loader.js"
     as <how>), where the skill itself puts the task into "INTEGRATED" on success, so the task counts as
     integrated on the "plan integrated" status of the skill only (else it is deferred), where
     the agent itself attaches the change set snapshot of the change set which finally landed
-    on the target, and where the tasks are processed serially only, as merges into the same
-    target branch cannot run concurrently  */
+    on the target, where the tasks are processed serially only, as merges into the same
+    target branch cannot run concurrently, and where a task whose finishing failed at the
+    qualifier is skipped, as its changeset might lack the selected winner  */
 const integrate = (mode: string, how: string): AgentDefinition => ({
     title:     `Integrate qualified tasks by ${how}`,
     description:
@@ -25,7 +26,7 @@ const integrate = (mode: string, how: string): AgentDefinition => ({
     serial:    true,
     workdir:   "target",
     state:     { incoming: "QUALIFIED", activity: "INTEGRATING", success: "INTEGRATED", failure: "DEFERRED", passed: "INTEGRATED" },
-    tag:       { name: "ase-agent-integrator" },
+    tag:       { name: "ase-agent-integrator", exclude: "ase-agent-qualifier:failed" },
     prompt:    {
         skill: "ase-task-integrate",
         args:  `--next DONE --mode ${mode}{?changeset-worktree: --worktree {changeset-worktree}} {id}`

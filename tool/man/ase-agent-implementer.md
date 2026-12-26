@@ -13,7 +13,7 @@
 \[`-C`|`--cwd` *dir*\]
 \[`-r`|`--repo` *url*\]
 \[`-d`|`--tempdir` *dir*\]
-\[`-m`|`--mode` `implement`|`draft`\]
+\[`-m`|`--mode` `implement`|`compete`|`draft`\]
 \[`-M`|`--model` *model*\]
 \[`--advisor` *model*\]
 \[`--`*group*`-`*item* *value* \[...\]\]
@@ -47,8 +47,14 @@ with the value `active` or `failed`, as the task is implemented from its
 For a task *stacked* onto a predecessor (i.e., with the `branch:`
 changeset of the predecessor as its `Source:`), the predecessor passes
 already once `IMPLEMENTED` or later (and not still tagged by the
-implementer with the value `active` or `failed` while `IMPLEMENTED`).
+implementer with the value `active` or `failed` while `IMPLEMENTED`, or
+with the value `candidates`, i.e., without its winner selected yet).
 This predecessor rule is the hook `passes` of the built-in definition.
+
+If a candidate of the predecessor is integrated directly (via
+`ase-task-integrate --changeset attachment:candidate-`*n*), its `branch:`
+changeset never receives the winner, so the stacked task keeps waiting:
+change its `Source:` to the integration target to let it proceed.
 
 By default, the implementer additionally waits with a task until the
 `estimator` agent (see `ase-agent-estimator`(1)) is done with it, as the
@@ -58,7 +64,7 @@ valid `Effort:` key, is an explicit epic, has an empty plan, or carries
 the tag `ase-agent-estimator` (i.e., its estimation failed). Without an
 estimator agent, disable this with `--params effort-wait=false`, as the
 unestimated tasks would else wait forever. This rule is the hook `ready`
-of the built-in definition (in both modes).
+of the built-in definition (in all modes).
 
 In its default mode `implement`, the implementer moves each claimed task
 into `IMPLEMENTING`, tags it with `ase-agent-implementer:active`, and
@@ -92,6 +98,27 @@ preceding ones, and both without `CHANGELOG.md` entries), all before
 the change set is committed, where a failed follow-up prompt fails the
 processing. An `attachment:` changeset is never reviewed, analyzed, or
 linted, as it is implemented outside of the working copy.
+
+In mode `compete`, the implementer claims the same tasks as in mode
+`implement`, but creates multiple competing implementation *candidates*
+of each task in parallel within a single processing, each via an own
+agent tool run `ase-task-implement --candidate` *n* `--next DONE` *id*.
+The number of candidates is set by `--params candidates=`*num*, and the
+models creating them, in turn, by `--params models=`*model*\[`,`...\].
+A task waits until its plan has an active `REG` or `CON` verification
+claim, as no candidate could be selected without one.
+
+The candidates are stored in the attachments `candidate-`*n* of the task
+only, starting at the last *commit* of the `Source:`, while its
+`Changeset:` stays untouched. Once at least one candidate is stored, the
+task is put into `IMPLEMENTED` and tagged with
+`ase-agent-implementer:candidates`, else into `STALLED`. The winner is
+selected by the `qualifier` agent in mode `select` (see
+`ase-agent-qualifier`(1)) or manually via the skill `ase-task-compete`.
+
+As *n* candidates cost about *n* times as much as a single
+implementation, this mode suits the difficult tasks. Every candidate has
+the full cost cap of `--budget`, while all share one `--timeout`.
 
 In mode `draft`, the implementer instead claims only the `PLANNED` tasks
 without an implementation draft attachment (type `text/x-diff;
@@ -219,8 +246,9 @@ All other options belong to the sub-commands (see **COMMANDS**).
       as its native cost cap, i.e., as
       `--max-budget-usd` to `claude` resp. as `--max-ai-credits` (of
       $0.01 each, at least `0.30` USD) to `copilot`. A processing
-      exhausting it is aborted and counts as failed. It is a soft cap, as
-      the agent tool checks it only after each model response. It is
+      exhausting it is aborted and counts as failed. In mode `compete`,
+      it applies to each candidate. It is a soft cap, as the agent tool
+      checks it only after each model response. It is
       unsupported by `codex`, where a given budget is refused and the
       default one is ignored.
 
@@ -268,13 +296,16 @@ All other options belong to the sub-commands (see **COMMANDS**).
     - \[`-m`|`--mode` *mode*\]: The mode of the agent (default:
       `implement`): `implement` implements the task from its `Source:`
       into its `Changeset:` via the skill `ase-task-implement` and moves
-      it on into `IMPLEMENTED`, while `draft` just drafts its
+      it on into `IMPLEMENTED`, `compete` implements it into multiple
+      competing candidate attachments in parallel and moves it on into
+      `IMPLEMENTED`, too, while `draft` just drafts its
       implementation into its implementation draft attachment `draft`
       and puts it back into `PLANNED`. An invalid mode is an error.
 
     - \[`--title` *text*\]: The one-line title of the operation of the
       agent (at most 80 characters), shown on the task boards. Built-in:
-      `Implement planned tasks into their changesets` (`implement`)
+      `Implement planned tasks into their changesets` (`implement`),
+      `Implement planned tasks into competing candidates` (`compete`),
       resp. `Draft the implementation of planned tasks` (`draft`).
 
     - \[`--description` *text*\]: The brief description of the operation
@@ -290,7 +321,7 @@ All other options belong to the sub-commands (see **COMMANDS**).
     - \[`--workdir` *kind*\]: The working directory of the agent tool:
       `project`, `source`, `changeset`, `changeset-read`, or `target`.
       Generic default: `project`. Built-in: `changeset` (mode
-      `implement`), `source` (mode `draft`).
+      `implement`), `source` (modes `compete` and `draft`).
 
     - \[`--lifecycle` *model*\]: A supported task lifecycle model
       (`solo`, `team`, or `enterprise`, repeatable). Generic default:
@@ -326,7 +357,10 @@ All other options belong to the sub-commands (see **COMMANDS**).
       `implement`, `review`, `analyze`, and `lint` (each `true` or
       `false`, default: `false`), whether to review, analyze, resp. lint
       the change set after the implementing, each fixing its findings
-      (see **DESCRIPTION**).
+      (see **DESCRIPTION**), and, in mode `compete`, `candidates` (`2`
+      to `5`, default: `3`), the number of candidates, and `models`
+      (default: the model of `--model`), the comma-separated models
+      assigned to the candidates in turn.
 
     - \[`--state-incoming` *state*\]: The state of the tasks to claim
       (mandatory for `phase`, repeatable with `--unclaimed` or
@@ -337,17 +371,17 @@ All other options belong to the sub-commands (see **COMMANDS**).
       `IMPLEMENTING`.
 
     - \[`--state-success` *state*\]: The target state on success.
-      Generic default: the incoming state. Built-in: `IMPLEMENTED` (mode
-      `implement`), `PLANNED` (mode `draft`).
+      Generic default: the incoming state. Built-in: `IMPLEMENTED`
+      (modes `implement` and `compete`), `PLANNED` (mode `draft`).
 
     - \[`--state-failure` *state*\]: The target state on failure.
-      Generic default: the incoming state. Built-in: `STALLED` (mode
-      `implement`), `PLANNED` (mode `draft`).
+      Generic default: the incoming state. Built-in: `STALLED` (modes
+      `implement` and `compete`), `PLANNED` (mode `draft`).
 
     - \[`--state-phase` *state*\]: The phase success state, into which
       the skill itself can move a task. Generic default: the success
-      state. Built-in: not set (mode `implement`), `IMPLEMENTED` (mode
-      `draft`).
+      state. Built-in: not set (modes `implement` and `compete`),
+      `IMPLEMENTED` (mode `draft`).
 
     - \[`--state-passed` *state*\]: The first state from which on a task
       has passed the phase for its `After:` successors. Generic default:
@@ -361,12 +395,13 @@ All other options belong to the sub-commands (see **COMMANDS**).
     - \[`--tag-name` *tag*\]: The tag of the processed tasks
       (`ase-agent-`*word*). Generic default: `ase-agent-`*name*, resp.
       for `request` always `ase-agent-`*request-name*. Built-in:
-      `ase-agent-implementer` (mode `implement`),
+      `ase-agent-implementer` (modes `implement` and `compete`),
       `ase-agent-implementer-draft` (mode `draft`).
 
     - \[`--tag-success` *tag*\]: The tag on success: *tag-name*,
       *tag-name*`:`*value*, or `none` (`phase` only). Generic default:
-      *tag-name*. Built-in: not set (mode `implement`), `none` (mode
+      *tag-name*. Built-in: not set (mode `implement`),
+      `ase-agent-implementer:candidates` (mode `compete`), `none` (mode
       `draft`).
 
     - \[`--tag-failure` *tag*\]: The tag on failure: *tag-name*,
@@ -417,8 +452,9 @@ All other options belong to the sub-commands (see **COMMANDS**).
       skill. Generic default: `{id}` for `phase`, `{id}: {prompt}` for
       `request`. Built-in: `--next DONE{?changeset-type=branch:
       --changeset worktree}{?changeset-worktree: --worktree
-      {changeset-worktree}} {id}` (mode `implement`), `--next DONE
-      --draft --stateless {id}` (mode `draft`).
+      {changeset-worktree}} {id}` (mode `implement`), `--next DONE {id}`
+      (mode `compete`, preceded by `--candidate` *n* for each
+      candidate), `--next DONE --draft --stateless {id}` (mode `draft`).
 
     - \[`--prompt-text` *template*\]: The prompt text template to invoke
       instead of a skill. Built-in: not set.
@@ -468,7 +504,8 @@ All other options belong to the sub-commands (see **COMMANDS**).
       `exit`, `clean`, `changed`, `verdict`, `attachment`, or `status`
       (repeatable). Generic default: `exit` and `clean` for `phase`,
       `clean` and `changed` for `request`. Built-in: `status` (mode
-      `implement`), `exit` and `attachment` (mode `draft`).
+      `implement`), `exit` (mode `compete`, plus at least one stored
+      candidate), `exit` and `attachment` (mode `draft`).
 
     - \[`--success-match` *regex*\]: A regular expression an output line
       has to match (repeatable). Built-in: not set.
@@ -486,21 +523,23 @@ All other options belong to the sub-commands (see **COMMANDS**).
     - \[`--attach-expect` *spec*\]: The attachment
       \[*mime-type*`;`\]*kind* to be created or changed by the
       processing for the success criterion `attachment`. Built-in: not
-      set (mode `implement`), `text/x-diff;draft` (mode `draft`).
+      set (modes `implement` and `compete`), `text/x-diff;draft` (mode
+      `draft`).
 
     - \[`--attach-skip` *spec*\]: The attachment
       \[*mime-type*`;`\]*kind* leaving a task unclaimed (`phase` only).
-      Built-in: not set (mode `implement`), `text/x-diff;draft` (mode
-      `draft`).
+      Built-in: not set (modes `implement` and `compete`),
+      `text/x-diff;draft` (mode `draft`).
 
     - \[`--attach-changeset` *kind*\]: The kind of the attachment
       `text/x-diff;`*kind* storing the change set snapshot of the task
       (with `--workdir changeset` or `target` only). Built-in:
-      `changeset` (mode `implement`), not set (mode `draft`).
+      `changeset` (mode `implement`), not set (modes `compete` and
+      `draft`).
 
     - \[`--finish-commit`\]: Commit the work onto a `branch:` changeset
       and publish it (with `--workdir changeset` only). Built-in:
-      enabled (mode `implement`), not set (mode `draft`).
+      enabled (mode `implement`), not set (modes `compete` and `draft`).
 
     - \[`--finish-success` *cmd*\]: A shell command run in the working
       directory after a successful processing. Built-in: not set.
@@ -609,6 +648,10 @@ $ ase agent implementer start --params review=true --params analyze=true --param
 
 # implement the tasks in a temporary clone, pushing their branches back
 $ ase agent implementer start -r git@github.com:example/project.git
+
+# implement each task three times by different models, and let the best candidate win
+$ ase agent implementer start -m compete --params candidates=3 --params models=sonnet,opus
+$ ase agent qualifier start -m select
 
 # just draft the implementations of the planned tasks
 $ ase agent implementer start -n drafter -m draft

@@ -71,6 +71,13 @@ is instead tagged `ase-agent-integrator:failed` and left for a manual
 intervention, with the merge kept as the branch `ase-agent-rescue/`*id*
 in the preserved clone.
 
+A task tagged `ase-agent-qualifier:failed` is skipped, as the qualifier
+could not commit or publish its changeset (see `ase-agent-qualifier`(1)).
+Remove this tag after the manual intervention to get it integrated. If
+the task still carries the tag `ase-agent-implementer:candidates`, also
+replace it by `ase-agent-implementer`, as otherwise every task stacked
+onto its changeset branch waits forever.
+
 For a `worktree` or `branch:` changeset of an `INTEGRATED` task whose
 integration changed the content of the target branch, the agent itself
 (and not the skill) afterwards replaces the *change set snapshot* of the
@@ -289,7 +296,7 @@ All other options belong to the sub-commands (see **COMMANDS**).
       (repeatable). Built-in: not set.
 
     - \[`--tag-exclude` *tag*\]: A tag a claimable task must not carry
-      (repeatable). Built-in: not set.
+      (repeatable). Built-in: `ase-agent-qualifier:failed`.
 
     - \[`--tag-retry`\]: A shorthand for `--tag-failure none`, so a
       failed task is claimed again after a growing delay (`phase` only).

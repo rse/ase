@@ -21,7 +21,8 @@ against its *verification claims* -- the `REG` and `CON` bullet-points
 of its `VERIFICATION (WHEN)` section, fixed *before* the implementation
 -- and emits a `PROVEN` / `NOT PROVEN` verdict backed by captured
 transcripts. The result is persisted as a *proof ledger* attachment of
-type `text/markdown; charset=utf-8; kind="proof"`.
+type `text/markdown; charset=utf-8; kind="proof"`, resp. `kind="proof-candidate-<n>"`
+for the changeset `attachment:candidate-<n>` of an implementation candidate.
 
 For each claim it locates the *witness* -- the test case deciding the
 claim, or the command of a claim like "the build succeeds" -- and runs

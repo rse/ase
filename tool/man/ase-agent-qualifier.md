@@ -13,7 +13,7 @@
 \[`-C`|`--cwd` *dir*\]
 \[`-r`|`--repo` *url*\]
 \[`-d`|`--tempdir` *dir*\]
-\[`-m`|`--mode` `judge`|`qualify`\]
+\[`-m`|`--mode` `judge`|`qualify`|`select`\]
 \[`-M`|`--model` *model*\]
 \[`--advisor` *model*\]
 \[`--`*group*`-`*item* *value* \[...\]\]
@@ -67,8 +67,29 @@ which yields no verdict, adds the plain tag `ase-agent-qualifier`.
 In the default mode `judge`, the task is then put back into `IMPLEMENTED`
 for a human decision, while in mode `qualify`, it is put into `QUALIFIED`
 on the verdict `APPROVE`, into `DECLINED` on the verdict `REJECT`, and
-back into `IMPLEMENTED` without a verdict. In both modes, the task is
+back into `IMPLEMENTED` without a verdict. In all modes, the task is
 unassigned afterwards.
+
+Both modes skip a task with competing implementation candidates (i.e.,
+tagged `ase-agent-implementer:candidates` by the `implementer` agent in
+mode `compete`, see `ase-agent-implementer`(1)), as its `Changeset:` is
+still missing. Mode `select` claims *only* such tasks instead, and proves,
+reviews, and ranks their candidates via the skill `ase-task-compete`:
+
+- On the verdict `SELECTED`, the winner is promoted into the `Changeset:`
+  of the task (and committed onto a `branch:` one, pushed under
+  `--repo`), all candidates are removed, and the task is put into
+  `QUALIFIED`, ready for the `integrator` agent.
+
+- On the verdict `NONE`, i.e., without any proven and approved candidate,
+  nothing is promoted, all candidates are kept, and the task is put into
+  `DECLINED`.
+
+- Without a verdict (e.g., as the working copy has uncommitted changes),
+  the task is put back into `IMPLEMENTED`.
+
+As the candidates are proven one after another, this can take long: raise
+`--timeout` and `--budget` for many candidates or slow tests.
 
 On an interrupt, a task being processed is put back, untagged and with
 its previous assignee, into `IMPLEMENTED`. See `ase-agent`(1) for the
@@ -173,16 +194,19 @@ All other options belong to the sub-commands (see **COMMANDS**).
 
     - \[`-m`|`--mode` *mode*\]: The mode of the agent (default:
       `judge`): `judge` just adds the verdict tag and puts the task back
-      into `IMPLEMENTED` for a human decision, while `qualify`
-      additionally qualifies resp. declines the task by its verdict,
-      i.e., puts it into `QUALIFIED` on the verdict `APPROVE`, into
-      `DECLINED` on the verdict `REJECT`, and back into `IMPLEMENTED`
-      without a verdict. An invalid mode is an error.
+      into `IMPLEMENTED` for a human decision, `select` selects the
+      winner of the competing implementation candidates of the task and
+      promotes it into its `Changeset:`, while `qualify` additionally
+      qualifies resp. declines the task by its verdict, i.e., puts it
+      into `QUALIFIED` on the verdict `APPROVE`, into `DECLINED` on the
+      verdict `REJECT`, and back into `IMPLEMENTED` without a verdict. An invalid mode is an error.
 
     - \[`--title` *text*\]: The one-line title of the operation of the
       agent (at most 80 characters), shown on the task boards. Built-in:
-      `Review implemented tasks and tag their verdict` (`judge`) resp.
-      `Review implemented tasks and decide by verdict` (`qualify`).
+      `Review implemented tasks and tag their verdict` (`judge`),
+      `Review implemented tasks and decide by verdict` (`qualify`), resp.
+      `Select the best of competing implementation candidates`
+      (`select`).
 
     - \[`--description` *text*\]: The brief description of the operation
       of the agent (about 3-6 lines, at most 600 characters, with its
@@ -196,7 +220,8 @@ All other options belong to the sub-commands (see **COMMANDS**).
 
     - \[`--workdir` *kind*\]: The working directory of the agent tool:
       `project`, `source`, `changeset`, `changeset-read`, or `target`.
-      Generic default: `project`. Built-in: `changeset-read`.
+      Generic default: `project`. Built-in: `changeset-read` (modes
+      `judge` and `qualify`), `changeset` (mode `select`).
 
     - \[`--lifecycle` *model*\]: A supported task lifecycle model
       (`solo`, `team`, or `enterprise`, repeatable). Generic default:
@@ -252,7 +277,8 @@ All other options belong to the sub-commands (see **COMMANDS**).
 
     - \[`--state-verdict` *VERDICT*`=`*state*\]: The target state per
       verdict (repeatable). Built-in: not set (mode `judge`),
-      `APPROVE=QUALIFIED` and `REJECT=DECLINED` (mode `qualify`).
+      `APPROVE=QUALIFIED` and `REJECT=DECLINED` (mode `qualify`),
+      `SELECTED=QUALIFIED` and `NONE=DECLINED` (mode `select`).
 
     - \[`--tag-name` *tag*\]: The tag of the processed tasks
       (`ase-agent-`*word*). Generic default: `ase-agent-`*name*, resp.
@@ -268,10 +294,12 @@ All other options belong to the sub-commands (see **COMMANDS**).
       *tag-name*. Built-in: not set.
 
     - \[`--tag-require` *tag*\]: A tag a claimable task has to carry
-      (repeatable). Built-in: not set.
+      (repeatable). Built-in: not set (modes `judge` and `qualify`),
+      `ase-agent-implementer:candidates` (mode `select`).
 
     - \[`--tag-exclude` *tag*\]: A tag a claimable task must not carry
-      (repeatable). Built-in: not set.
+      (repeatable). Built-in: `ase-agent-implementer:candidates` (modes
+      `judge` and `qualify`), not set (mode `select`).
 
     - \[`--tag-retry`\]: A shorthand for `--tag-failure none`, so a
       failed task is claimed again after a growing delay (`phase` only).
@@ -305,12 +333,16 @@ All other options belong to the sub-commands (see **COMMANDS**).
 
     - \[`--prompt-skill` *name*\]: The skill to invoke (mutually
       exclusive with `--prompt-text` and `--prompt-file`). Built-in:
-      `ase-repo-review`.
+      `ase-repo-review` (modes `judge` and `qualify`), `ase-task-compete`
+      (mode `select`).
 
     - \[`--prompt-args` *template*\]: The argument template of the
       skill. Generic default: `{id}` for `phase`, `{id}: {prompt}` for
       `request`. Built-in: `{?changeset-type=branch:--branch
-      {changeset-name}}`.
+      {changeset-name}}` (modes `judge` and `qualify`), `--next
+      DONE{?changeset-type=branch: --changeset
+      worktree}{?changeset-worktree: --worktree {changeset-worktree}}
+      {id}` (mode `select`).
 
     - \[`--prompt-text` *template*\]: The prompt text template to invoke
       instead of a skill. Built-in: not set.
@@ -353,11 +385,13 @@ All other options belong to the sub-commands (see **COMMANDS**).
       has to match (repeatable). Built-in: not set.
 
     - \[`--verdict-label` *label*\]: The label after which the verdict
-      is given in the output. Built-in: `REVIEW VERDICT`.
+      is given in the output. Built-in: `REVIEW VERDICT` (modes `judge`
+      and `qualify`), `SELECTION VERDICT` (mode `select`).
 
     - \[`--verdict-allow` *VERDICT*\]: An accepted verdict (repeatable).
       Generic default: the verdicts of `--state-verdict`, else any.
-      Built-in: `APPROVE` and `REJECT`.
+      Built-in: `APPROVE` and `REJECT` (modes `judge` and `qualify`),
+      `SELECTED` and `NONE` (mode `select`).
 
     - \[`--attach-output` *kind*\]: The kind of the attachment storing
       the output lines of the prompt. Built-in: not set.
@@ -373,12 +407,13 @@ All other options belong to the sub-commands (see **COMMANDS**).
 
     - \[`--attach-changeset` *kind*\]: The kind of the attachment
       `text/x-diff;`*kind* storing the change set snapshot of the task
-      (with `--workdir changeset` or `target` only). Built-in: not set.
+      (with `--workdir changeset` or `target` only). Built-in: not set
+      (modes `judge` and `qualify`), `changeset` (mode `select`).
 
     - \[`--finish-commit`\]: Commit the work onto a `branch:` changeset
-      and publish it (with `--workdir changeset` only). Built-in: not
-      set. Not allowed, as the qualifier works with `--workdir
-      changeset-read`.
+      and publish it (with `--workdir changeset` only). Built-in:
+      enabled (mode `select`), not set and not allowed (modes `judge`
+      and `qualify`, as they work with `--workdir changeset-read`).
 
     - \[`--finish-success` *cmd*\]: A shell command run in the working
       directory after a successful processing. Built-in: not set.
@@ -476,6 +511,9 @@ $ ase agent qualifier start -m judge -p 2
 
 # review the implemented tasks and decide on them by the verdict
 $ ase agent qualifier start -m qualify
+
+# select the best of the competing implementation candidates
+$ ase agent qualifier start -n selector -m select -T 3h -B 60
 ```
 
 ## SEE ALSO

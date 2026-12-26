@@ -9,7 +9,9 @@ allowed-tools:
     - "Bash(ase util meta *)"
 ---
 
-!`ase util meta control control-workflow control-subagent control-worktree skill skill-tracking getopt`
+!`ase util meta control control-workflow control-subagent control-worktree`
+!`ase util meta skill skill-tracking`
+!`ase util meta getopt`
 
 <purpose name="optimizer">
 Analyze and Resolve Source Code Problems
