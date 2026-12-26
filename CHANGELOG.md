@@ -5,6 +5,13 @@ ChangeLog
 2.2.3 (2026-12-26)
 ------------------
 
+-   FEATURE [code, docs]: Core Commands
+    The ten new skills `ase-plan`, `ase-build`, `ase-check`, `ase-ship`, `ase-fleet`, `ase-fix`,
+    `ase-explain`, `ase-tasks`, `ase-spec`, and `ase-ask` cover the everyday work by dispatching to the
+    detailed skills, and each one ends by naming the next command. `ase-plan` grills by default. The
+    plan is then built with `ase-build`, or by the agent fleet with `ase-fleet`. `ase-check` sums up the
+    review, the analysis, and the proof in one `CHECK VERDICT`. See `docs/tutorial-core-commands.md`.
+
 -   IMPROVEMENT [code, docs]: Task Implementation Without Git Repository
     `ase-task-implement` now implements directly in the current directory if there is no Git
     repository or no commit yet, instead of stopping with an error. A separate worktree, branch, or

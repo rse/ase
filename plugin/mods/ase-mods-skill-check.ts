@@ -15,7 +15,7 @@ import type { McpToolResult } from "claude-code"
 import type { Engine }        from "./ase-mods-common"
 
 /*  the command of a skill  */
-export const SKILL = /^(?:ase:)?(ase-[a-z0-9]+-[a-z0-9]+)$/
+export const SKILL = /^(?:ase:)?(ase-[a-z0-9]+(?:-[a-z0-9]+)?)$/
 
 /*  an option inside the arguments (as in "meta/ase-getopt.md"), and the option
     parsing of a skill: its name, options specification, and task id splitting mode  */

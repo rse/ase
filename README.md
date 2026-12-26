@@ -23,7 +23,7 @@ Code](https://claude.com/product/claude-code) — and with reduced support also 
 tool [GitHub Copilot CLI](https://github.com/features/copilot/cli) or
 [OpenAI Codex CLI](https://github.com/openai/codex).
 
-**ASE** ships with 71 agent skills, agent hooks, agent sub-agents, an
+**ASE** ships with 81 agent skills, agent hooks, agent sub-agents, an
 underlying Model-Context-Protocol (MCP) service and a Command-Line Interface
 (CLI) with a task store, task boards, and autonomous agents, incorporating
 reasonable methodology and automation aspects, to support the recurring
@@ -82,6 +82,12 @@ Notices
 
 Highlights
 ----------
+
+For the everyday work, a small set of *core commands* is all you need, where
+each one ends by naming the next one: `/ase-plan` &rarr; `/ase-build` &rarr;
+`/ase-check` &rarr; `/ase-ship`, or `/ase-plan` &rarr; `/ase-fleet` to have the plan built by
+autonomous agents, plus `/ase-fix`, `/ase-explain`, `/ase-tasks`, `/ase-spec`, and `/ase-ask`. See the
+[tutorial](docs/tutorial-core-commands.md) for a complete example.
 
 Check out the following scenarios and corresponding **ASE** examples to
 see whether **ASE** is right for you:

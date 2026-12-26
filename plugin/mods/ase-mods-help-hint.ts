@@ -25,7 +25,7 @@ import { type Engine, type Char, type BandRender, type View, COMMAND, CODE,
     the colors of its syntax characters and of its references, the
     indentation of the continuation lines, and the title placed into the top
     edge of the band  */
-const SKILL  = /^\/(?:ase:)?(ase-[a-z0-9]+-[a-z0-9]+)(?=\s)/
+const SKILL  = /^\/(?:ase:)?(ase-[a-z0-9]+(?:-[a-z0-9]+)?)(?=\s)/
 const HINT   = /^argument-hint:\s*"(.*)"\s*$/m
 const GROUP  = /\[(?:[^[\]]|\[[^\]]*\])*\]|\((?:[^()]|\([^)]*\))*\)|\S+/g
 const NBSP   = String.fromCodePoint(0xA0)
