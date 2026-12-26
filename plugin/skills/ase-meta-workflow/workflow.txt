@@ -131,6 +131,9 @@ ARTIFACT            -> END
 START               -> ase-plan
 ase-plan            -> ase-build
 ase-build           -> ase-check
+ase-plan            -> ase-fleet
+ase-fleet           -> ase-tasks
+ase-fleet           -> ase-check
 ase-check           -> ase-ship
 ase-ship            -> END
 START               -> ase-fix
@@ -139,6 +142,7 @@ START               -> ase-explain
 ase-explain         -> END
 START               -> ase-tasks
 ase-tasks           -> ase-build
+ase-tasks           -> ase-fleet
 ase-tasks           -> END
 START               -> ase-spec
 ase-spec            -> ase-plan

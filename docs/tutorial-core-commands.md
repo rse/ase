@@ -2,7 +2,7 @@
 Core Commands Tutorial: Hello World
 ===================================
 
-ASE has many detailed skills. For everyday work you need only nine *core
+ASE has many detailed skills. For everyday work you need only ten *core
 commands*, and each one ends by telling you which one to run next. This
 tutorial builds a small program with them. All outputs are from a real run
 and are shortened; yours will differ in the details.
@@ -19,6 +19,7 @@ The main loop:
 
 And next to it:
 
+-   `/ase-fleet`: hand the plan to autonomous agents, instead of `/ase-build`
 -   `/ase-fix` *what*: make a small change without a plan
 -   `/ase-explain` *file or question*: understand the code
 -   `/ase-tasks`: see your tasks, or switch to one
@@ -107,15 +108,15 @@ VERIFICATION (WHEN)
 ◯   [ ] CON: Default Name: node src/hello.js without any argument prints
         exactly Hello, World! [...]
 
-▷ hint: Next: run /ase-build to implement the plan, or
-  /ase-plan hello: <change> to refine it.
+▷ hint: Next: run /ase-build to build the plan yourself, or /ase-fleet
+  to hand it to the agent fleet.
 ```
 
 -   **What happened:** the plan was stored as the task `hello`. No project
     file was changed.
 -   **Behind it:** `ase-task-edit`, `ase-task-grill`, `ase-task-view`.
--   **Good to know:** `--no-grill` skips the questions, which suits small
-    and clear changes.
+-   **Good to know:** `/ase-plan hello:` *change* refines the plan, and
+    `--no-grill` skips the questions, which suits small and clear changes.
 
 > **Tip:** The commands use a lot of context. Start a fresh session
 > between them, and name the task: `/ase-build hello`, `/ase-check hello`,
@@ -244,9 +245,10 @@ Commit the staged changes with this message?
 Step 6: Let the Agent Fleet Build It
 ------------------------------------
 
-Instead of building a plan yourself, you can hand it to autonomous agents
-which work in the background. Describe which agents you want in the file
-`.ase/fleet.yaml`. For this tutorial, two are enough:
+Instead of building a plan yourself with `/ase-build`, you can hand it to
+autonomous agents which work in the background with `/ase-fleet`. Describe
+which agents you want in the file `.ase/fleet.yaml`. For this tutorial, two
+are enough:
 
 ```yaml
 default:
@@ -265,25 +267,32 @@ implementer:
 
 (`ase agent fleet init` creates a complete configuration with all agents.)
 
-Plan the change with `--fleet`, and answer the questions as before:
+Plan the change exactly as before:
 
 ```text
-❯ /ase-plan --fleet shout: add an option --shout which prints the greeting
-  in upper case
+❯ /ase-plan shout: add an option --shout which prints the greeting in
+  upper case
 ❯ AUTO GRILLING
+```
+
+Then hand the plan over:
+
+```text
+❯ /ase-fleet shout
 ```
 
 ```text
 ◉ task: shout, ▶ status: changeset set to branch:cs-shout
 ◉ task: shout, ◐ status: PLANNED (updated)
 
-▷ hint: Next: start the fleet with ase agent fleet start (once: ase agent
-  fleet init), and watch the task with /ase-tasks shout.
+▷ hint: Next: start the fleet with ase agent fleet start unless it is
+  running (once: ase agent fleet init), and watch the task with
+  /ase-tasks shout.
 ```
 
-The agents pick up only tasks in the status `PLANNED`. A plan made without
-`--fleet` stays `DRAFTED`, so they never touch it. Start the fleet in a
-terminal and watch it:
+The agents pick up only tasks in the status `PLANNED`. A plan stays
+`DRAFTED` until you hand it over, so they never touch it before. Start the
+fleet in a terminal and watch it:
 
 ```text
 $ ase agent fleet start
@@ -312,7 +321,7 @@ HELLO, ADA!
 -   **Behind it:** `ase-task-lint` and `ase-task-status` for the release,
     `ase-task-implement` inside the agent.
 -   **Good to know:** agents run unattended and cost tokens. This small
-    task took the implementer 49 seconds and $1.00.
+    task took the implementer 46 seconds and $0.99.
 
 Looking Around
 --------------
@@ -382,9 +391,9 @@ greeting is shown without a name?`, or render it with `/ase-spec export`.
 If Something Goes Wrong
 -----------------------
 
--   **`/ase-plan --fleet` reports that it requires the lifecycle
-    `enterprise`:** run the `ase config` command from the beginning of this
-    tutorial, and start a new session.
+-   **`/ase-fleet` reports that it requires the lifecycle `enterprise`:**
+    run the `ase config` command from the beginning of this tutorial, and
+    start a new session.
 -   **The fleet ignores a task:** check with `/ase-tasks <id>` that its
     status is `PLANNED`.
 -   **`/ase-check` rejects a change on a branch:** `--fix` works on

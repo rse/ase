@@ -1,10 +1,10 @@
 ---
 name: ase-plan
-argument-hint: "[--help|-h] [--no-grill|-G] [--fleet|-f] [<id> | <id>: <what> | <what>]"
+argument-hint: "[--help|-h] [--no-grill|-G] [<id> | <id>: <what> | <what>]"
 description: >
     Core command: describe a change as a task plan, clarify its open points
-    in a grilling dialog, and optionally release it to the agent fleet. Use
-    when the user wants to "plan" a change before it gets built.
+    in a grilling dialog. Use when the user wants to "plan" a change before
+    it gets built.
 user-invocable: true
 disable-model-invocation: false
 effort: high
@@ -26,7 +26,7 @@ Plan a Change
 
 <expand name="getopt"
     arg1="ase-plan"
-    arg2="--no-grill|-G --fleet|-f"
+    arg2="--no-grill|-G"
     arg3="colon-or-bare">
     $ARGUMENTS
 </expand>
@@ -44,22 +44,7 @@ review in a sidebar), so guidance on such documents does not apply here.
 Procedure
 ---------
 
-1.  **Check Fleet Precondition:**
-
-    <if condition="<getopt-option-fleet/> is equal `true` and <ase-project-task-lifecycle/> is not equal `enterprise`">
-    Only output the following <template/> and then *STOP*, after
-    expanding the hint:
-
-    <template>
-    ⧉ **ASE**: ☻ skill: **ase-plan**, ▶ ERROR: `--fleet` requires the task lifecycle **enterprise** (configured: **<ase-project-task-lifecycle/>**)
-    </template>
-
-    <expand name="core-next">
-    Next: run `/ase-meta-config --scope project set project.task.lifecycle enterprise`, start a new session, and repeat the command, or plan without `--fleet`.
-    </expand>
-    </if>
-
-2.  **Determine Task:**
+1.  **Determine Task:**
 
     1.  Set <what><getopt-arguments/></what>. If <getopt-task/> is not
         empty, call the `ase_task_id(id: "<getopt-task/>", session:
@@ -87,7 +72,7 @@ Procedure
                 REFINE: Refine the plan of the current task.
             </expand>
 
-        If <relation/> is `CANCEL`, continue with item 7.
+        If <relation/> is `CANCEL`, continue with item 5.
 
     2.  <if condition="<relation/> is `NEW`">
         Set <edit-args/> to `<ase-task-id/>: <what/>` if <getopt-task/>
@@ -116,7 +101,7 @@ Procedure
     4.  <if condition="<relation/> is `REFINE`">
         1.  If <plan-status/> is `IMPLEMENTING`, `QUALIFYING`, or
             `INTEGRATING`, somebody is working on the task: only output
-            the following <template/> and continue with item 7:
+            the following <template/> and continue with item 5:
 
             <template>
             ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ ERROR: task is in work (status **<plan-status/>**), its plan cannot be changed now
@@ -134,14 +119,14 @@ Procedure
             or to just `<ase-task-id/>` if <what/> is empty.
         </if>
 
-3.  **Edit Plan:**
+2.  **Edit Plan:**
 
     If <getopt-option-no-grill/> is not `true`, prepend `--quiet ` to
     <edit-args/>, as the plan is shown after the grilling.
 
     <skill name="ase:ase-task-edit" args="--next DONE <edit-args/>"/>
 
-4.  **Grill Plan:**
+3.  **Grill Plan:**
 
     <if condition="<getopt-option-no-grill/> is not equal `true`">
     Set <grill-args>--next DONE</grill-args>, and append ` --auto` to it
@@ -152,37 +137,10 @@ Procedure
     <skill name="ase:ase-task-view"/>
     </if>
 
-5.  **Release to Fleet:**
+4.  **Verify Buildable Plan:**
 
-    <if condition="<getopt-option-fleet/> is equal `true`">
-    1.  Remove contradictions and open points, as no agent can ask back:
-
-        <skill name="ase:ase-task-lint" args="--auto --next DONE"/>
-
-    2.  <expand name="core-changeset"/>
-        <expand name="core-branch"/>
-
-        If the `Tags:` frontmatter key of <plan/> contains tags starting
-        with `ase-agent-implementer` or `ase-agent-qualifier`, remove
-        them with the `ase_task_edit` tool of the `ase` MCP server, as
-        the agents skip a task they have already processed.
-
-    3.  <if condition="<plan/> contains a bullet-point in state `[?]`">
-        Do *not* release the plan. Only output the following <template/>
-        and continue with item 7:
-
-        <template>
-        ⧉ **ASE**: ◉ task: **<ase-task-id/>**, ▶ WARNING: plan has open questions and is **not released** to the fleet
-        </template>
-        </if>
-        <else>
-        <skill name="ase:ase-task-status" args="<ase-task-id/>: PLANNED"/>
-        </else>
-    </if>
-
-6.  **Verify Buildable Plan:**
-
-    The command promises a plan `ase-build` can work on, so check it:
+    The command promises a plan `ase-build` and `ase-fleet` can work on,
+    so check it:
 
     <expand name="core-changeset"/>
 
@@ -191,7 +149,7 @@ Procedure
     one of `OPEN`, `PLANNING`, `DRAFTED`, `PLANNED`, and `STALLED`, and to
     `false` otherwise.
 
-7.  **Next Command:**
+5.  **Next Command:**
 
     Pick the *first* matching case:
 
@@ -204,11 +162,8 @@ Procedure
     -   <buildable/> is `false`:
         <expand name="core-next">Next: this plan has nothing to build -- run `/ase-plan <ase-task-id/>: <change>` to add a change.</expand>
 
-    -   The plan was not released because of open questions:
-        <expand name="core-next">Next: run `/ase-plan --fleet <ase-task-id/>` in an interactive session to answer the open questions and release the task.</expand>
-
-    -   <getopt-option-fleet/> is `true`:
-        <expand name="core-next">Next: start the fleet with `ase agent fleet start` (once: `ase agent fleet init`), and watch the task with `/ase-tasks <ase-task-id/>`.</expand>
+    -   <ase-project-task-lifecycle/> is `enterprise`:
+        <expand name="core-next">Next: run `/ase-build` to build the plan yourself, or `/ase-fleet` to hand it to the agent fleet.</expand>
 
     -   Otherwise:
         <expand name="core-next">Next: run `/ase-build` to implement the plan, or `/ase-plan <ase-task-id/>: <change>` to refine it.</expand>

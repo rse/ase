@@ -23,6 +23,7 @@ export const skillGroups: SkillGroup[] = [
             "ase-build",
             "ase-check",
             "ase-ship",
+            "ase-fleet",
             "ase-fix",
             "ase-explain",
             "ase-tasks",

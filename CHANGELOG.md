@@ -6,10 +6,10 @@ ChangeLog
 ------------------
 
 -   FEATURE [code, docs]: Core Commands
-    The nine new skills `ase-plan`, `ase-build`, `ase-check`, `ase-ship`, `ase-fix`, `ase-explain`,
-    `ase-tasks`, `ase-spec`, and `ase-ask` cover the everyday work by dispatching to the detailed
-    skills, and each one ends by naming the next command. `ase-plan` grills by default and hands a
-    plan to the agent fleet with `--fleet`. `ase-check` sums up the review, the analysis, and the
+    The ten new skills `ase-plan`, `ase-build`, `ase-check`, `ase-ship`, `ase-fleet`, `ase-fix`,
+    `ase-explain`, `ase-tasks`, `ase-spec`, and `ase-ask` cover the everyday work by dispatching to the
+    detailed skills, and each one ends by naming the next command. `ase-plan` grills by default. The plan
+    is then built with `ase-build`, or by the agent fleet with `ase-fleet`. `ase-check` sums up the review, the analysis, and the
     proof in one `CHECK VERDICT`. See `docs/tutorial-core-commands.md`.
 
 -   FEATURE [code, docs]: Parallel Agent Tool Invocations via Agent Hook
