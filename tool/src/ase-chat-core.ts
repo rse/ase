@@ -335,6 +335,33 @@ export const chatBusyScan = (state: ChatBusy, data: Buffer): void => {
     state.tail = all.subarray(Math.max(0, all.length - 1024))
 }
 
+/*  the language of the voice dictation of a chat with the agent tool, empty without dictation: only
+    Claude takes it, unless disabled in its settings (the most specific ones first), and only with a
+    sound device on the machine it runs on (which a container usually lacks)  */
+type ClaudeSettings = { language?: string, voice?: { enabled?: boolean } }
+const chatVoice = (tool: Tool): string => {
+    if (tool !== "claude" || (process.platform === "linux" && !fs.existsSync("/dev/snd")))
+        return ""
+    const home  = process.env.CLAUDE_CONFIG_DIR ?? ""
+    const local = path.join(TaskStoreConnect.projectRoot(), ".claude")
+    const known = [
+        path.join(local, "settings.local.json"),
+        path.join(local, "settings.json"),
+        path.join(home !== "" ? home : path.join(os.homedir(), ".claude"), "settings.json")
+    ].map((file) => {
+        try {
+            return (JSON.parse(fs.readFileSync(file, "utf8")) ?? {}) as ClaudeSettings
+        }
+        catch {
+            /*  skip missing or invalid settings  */
+            return {} as ClaudeSettings
+        }
+    })
+    if (known.find((settings) => settings.voice?.enabled !== undefined)?.voice?.enabled === false)
+        return ""
+    return known.find((settings) => (settings.language ?? "") !== "")?.language ?? "english"
+}
+
 /*  the key of the pseudo-terminal session of a detachable chat in the named session  */
 export const chatKey = (tool: Tool, session: string): string =>
     `chat:${tool}:${session}`
@@ -342,8 +369,10 @@ export const chatKey = (tool: Tool, session: string): string =>
 /*  the start of a detachable chat (see <opts>) by the ASE service itself (for the web board, see
     "ase-task-board-web-server"), in a terminal with all colors (as all clients, terminals and
     browsers, are emulating xterm), in the fixed light color theme of Claude, as the web board shows
-    the chat on a light background, and identified as Ghostty, which its emulator is built on (so
-    the inline images of ASE use the Kitty Graphics Protocol, which the emulator renders)  */
+    the chat on a light background, with its voice dictation in the tap mode (where a Space in an
+    empty prompt starts, and another one stops and sends it), and identified as Ghostty, which its
+    emulator is built on (so the inline images of ASE use the Kitty Graphics Protocol, which the
+    emulator renders)  */
 const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows: number): Promise<PtySpec> => {
     const { cli, args, cwd, env } = await chatPrepare(opts)
 
@@ -352,9 +381,11 @@ const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows:
         delete env.CLAUDEX_FLAGS
     const cfg = new Config("config", configSchema, log)
     cfg.read()
+    const voice    = chatVoice(opts.tool)
+    const settings = { theme: "light", ...(voice !== "" ? { voice: { enabled: true, mode: "tap" } } : {}) }
     return {
         file: cli,
-        args: [ ...args, ...(opts.tool === "claude" ? [ "--settings", JSON.stringify({ theme: "light" }) ] : []) ],
+        args: [ ...args, ...(opts.tool === "claude" ? [ "--settings", JSON.stringify(settings) ] : []) ],
         cwd,
         env:  { ...ptyTermEnv(env), TERM_PROGRAM: "ghostty" },
         cols,

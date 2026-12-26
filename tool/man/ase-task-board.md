@@ -332,6 +332,12 @@ sends `/ase-task-reboot --ground`, `⌕ RESEARCH` sends
 Buttons not fitting into the width of the chat are left out for an
 ellipsis `…`.
 
+A chat with `claude` takes its voice dictation (given a sign-in with a
+Claude.ai account), unless it is disabled in the settings of `claude`:
+`Space` in an empty prompt starts it, and `Space` again stops and sends
+it. It uses the microphone of the machine of the *ASE* service and the
+`language` setting of `claude`.
+
 The button `◧` in the button bar places the chat beside the task plan
 in a wide task dialog, resp. the button `⬓` below it again, remembered
 in the browser, as does `X` while the task dialog has the keys and the
