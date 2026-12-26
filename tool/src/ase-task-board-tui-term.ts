@@ -17,10 +17,12 @@ import { PtyTerm, ptyTermColors }             from "./ase-pty-term.js"
 import type { PtyRun }                        from "./ase-pty-term.js"
 import { ChatColors, chatBases, hexOf, rgbOf } from "./ase-chat-colors.js"
 import { webColorNames }                      from "./ase-config-schema.js"
-import type { EditorKeymap }                  from "./ase-task-board-client.js"
+import type { EditorKeymap, ChatSession }     from "./ase-task-board-client.js"
 import { CHAT_LAYOUT, CHAT_SHARE_MIN, CHAT_SHARE_MAX, viewCycleHint } from "./ase-task-board-core.js"
 import type { ChatLayout }                    from "./ase-task-board-core.js"
-import { chatButtonSend }                     from "./ase-chat-buttons.js"
+import {
+    chatButtonSend, chatRecording, CHAT_DICTATION_MS, CHAT_SPACE_MS, CHAT_DICTATION_FAILED
+}                                             from "./ase-chat-buttons.js"
 import type { ChatButton }                    from "./ase-chat-buttons.js"
 import { h, keysHint }                        from "./ase-task-board-tui-view.js"
 import { cx, palette }                        from "./ase-task-board-tui-style.js"
@@ -47,7 +49,7 @@ export type TermArea  = { x: number, y: number, w: number, h: number }
     for a chat about a task), the chat buttons of its button bar, and whether it can be placed
     (and resized) against the plan of its task  */
 export type ChatTarget = {
-    start:   (size: TermSize) => Promise<string>
+    start:   (size: TermSize) => Promise<ChatSession>
     label:   string
     restart: string
     task:    string | null
@@ -57,8 +59,9 @@ export type ChatTarget = {
 }
 
 /*  the chat pane: its target, the client and key of its session, its emulated terminal and
-    the colors of its cells, its stream, its terminal size, and whether its program ended (with
-    the pane kept, showing its last screen)  */
+    the colors of its cells, its stream, its terminal size, whether its program ended (with the
+    pane kept, showing its last screen), the language of its voice dictation (empty for none), the
+    time of the last Space into it, the lines looking like recording then, and whether it records  */
 export type TermPane = {
     kind:   "chat"
     target: ChatTarget
@@ -69,6 +72,26 @@ export type TermPane = {
     stream: PtyStream
     size:   TermSize
     ended:  boolean
+    voice:  string
+    spaced: number
+    quoted: number
+    live:   boolean
+}
+
+/*  follow the voice dictation of a chat pane by the footer of its program (above its statusline):
+    recording, if shown in more lines than on the last Space starting it (so no text of the chat is
+    mistaken for it), and shortly after it only  */
+const FOOTER_ROWS = 12
+const footers = (pane: TermPane): number =>
+    pane.term.tail(FOOTER_ROWS).filter((line) => chatRecording(line)).length
+const spaced = (pane: TermPane): void => {
+    pane.spaced = Date.now()
+    if (!pane.live)
+        pane.quoted = footers(pane)
+}
+const listen = (pane: TermPane): void => {
+    pane.live = pane.voice !== "" && !pane.ended && footers(pane) > pane.quoted
+        && (pane.live || Date.now() - pane.spaced < CHAT_DICTATION_MS)
 }
 
 /*  the base color of the palette of the chat colors (see "ase-chat-colors") of a color of
@@ -122,6 +145,12 @@ export type EditorPane = {
     the body of the read dialog)  */
 const REDRAW_MS  = 20
 const SHARE_STEP = 0.05
+
+/*  the input of a Space (resp. of its repetitions), and the one of a text  */
+/*  eslint-disable no-control-regex  */
+const SPACE = /^(?: +|(?:\x1b\[32(?:;1(?::[12])?)?u)+)$/
+const TEXT  = /^[^\x1b]*[^\x00-\x20\x7f]$/
+/*  eslint-enable no-control-regex  */
 
 /*  the keys of the panes: switching the focus (Alt+Y, as an input chunk of its own, like the
     detach key "DETACH", resp. the "¥" which Option+Y types on macOS), and scrolling the scrollback
@@ -258,12 +287,14 @@ export const renderFrame = (area: TermArea, lines: Lines) => {
 
 /*  the items of the button bar of the chat pane, in the style of the tab bar of the read dialog
     (behind and before a margin column): the chat buttons of its target on the left, and the buttons
-    placing (if its target can be placed) and closing (suspending) the chat on the right (like in
-    the web board), with their columns, where chat buttons not fitting into the width are dropped
-    for an ellipsis (an inert item), and the other items not fitting are dropped  */
-export type BarAction = ChatButton | "place" | "close" | "more"
-export const paneBar = (width: number, place: PanePlace, target: ChatTarget) => {
+    dictating (if it takes dictation), placing (if its target can be placed), and closing
+    (suspending) the chat on the right (like in the web board), with their columns, where chat
+    buttons not fitting into the width are dropped for an ellipsis (an inert item), and the other
+    items not fitting are dropped  */
+export type BarAction = ChatButton | "dictate" | "place" | "close" | "more"
+export const paneBar = (width: number, place: PanePlace, { target, voice }: TermPane) => {
     const right = [
+        ...(voice !== "" ? [ { text: " ● ", action: "dictate" as BarAction } ] : []),
         ...(target.place ? [ { text: place === "below" ? " ◧ " : " ⬓ ", action: "place" as BarAction } ] : []),
         { text: " ✕ ", action: "close" as BarAction }
     ]
@@ -320,15 +351,17 @@ export const renderTermRows = (pane: TermPane, width: number, height: number) =>
 }
 
 /*  render the chat pane into its area: its button bar (with the chat buttons inverse in accent color,
-    like the tabs of the read dialog, and the place and close buttons inverse in dim color, like its
-    close button), followed by its terminal (the read dialog draws the separator between both)  */
+    like the tabs of the read dialog, and the other buttons inverse in dim color, like its close
+    button, with the one dictating in signal color while the chat records), followed by its terminal
+    (the read dialog draws the separator between both)  */
 export const renderChatPane = (pane: TermPane, width: number, height: number, place: PanePlace) => {
-    const items = paneBar(width, place, pane.target)
+    const items = paneBar(width, place, pane)
     const segs  = [] as React.ReactElement[]
     let   x     = 0
     for (const item of items) {
         const style = item.action === "more" ? cx("dim", "bold") :
-            typeof item.action === "string" ? cx("dim", "inverse") : cx("accent", "bold", "inverse")
+            item.action === "dictate" && pane.live ? cx("signal", "bold", "inverse") :
+                typeof item.action === "string" ? cx("dim", "inverse") : cx("accent", "bold", "inverse")
         segs.push(h(Text, { key: `gap-${item.x}` }, " ".repeat(item.x - x)))
         segs.push(h(Text, { key: `item-${item.x}`, ...style }, item.text))
         x = item.x + item.text.length
@@ -591,6 +624,16 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
     const timer   = React.useRef<ReturnType<typeof setTimeout> | null>(null)
     const opening = React.useRef(false)
 
+    /*  the timer of a starting dictation, the start of a held Space, and whether it follows a text  */
+    const starting = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+    const held     = React.useRef(0)
+    const typed    = React.useRef(false)
+    const started  = () => {
+        if (starting.current !== null)
+            clearTimeout(starting.current)
+        starting.current = null
+    }
+
     /*  update the panes and the focus, where the handlers of the streams and the input see the
         update at once  */
     const update = (next: Partial<typeof state>) => {
@@ -603,12 +646,25 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
         if (timer.current === null)
             timer.current = setTimeout(() => {
                 timer.current = null
+                const pane = current.current.chat
+                if (pane !== null) {
+                    const live = pane.live
+                    listen(pane)
+                    if (pane.live && !live) {
+                        started()
+                        setNotice(`chat: dictating in ${pane.voice} (press ● resp. Space to send it)`)
+                    }
+                }
                 setTick((n) => n + 1)
             }, REDRAW_MS)
     }
 
-    /*  drop the chat pane, moving its focus to the editor pane resp. to the read dialog  */
+    /*  drop the chat pane, moving its focus to the editor pane resp. to the read dialog, and
+        cancelling a running dictation (as nothing shows the recording anymore)  */
     const drop = (pane: TermPane) => {
+        started()
+        if (pane.live)
+            pane.stream.input("\x1b")
         pane.stream.close()
         pane.term.dispose()
         const { chat, editor, focus } = current.current
@@ -618,7 +674,7 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
 
     /*  attach the chat pane to a session, passing the end of its program, resp. its failure, where
         the pane is dropped, unless kept (ended, with its last screen) as answered by <done>  */
-    const attach = (target: ChatTarget, client: PtyClient, key: string, size: TermSize,
+    const attach = (target: ChatTarget, client: PtyClient, { key, voice }: ChatSession, size: TermSize,
         done: (result: number | Error, pane: TermPane) => boolean): TermPane => {
         const term   = new PtyTerm(size.cols, size.rows, (data) => { stream.input(data) })
         const end    = (result: number | Error) => {
@@ -636,7 +692,10 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
             exit:   (code) => { end(code) },
             error:  (err)  => { end(err) }
         })
-        const pane: TermPane = { kind: "chat", target, client, key, term, colors: chatColors(), stream, size, ended: false }
+        const pane: TermPane = {
+            kind: "chat", target, client, key, term, colors: chatColors(), stream, size, ended: false,
+            voice, spaced: 0, quoted: 0, live: false
+        }
         stream.resize(size.cols, size.rows)
         return pane
     }
@@ -650,14 +709,14 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
             return
         opening.current = true
         try {
-            const key    = await target.start(size)
+            const chat   = await target.start(size)
             const client = await PtyClient.connect(log, "chat")
             const other  = current.current.chat
             if (other !== null)
                 drop(other)
             /*  a regular end (like "/exit") drops the chat pane, while a failed one keeps it
                 (with its last screen and a note on the end), like the web board  */
-            const pane = attach(target, client, key, size, (result, ended) => {
+            const pane = attach(target, client, chat, size, (result, ended) => {
                 if (result === 0) {
                     setNotice(`${target.label} ended`)
                     return false
@@ -741,8 +800,9 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
     }
 
     /*  press an item of the button bar of the chat pane: a chat button sends its keystrokes, and
-        the other buttons place (if it can be placed) resp. close (suspend) the chat, while the
-        ellipsis is inert  */
+        the other buttons start resp. stop its dictation (by the key of the agent tool for both,
+        which only types a space into a prompt which is not empty, so a failed start is told), place
+        (if it can be placed) resp. close (suspend) the chat, while the ellipsis is inert  */
     const press = (action: BarAction): void => {
         const chat = current.current.chat
         if (action === "more" || (action === "place" && chat?.target.place === false))
@@ -756,6 +816,18 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
             closeChat()
         else if (chat.ended)
             setNotice(`${chat.target.label} ended: ${chat.target.restart}`)
+        else if (action === "dictate") {
+            if (starting.current !== null)
+                return
+            if (!chat.live) {
+                spaced(chat)
+                starting.current = setTimeout(() => {
+                    starting.current = null
+                    setNotice(CHAT_DICTATION_FAILED)
+                }, CHAT_DICTATION_MS)
+            }
+            chat.stream.input(" ")
+        }
         else
             chatButtonSend(action, (data) => { chat.stream.input(data) }).catch(() => {})
     }
@@ -819,6 +891,24 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
                 scroll(code === "64" ? -3 : 3)
             return ""
         })
+
+        /*  drop the repetitions of a held Space while the chat records (as they would stop it again),
+            and those of its first moment (as it is not yet known whether it starts any), but none
+            following a text, as it just continues the prompt then  */
+        if (SPACE.test(rest)) {
+            const now    = Date.now()
+            const repeat = now - pane.spaced < CHAT_SPACE_MS
+            spaced(pane)
+            if (!repeat)
+                held.current = now
+            else if (!typed.current && (pane.live || now - held.current < CHAT_SPACE_MS))
+                return
+        }
+        else if (rest !== "") {
+            typed.current = TEXT.test(rest)
+            if (typed.current)
+                pane.spaced = 0
+        }
         if (rest !== "" && !pane.ended) {
             pane.term.bottom()
             pane.stream.input(rest)
@@ -831,10 +921,13 @@ export const useTermPanes = (log: Log, setNotice: (notice: string | null) => voi
 
     /*  on leaving the terminal board, suspend the chat  */
     React.useEffect(() => () => {
+        if (current.current.chat?.live === true)
+            current.current.chat.stream.input("\x1b")
         current.current.chat?.stream.close()
         current.current.chat?.term.dispose()
         if (timer.current !== null)
             clearTimeout(timer.current)
+        started()
     }, [])
 
     return {

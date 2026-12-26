@@ -336,8 +336,9 @@ A chat with `claude` takes its voice dictation (given a sign-in with a
 Claude.ai account), unless it is disabled in the settings of `claude`:
 `Space` in an empty prompt starts it, and `Space` again stops and sends
 it. It uses the microphone of the machine of the *ASE* service and the
-`language` setting of `claude`. The microphone button in the button bar
-does the same and is lit while the chat records (web board only).
+`language` setting of `claude`. The microphone button (web board) resp.
+the button `●` (terminal board) in the button bar does the same and is
+lit while the chat records.
 
 The button `◧` in the button bar places the chat beside the task plan
 in a wide task dialog, resp. the button `⬓` below it again, remembered

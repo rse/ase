@@ -230,6 +230,15 @@ export class PtyTerm {
         return out
     }
 
+    /*  the texts (without spaces) of the last <rows> lines of the screen  */
+    tail (rows: number): string[] {
+        const buf = this.term.buffer.active
+        const out = [] as string[]
+        for (let y = Math.max(0, this.term.rows - rows); y < this.term.rows; y++)
+            out.push((buf.getLine(buf.baseY + y)?.translateToString(true) ?? "").replace(/\s+/g, ""))
+        return out
+    }
+
     /*  the cursor on the shown lines, invisible while hidden or scrolled into the scrollback  */
     cursor (): { col: number, row: number, visible: boolean } {
         const buf = this.term.buffer.active

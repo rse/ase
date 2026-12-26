@@ -54,6 +54,10 @@ export type BoardEvents = {
 /*  the response of a request: its HTTP status and its JSON data (with the error message of a failure)  */
 type Reply<T> = { status: number, data: Partial<T> & { error?: string } }
 
+/*  a started chat: the key of its pseudo-terminal session, and the language of its voice
+    dictation (empty for none)  */
+export type ChatSession = { key: string, voice: string }
+
 /*  the client of the board API of the ASE service of the project (see
     "ase-task-board-web-server"), through which the terminal boards access the task
     store and the agent relay, exactly like the web boards  */
@@ -249,8 +253,8 @@ export class BoardClient {
 
     /*  start the chat about a task at a terminal size (unless it runs already), like the web
         board, with the agent tool of "$ASE_TOOL" (if set, else the one of the service), resolving
-        the key of its pseudo-terminal session  */
-    async chatStart (id: string, size: { cols: number, rows: number }): Promise<string> {
+        the key of its pseudo-terminal session, and the language of its voice dictation (if any)  */
+    async chatStart (id: string, size: { cols: number, rows: number }): Promise<ChatSession> {
         const tool = process.env.ASE_TOOL ?? ""
         return this.chatSession(`/task-chat/${encodeURIComponent(id)}`, { ...size, ...(tool !== "" ? { tool } : {}) })
     }
@@ -286,20 +290,20 @@ export class BoardClient {
     }
 
     /*  start the board chat of a name at a terminal size (unless it runs already), like the web
-        board, always with Claude, resolving the key of its pseudo-terminal session  */
-    async boardChatStart (name: string, size: { cols: number, rows: number }): Promise<string> {
+        board, always with Claude, resolving the same as "chatStart"  */
+    async boardChatStart (name: string, size: { cols: number, rows: number }): Promise<ChatSession> {
         return this.chatSession(`/board-chat/${encodeURIComponent(name)}`, size)
     }
 
-    /*  start a chat by a route of the service, resolving the key of its pseudo-terminal session  */
-    private async chatSession (route: string, body: Record<string, unknown>): Promise<string> {
-        const res = await this.call<{ url: string }>("POST", route, body, true)
+    /*  start a chat by a route of the service, resolving the same as "chatStart"  */
+    private async chatSession (route: string, body: Record<string, unknown>): Promise<ChatSession> {
+        const res = await this.call<{ url: string, voice: string }>("POST", route, body, true)
         if (res.status !== 200)
             throw this.failure(res)
         const m = /^\/pty\/([^/?]+)\/attach/.exec(res.data.url ?? "")
         if (m === null)
             throw new Error("chat: ASE service answered no session")
-        return decodeURIComponent(m[1])
+        return { key: decodeURIComponent(m[1]), voice: res.data.voice ?? "" }
     }
 
     /*  subscribe to the event stream of the service, re-opening it after a connection loss
