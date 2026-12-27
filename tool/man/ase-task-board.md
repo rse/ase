@@ -374,7 +374,8 @@ special key (like `F5`).
 An image (PNG, JPEG, GIF, or WebP) in the clipboard pasted, or an image
 file dropped, into the chat is stored by the *ASE* service until its end,
 and its path is given to the agent tool, which attaches the image (web
-board).
+board). An image of any format other than PNG, JPEG, and GIF is converted
+into PNG before, if the browser can read it.
 
 A click on (resp. a tap on) a link in the chat opens it in a new tab of
 the browser (web board).

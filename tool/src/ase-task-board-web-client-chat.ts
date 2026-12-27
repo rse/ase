@@ -698,8 +698,27 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
             return []
         return [ ...data.files ].filter((file) => file.type.startsWith("image/"))
     }
+
+    /*  convert an image of another format (like WebP) into a PNG image, as the thumbnails of the agent
+        tool support a few formats only, unless the browser cannot, or the result exceeds the limit
+        of the service (16 MiB)  */
+    const convert = async (image: File): Promise<Blob> => {
+        if (/^image\/(?:png|jpeg|gif)$/.test(image.type))
+            return image
+        const bitmap = await createImageBitmap(image).catch(() => null)
+        if (bitmap === null)
+            return image
+        const canvas = document.createElement("canvas")
+        canvas.width  = bitmap.width
+        canvas.height = bitmap.height
+        canvas.getContext("2d")?.drawImage(bitmap, 0, 0)
+        bitmap.close()
+        const png = await new Promise<Blob | null>((resolve) => { canvas.toBlob(resolve, "image/png") })
+        return png !== null && png.size <= 16 * 1024 * 1024 ? png : image
+    }
     const insert = async (images: File[]) => {
-        for (const image of images) {
+        for (const file of images) {
+            const image = await convert(file)
             const stored = await api<{ path?: string }>("/task-chat/image/new", {
                 method: "POST", headers: { "Content-Type": image.type }, body: image
             })
