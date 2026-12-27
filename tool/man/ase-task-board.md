@@ -332,6 +332,9 @@ sends `/ase-task-reboot --ground`, `⌕ RESEARCH` sends
 Buttons not fitting into the width of the chat are left out for an
 ellipsis `…`.
 
+A click on (resp. a tap on) a link in the chat opens it in a new tab of
+the browser (web board).
+
 The button `◧` in the button bar places the chat beside the task plan
 in a wide task dialog, resp. the button `⬓` below it again, remembered
 in the browser, as does `X` while the task dialog has the keys and the
