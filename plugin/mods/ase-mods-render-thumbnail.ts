@@ -140,7 +140,7 @@ const fitRow = (sizes: ({ width: number, height: number } | null)[], labels: str
 
 /*  the thumbnail rendering: its state and its operations  */
 export const modRenderThumbnail = () => {
-    /*  the image cache directory of the session (found by its id), the root of
+    /*  the image cache directory of the session (found by its id), the roots of
         the temporary directories of Claude Code, the image numbers of the shown
         tiles (or "undefined" while one is still searched or refined), the shown
         tiles, the thumbnails, failed rasterizings, and running rasterizings by
@@ -149,7 +149,7 @@ export const modRenderThumbnail = () => {
         is requested again, the end of the faster polling, and the last drawn
         pictures with the index of the one sent again next  */
     let folder: { session: string, path: string } | undefined
-    let root:   string | undefined
+    let roots:  string[] | undefined
     let polled: string | undefined = ""
     let tiles:  Tile[] = []
     let active: number | undefined
@@ -166,21 +166,22 @@ export const modRenderThumbnail = () => {
     /*  locate the image cache "<tmp>/claude-<uid>/<project>/<session>/images" of
         the session (by its id, as the project directory is named after a
         working directory which may have moved meanwhile)  */
-    const locate = async (engine: Pick<Engine, "session" | "entries" | "exists" | "run" | "tmpdir">):
+    const locate = async (engine: Pick<Engine, "session" | "entries" | "exists" | "run" | "tmpdirs">):
         Promise<string | undefined> => {
         const session = await engine.session()
         if (folder?.session === session)
             return folder.path
-        if (root === undefined) {
-            const base = (await engine.tmpdir() ?? "/tmp").replace(/\/+$/, "")
-            const uid  = (await engine.run([ "id", "-u" ])).stdout.trim()
-            root = `${base}/claude-${uid}`
+        if (roots === undefined) {
+            const uid = (await engine.run([ "id", "-u" ])).stdout.trim()
+            roots = (await engine.tmpdirs()).map((base) => `${base.replace(/\/+$/, "")}/claude-${uid}`)
         }
-        for (const entry of await engine.entries(root).catch(() => [])) {
-            const path = `${root}/${entry.name}/${session}/images`
-            if (entry.kind === "dir" && await engine.exists(path)) {
-                folder = { session, path }
-                return path
+        for (const root of roots) {
+            for (const entry of await engine.entries(root).catch(() => [])) {
+                const path = `${root}/${entry.name}/${session}/images`
+                if (entry.kind === "dir" && await engine.exists(path)) {
+                    folder = { session, path }
+                    return path
+                }
             }
         }
         return undefined
@@ -262,7 +263,7 @@ export const modRenderThumbnail = () => {
         (redrawing the band only if the tiles or the tag at the cursor changed),
         where a polling requested while one is running is done right after it  */
     const poll = async (engine: Pick<Engine, "prompt" | "invalidate" | "session" | "entries" |
-        "exists" | "run" | "tmpdir" | "rasterize" | "bytes">): Promise<void> => {
+        "exists" | "run" | "tmpdirs" | "rasterize" | "bytes">): Promise<void> => {
         if (busy) {
             again = true
             return
@@ -337,7 +338,7 @@ export const modRenderThumbnail = () => {
 
     /*  start polling the prompt and sending the drawn pictures again in turn  */
     const start = (engine: Pick<Engine, "every" | "sleep" | "prompt" | "invalidate" | "session" | "entries" |
-        "exists" | "run" | "tmpdir" | "rasterize" | "bytes" | "blit">): void => {
+        "exists" | "run" | "tmpdirs" | "rasterize" | "bytes" | "blit">): void => {
         poller = () => {
             poll(engine).catch(() => {
                 /*  ignore a prompt or image cache which is not accessible  */

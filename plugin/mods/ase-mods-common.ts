@@ -29,7 +29,7 @@ import type { Elements, Frozen, MatchedEvent, McpToolResult, ModelCompleteReques
     the terminal can show inline images, the pixel size of a terminal cell
     (if the terminal told the engine), the id of the session, the listing
     of a directory, the existence of a path, the running of a command, the
-    base of the temporary directories of Claude Code ("CLAUDE_CODE_TMPDIR"),
+    possible bases of the temporary directories of Claude Code,
     the option aliases and option defaults of a skill (by the MCP tool
     "ase_alias_tuning"), and the keeping of the task band with the conversation  */
 export type Engine = {
@@ -53,7 +53,7 @@ export type Engine = {
     entries:    (dir: string) => Promise<{ name: string, kind: string }[]>,
     exists:     (path: string) => Promise<boolean>,
     run:        (argv: string[]) => Promise<{ exitCode: number, stdout: string }>,
-    tmpdir:     () => Promise<string | undefined>,
+    tmpdirs:    () => Promise<string[]>,
     tuning:     (skill: string) => Promise<{ options: Record<string, string>, defaults: string[] }>,
     keep:       (band: { id: string, sections: string } | null) => void
 }
