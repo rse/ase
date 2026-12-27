@@ -332,6 +332,11 @@ sends `/ase-task-reboot --ground`, `⌕ RESEARCH` sends
 Buttons not fitting into the width of the chat are left out for an
 ellipsis `…`.
 
+An image (PNG, JPEG, GIF, or WebP) in the clipboard pasted, or an image
+file dropped, into the chat is stored by the *ASE* service until its end,
+and its path is given to the agent tool, which attaches the image (web
+board).
+
 The button `◧` in the button bar places the chat beside the task plan
 in a wide task dialog, resp. the button `⬓` below it again, remembered
 in the browser, as does `X` while the task dialog has the keys and the

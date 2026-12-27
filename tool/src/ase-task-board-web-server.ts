@@ -6,6 +6,7 @@
 
 import path                      from "node:path"
 import fs                        from "node:fs"
+import os                        from "node:os"
 import crypto                    from "node:crypto"
 import { PassThrough }           from "node:stream"
 import { fileURLToPath }         from "node:url"
@@ -1277,7 +1278,25 @@ const chatFonts = new Map<string, { data: Buffer, hash: string } | null>([
     [ "NotoEmoji.ttf",                  null ]
 ])
 
-/*  register the routes of the task chat of the web board: its fonts, and the start of the
+/*  the images pasted into the chats of the web board, by their media type with the filename extension
+    the agent tools recognize an image file by, and the directory (of the own user only) they are
+    kept in until the end of the service, created on first use, and the maximum size of an image  */
+const CHAT_IMAGE_MAX = 16 * 1024 * 1024
+const chatImages = new Map([ [ "image/png", "png" ], [ "image/jpeg", "jpg" ], [ "image/gif", "gif" ], [ "image/webp", "webp" ] ])
+let chatImageDir: string | null = null
+let chatImageSeq = 0
+const chatImageStore = async (data: Buffer, ext: string): Promise<string> => {
+    if (chatImageDir === null) {
+        const dir = chatImageDir = fs.mkdtempSync(path.join(os.tmpdir(), "ase-chat-image-"))
+        process.once("exit", () => { fs.rmSync(dir, { recursive: true, force: true }) })
+    }
+    const file = path.join(chatImageDir, `image-${++chatImageSeq}.${ext}`)
+    await fs.promises.writeFile(file, data, { mode: 0o600 })
+    return file
+}
+
+/*  register the routes of the task chat of the web board: its fonts, the storing of an image pasted
+    into a chat (answering its path, which the browser pastes instead), and the start of the
     detachable chat about a task in the pseudo-terminal sessions of the service (the same one as
     of "ase task chat --detachable", see "chatTaskStart"), unless it runs already, with the requested
     agent tool (else the one of "$ASE_TOOL" of the service, else "claude"), at the terminal size of
@@ -1302,6 +1321,28 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
                 chatFonts.set(name, font)
             }
             return h.response(font.data).type("font/ttf").etag(font.hash).header("Cache-Control", "no-cache")
+        }
+    })
+
+    /*  the storing of an image pasted into a chat  */
+    server.route({
+        method:  "POST",
+        path:    "/task-chat/image/new",
+        options: { payload: { parse: false, output: "data", maxBytes: CHAT_IMAGE_MAX } },
+        handler: async (request, h) => {
+            const ext = chatImages.get(String(request.headers["content-type"]))
+            if (ext === undefined)
+                return h.response({ error: "chat: unsupported image format (expected PNG, JPEG, GIF, or WebP)" }).code(415)
+            if (!pty.enabled)
+                return h.response({ error: pty.disabled }).code(403)
+            try {
+                return h.response({ path: await chatImageStore(request.payload as Buffer, ext) })
+            }
+            catch (err: unknown) {
+                const message = `chat: storing the image failed: ${err instanceof Error ? err.message : String(err)}`
+                log.write("warning", message)
+                return h.response({ error: message }).code(500)
+            }
         }
     })
 
