@@ -285,7 +285,9 @@ export const modRenderThumbnail = () => {
             const dir     = numbers.length > 0 ? await locate(engine) : undefined
             const entries = dir !== undefined ? await engine.entries(dir).catch(() => []) : []
             const list: Tile[] = numbers.map((n) => {
-                const entry = entries.find((entry) => entry.kind === "file" && entry.name.startsWith(`${n}.`))
+                /*  the image is written under a temporary name (with a further suffix) first  */
+                const entry = entries.find((entry) => entry.kind === "file" && /^\d+\.\w+$/.test(entry.name)
+                    && entry.name.startsWith(`${n}.`))
                 if (dir === undefined || entry === undefined)
                     return { n, thumb: undefined }
                 const file = `${dir}/${entry.name}`
