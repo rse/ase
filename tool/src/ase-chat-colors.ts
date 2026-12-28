@@ -172,11 +172,13 @@ export class ChatColors {
 }
 
 /*  the SGR sequences (with numeric parameters only), the SGR sequences and an escape sequence at
-    the end of a chunk, which could still become one resp. precede a placeholder, and the
+    the end of a chunk, which could still become one resp. precede a placeholder (or the data of
+    an image, as the emulator of the web board ends a synchronized output taking over a second by
+    a sequence of its own, which would cut the data and show its rest as text), and the
     SGR sequences right in front of a Unicode placeholder of the Kitty Graphics Protocol  */
 /*  eslint-disable no-control-regex  */
 const SGR_RE         = /\x1b\[([\d;]*)m/g
-const TAIL_RE        = /(?:\x1b\[[\d;]*m)*(?:\x1b(?:\[[\d;]*)?)?$/
+const TAIL_RE        = /(?:\x1b\[[\d;]*m)*(?:\x1b(?:\[[\d;]*|_[^\x1b]*\x1b?)?)?$/
 const PLACEHOLDER_RE = /(?:\x1b\[[\d;]*m)*\u{10EEEE}/uy
 /*  eslint-enable no-control-regex  */
 

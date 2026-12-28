@@ -36,6 +36,10 @@ ChangeLog
     Agents can now commit, stage, and attach the change sets of projects whose `.gitignore` lists
     `.ase`, where `git add` failed before.
 
+-   BUGFIX [code]: No Image Data as Text in the Chats of the Web Task Board
+    An image shown in a chat of the web task board no longer occasionally spills parts of its raw
+    data as text into the chat, as its data is now passed to the terminal emulator uncut.
+
 -   UPDATE [docs, infr]: Upgraded NPM Dependencies
     Upgraded `diff` to 10.0.1 and `@fontsource/dejavu-mono` to 6.0.0 in `tool/`, plus minor or
     patch updates of further dependencies in `tool/` and `pages/`.
