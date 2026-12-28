@@ -28,6 +28,10 @@ ChangeLog
     The ASE startup banner is no longer shown again when an existing session is resumed, as was
     already the case for forked and compacted sessions.
 
+-   IMPROVEMENT [code, docs]: Opening Links in the Chats of the Web Task Board
+    A click or tap on a web link in a chat of the web task board now opens it in a new tab of the
+    browser, instead of the agent tool opening it on the machine it runs on.
+
 -   BUGFIX [code]: Agent Change Sets of Projects Ignoring `.ase`
     Agents can now commit, stage, and attach the change sets of projects whose `.gitignore` lists
     `.ase`, where `git add` failed before.

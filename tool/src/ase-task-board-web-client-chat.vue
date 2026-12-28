@@ -115,36 +115,102 @@ const focusOut = (ev: FocusEvent) => {
 
 /*  a finger scrolls the chat by wheel events (its scrollback, resp. the agent tool taking the mouse),
     instead of the emulator, which takes a finger as a mouse button of the agent tool  */
-let finger: { id: number, y: number, y0: number } | null = null
+let finger: { id: number, y: number, x0: number, y0: number } | null = null
 let swiped = false
-const swipe = (ev: PointerEvent) => {
-    if (ev.pointerType !== "touch" || !(ev.target instanceof HTMLCanvasElement))
+
+/*  tell whether there is a link at a position, resp. <open> it in the browser and tell whether that was done,
+    by the emulator, which only does so for the pointer with the Shift key once the agent tool takes the mouse,
+    shows a link under the pointer by its cursor, and opens links of the web only (e.g. none to a file)  */
+const onLink = (canvas: HTMLCanvasElement, at: { clientX: number, clientY: number }, open: boolean): boolean => {
+    const point = (type: string) => canvas.dispatchEvent(new PointerEvent(type, {
+        pointerType: "mouse", shiftKey: true, clientX: at.clientX, clientY: at.clientY, cancelable: true
+    }))
+    point("pointermove")
+    let link = canvas.style.cursor === "pointer"
+    if (link && open) {
+        const original = window.open
+        link = false
+        window.open = (...args) => {
+            link = true
+            return original.apply(window, args)
+        }
+        try {
+            point("pointerdown")
+            point("pointerup")
+        }
+        finally {
+            window.open = original
+        }
+    }
+    point("pointerleave")
+    return link
+}
+
+/*  a click on a link opens it in the browser instead of reaching the agent tool, which would open it on the
+    machine it runs on, where its press is held back until its end, resp. until it becomes a drag (and passed
+    on then, as for a link the browser does not open), and forgotten once the button is found released  */
+let held = null as PointerEvent | null
+const click = (ev: PointerEvent) => {
+    if (!ev.isTrusted || !(ev.target instanceof HTMLCanvasElement))
         return
+    if (ev.type === "pointerdown") {
+        const plain = ev.button === 0 && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey
+        held = plain && onLink(ev.target, ev, false) ? ev : null
+    }
+    else if (ev.type === "pointermove" && (ev.buttons & 1) === 0)
+        held = null
+    if (held === null)
+        return
+    if (ev.type === "pointermove" && Math.hypot(ev.clientX - held.clientX, ev.clientY - held.clientY) > 3) {
+        ev.target.dispatchEvent(new PointerEvent("pointerdown", held))
+        held = null
+        return
+    }
+    if (ev.type === "pointerup" && !onLink(ev.target, held, true))
+        ev.target.dispatchEvent(new PointerEvent("pointerdown", held))
+    else {
+        ev.stopPropagation()
+        ev.preventDefault()
+    }
+    if (ev.type === "pointerup" || ev.type === "pointercancel")
+        held = null
+}
+const swipe = (ev: PointerEvent) => {
+    if (ev.pointerType !== "touch" || !(ev.target instanceof HTMLCanvasElement)) {
+        click(ev)
+        return
+    }
     ev.stopPropagation()
     if (ev.type === "pointerdown") {
-        finger = { id: ev.pointerId, y: ev.clientY, y0: ev.clientY }
-        swiped = false
+        finger = { id: ev.pointerId, y: ev.clientY, x0: ev.clientX, y0: ev.clientY }
+        swiped = !ev.isPrimary
     }
     else if (ev.type === "pointermove" && finger?.id === ev.pointerId) {
         ev.target.dispatchEvent(new WheelEvent("wheel", {
             deltaY: finger.y - ev.clientY, clientX: ev.clientX, clientY: ev.clientY, cancelable: true
         }))
         finger.y = ev.clientY
-        swiped ||= Math.abs(ev.clientY - finger.y0) > 10
+        swiped ||= Math.hypot(ev.clientX - finger.x0, ev.clientY - finger.y0) > 10
     }
     else if (finger?.id === ev.pointerId)
         finger = null
 }
 
-/*  a tap (not a swipe) gives the chat the keys, at its end, as only a focus moved within a touch shows
-    the on-screen keyboard, without the mouse events emulated after it, as they would move the focus
-    to the canvas of the emulator, which the keyboard does not survive  */
+/*  a tap (not a swipe) opens a link (leaving the focus, which the emulator takes), resp. gives the chat
+    the keys, at its end, as only a focus moved within a touch shows the on-screen keyboard, without the
+    mouse events emulated after it, as they would move the focus to the canvas of the emulator, which the
+    keyboard does not survive  */
 const tapEnd = (ev: TouchEvent) => {
     if (!ev.cancelable || !(ev.target instanceof HTMLCanvasElement))
         return
     ev.preventDefault()
-    if (!swiped)
+    if (swiped)
+        return
+    const before = document.activeElement
+    if (!onLink(ev.target, ev.changedTouches[0], true))
         focusChat()
+    else if (document.activeElement !== before && document.activeElement instanceof HTMLElement)
+        document.activeElement.blur()
 }
 
 /*  a finger outside the chat takes the keys from it (except into another text input), like a mouse,
