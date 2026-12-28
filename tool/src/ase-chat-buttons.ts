@@ -13,6 +13,10 @@ export type ChatButton = {
     keys:  string
 }
 
+/*  the key of the voice dictation of Claude (see "chatVoiceKey"): its label, its character, the bits of
+    its modifiers (Shift 1, Alt 2, Ctrl 4, Cmd 8), and the terminal input it is sent as  */
+export type ChatVoiceKey = { label: string, char: string, mods: number, input: string }
+
 /*  the buttons of the button bar  */
 export const chatButtons: ChatButton[] = [
     { id: "exit",     label: "⏻ EXIT",     keys: "/exit\n" },

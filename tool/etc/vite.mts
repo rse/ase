@@ -41,7 +41,7 @@ export default defineConfig({
             external: [ /^\/task-chat\/font\// ],
             output: {
                 entryFileNames: "ase-task-board-web-client.js",
-                chunkFileNames: "ase-task-board-web-client-[name].js",
+                chunkFileNames: "[name].js",
                 assetFileNames: "ase-task-board-web-client.[ext]"
             }
         }

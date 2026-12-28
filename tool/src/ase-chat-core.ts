@@ -28,7 +28,7 @@ import type { Tool }         from "./ase-setup-common.js"
 import { ptyTermEnv }        from "./ase-pty-process.js"
 import type { PtySpec }      from "./ase-pty-process.js"
 import type { PtyClient }    from "./ase-pty-client.js"
-import type { ChatButton }   from "./ase-chat-buttons.js"
+import type { ChatButton, ChatVoiceKey } from "./ase-chat-buttons.js"
 
 /*  the options of a chat: the agent tool, the name of the session ("" for a new, unnamed one),
     the forced start of a new session under the name, the task id ("" for none), the additional
@@ -340,14 +340,16 @@ export const chatBusyScan = (state: ChatBusy, data: Buffer): void => {
     state.tail = all.subarray(Math.max(0, all.length - 1024))
 }
 
-/*  the mode to enable the voice dictation of a chat with the agent tool in, empty for leaving it
-    alone: only Claude takes it, unless its settings (the most specific ones first) disable or fully
-    configure it, and only with sound on its machine (a sound device, or WSLg under WSL), in the mode
-    of its settings, or else the tap mode, as the hold mode depends on the timing of key repetitions  */
-type ClaudeSettings = { voice?: { enabled?: boolean, mode?: string }, voiceEnabled?: boolean }
-const chatVoice = (tool: Tool): "" | "hold" | "tap" => {
+/*  the voice dictation of a chat with the agent tool (null for none): its language, its mode, and
+    whether it has to be enabled: only Claude takes it, unless its settings (the most specific ones
+    first) disable it, and only with sound on its machine (a sound device, which a container usually
+    lacks, or WSLg under WSL), in the mode of its settings, or else the tap mode, as the hold mode
+    depends on the timing of key repetitions, and enabled unless its settings fully configure it  */
+type ClaudeSettings = { language?: string, voice?: { enabled?: boolean, mode?: string }, voiceEnabled?: boolean }
+type ChatVoice      = { language: string, mode: "hold" | "tap", enable: boolean }
+const chatVoice = (tool: Tool): ChatVoice | null => {
     if (tool !== "claude" || (process.platform === "linux" && ![ "/dev/snd", "/mnt/wslg" ].some((dir) => fs.existsSync(dir))))
-        return ""
+        return null
     const local = path.join(TaskStoreConnect.projectRoot(), ".claude")
     const known = [
         path.join(local, "settings.local.json"),
@@ -368,9 +370,66 @@ const chatVoice = (tool: Tool): "" | "hold" | "tap" => {
         known.find((settings) => settings.voice?.enabled !== undefined)?.voice?.enabled ??
         known.find((settings) => settings.voiceEnabled   !== undefined)?.voiceEnabled
     const mode = known.find((settings) => settings.voice?.mode !== undefined)?.voice?.mode
-    if (enabled === false || (enabled !== undefined && mode !== undefined))
-        return ""
-    return mode === "hold" ? "hold" : "tap"
+    if (enabled === false)
+        return null
+    return {
+        language: known.find((settings) => (settings.language ?? "") !== "")?.language ?? "english",
+        mode:     mode === "hold" ? "hold" : "tap",
+        enable:   enabled === undefined || mode === undefined
+    }
+}
+
+/*  the voice dictation of the chats started by the ASE service (if any), by their keys  */
+export const chatVoices = new Map<string, ChatVoice>()
+
+/*  the names of the modifiers in the key bindings of Claude, by their bits in the Kitty Keyboard Protocol  */
+const voiceModifiers: { bit: number, label: string, names: string[] }[] = [
+    { bit: 4, label: "Ctrl",  names: [ "ctrl", "control" ] },
+    { bit: 2, label: "Alt",   names: [ "alt", "opt", "option", "meta" ] },
+    { bit: 1, label: "Shift", names: [ "shift" ] },
+    { bit: 8, label: "Cmd",   names: [ "cmd", "command", "super", "win" ] }
+]
+
+/*  determine the key of the voice dictation of Claude from the key bindings of the user, which Claude
+    follows even while it runs: the default Space, unless another key replaces it (as Claude uses a
+    single one only), or null if there is none, or one which is no (modified) character  */
+export const chatVoiceKey = (): ChatVoiceKey | null => {
+    const bound = new Map<string, unknown>([ [ "space", "voice:pushToTalk" ] ])
+    try {
+        const file = path.join(claudeHome(), "keybindings.json")
+        const cfg  = JSON.parse(fs.readFileSync(file, "utf8")) as { bindings: { context: string, bindings: object }[] }
+        const user = cfg.bindings.filter((block) => block.context === "Chat").flatMap((block) => Object.entries(block.bindings))
+        for (const [ key, action ] of user) {
+            /*  a later binding takes precedence, so keep the order of the last ones  */
+            bound.delete(key.toLowerCase())
+            bound.set(key.toLowerCase(), action)
+        }
+    }
+    catch {
+        /*  use the default on missing or invalid key bindings  */
+    }
+    const keys  = [ ...bound ].filter(([ , action ]) => action === "voice:pushToTalk").map(([ key ]) => key)
+    const parts = (keys.findLast((key) => key !== "space") ?? keys[0] ?? "").split("+")
+    const name  = parts.pop() ?? ""
+    const char  = name === "space" ? " " : name
+    const mods  = parts.map((part) => voiceModifiers.find((modifier) => modifier.names.includes(part)))
+    if (!/^[\x20-\x7e]$/.test(char) || mods.includes(undefined))
+        return null
+    const bits  = mods.reduce((sum, modifier) => sum | (modifier?.bit ?? 0), 0)
+    const label = [
+        ...voiceModifiers.filter((modifier) => (bits & modifier.bit) !== 0).map((modifier) => modifier.label),
+        name === "space" ? "Space" : name.toUpperCase()
+    ].join("+")
+
+    /*  the traditional input where there is one, else the one of the Kitty Keyboard Protocol  */
+    let input = `\x1b[${char.charCodeAt(0)};${bits + 1}u`
+    if (bits === 0)
+        input = char
+    else if (bits === 2)
+        input = `\x1b${char}`
+    else if (bits === 4 && /^[a-z]$/.test(char))
+        input = String.fromCharCode(char.charCodeAt(0) - 96)
+    return { label, char, mods: bits, input }
 }
 
 /*  the key of the pseudo-terminal session of a detachable chat in the named session  */
@@ -380,7 +439,8 @@ export const chatKey = (tool: Tool, session: string): string =>
 /*  the start of a detachable chat (see <opts>) by the ASE service itself (for the web board, see
     "ase-task-board-web-server"), in a terminal with all colors (as all clients, terminals and
     browsers, are emulating xterm), in the fixed light color theme of Claude, as the web board shows
-    the chat on a light background, with its voice dictation (see "chatVoice"), and
+    the chat on a light background, with its voice dictation (see "chatVoice"), by default in the tap
+    mode (where a Space in an empty prompt starts, and another one stops and sends it), and
     identified as Ghostty, which its emulator is built on (so the inline images of ASE use the Kitty
     Graphics Protocol, which the emulator renders)  */
 const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows: number): Promise<PtySpec> => {
@@ -392,7 +452,11 @@ const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows:
     const cfg = new Config("config", configSchema, log)
     cfg.read()
     const voice    = chatVoice(opts.tool)
-    const settings = { theme: "light", ...(voice !== "" ? { voice: { enabled: true, mode: voice } } : {}) }
+    if (voice !== null)
+        chatVoices.set(chatKey(opts.tool, opts.session), voice)
+    else
+        chatVoices.delete(chatKey(opts.tool, opts.session))
+    const settings = { theme: "light", ...(voice?.enable ? { voice: { enabled: true, mode: voice.mode } } : {}) }
     return {
         file: cli,
         args: [ ...args, ...(opts.tool === "claude" ? [ "--settings", JSON.stringify(settings) ] : []) ],

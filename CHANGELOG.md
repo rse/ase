@@ -6,9 +6,10 @@ ChangeLog
 ------------------
 
 -   FEATURE [code, docs]: Voice Dictation in the Chats of the Web Task Board
-    Chats with `claude` started by the web task board now enable its voice dictation by default, in
-    the mode of its `voice.mode` setting or else the tap mode. It stays off if the settings of
-    `claude` disable it, or on Linux without a sound device or WSLg.
+    Chats with `claude` started by the web task board now offer its voice dictation, unless its
+    settings disable it, or on Linux without a sound device or WSLg. Both the tap (default) and hold
+    mode of its `voice.mode` setting are supported, by the key (`Space`, or the one bound to
+    `voice:pushToTalk`) or by clicking resp. holding a new microphone button.
 
 -   IMPROVEMENT [code, docs]: Task Implementation Without Git Repository
     `ase-task-implement` now implements directly in the current directory if there is no Git

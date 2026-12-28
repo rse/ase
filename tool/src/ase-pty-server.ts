@@ -14,7 +14,7 @@ import * as v                          from "valibot"
 import type Log                        from "./ase-lib-log.js"
 import { PtyHost, SIZE_MAX, IDLE_MAX } from "./ase-pty-process.js"
 import type { PtySpec }                from "./ase-pty-process.js"
-import { chatBusyScan }                from "./ase-chat-core.js"
+import { chatBusyScan, chatVoices }    from "./ase-chat-core.js"
 import type { ChatBusy }               from "./ase-chat-core.js"
 
 /*  the key of a pseudo-terminal session (e.g. "chat:claude:task:foo" of a detachable chat)  */
@@ -133,6 +133,9 @@ export const registerPtyRoutes = (server: Hapi.Server, log: Log, enabled: boolea
             /*  refuse a start which a concurrent one preceded meanwhile  */
             if (!started)
                 return h.response({ error: `pty: session "${key}" runs already` }).code(409)
+
+            /*  forget the dictation of an ended chat of the web board under the same key  */
+            chatVoices.delete(key)
             return h.response({ running: true })
         }
     })

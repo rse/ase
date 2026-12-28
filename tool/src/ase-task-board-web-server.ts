@@ -35,7 +35,7 @@ import { SIZE_MAX }              from "./ase-pty-process.js"
 import type { PtySpec }          from "./ase-pty-process.js"
 import { PTY_KEY_RE }            from "./ase-pty-server.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
-import { chatKey, chatTaskStart, chatBoardChatStart, validateSessionName } from "./ase-chat-core.js"
+import { chatKey, chatVoices, chatVoiceKey, chatTaskStart, chatBoardChatStart, validateSessionName } from "./ase-chat-core.js"
 import { sketchOpen, sketchAttach, sketchCreate, sketchPageOf, sketchEditable } from "./ase-task-sketch.js"
 import { sketchFrame, sketchRequest, SKETCH_PREFIX } from "./ase-task-sketch-proxy.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
@@ -1282,9 +1282,10 @@ const chatFonts = new Map<string, { data: Buffer, hash: string } | null>([
     of "ase task chat --detachable", see "chatTaskStart"), unless it runs already, with the requested
     agent tool (else the one of "$ASE_TOOL" of the service, else "claude"), at the terminal size of
     the requesting client, answering the WebSocket path of attaching to it with its capability (as
-    the browser sends no headers on the handshake), and the base colors of the dim and accent roles
-    (for the palette of its colors, see "ase-chat-colors"), and the start of a board chat (see
-    "chatBoardChatStart"), not bound to a task, in the same way, but always with Claude  */
+    the browser sends no headers on the handshake), the base colors of the dim and accent roles
+    (for the palette of its colors, see "ase-chat-colors"), and the language, mode, and key of
+    its voice dictation (if any), and the start of a board chat (see "chatBoardChatStart"), not bound to a task, in the same
+    way, but always with Claude  */
 const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty: PtyBinding): void => {
     /*  the fonts (public like all page assets, as they carry no task data)  */
     server.route({
@@ -1331,9 +1332,13 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
         const key   = chatKey(tool, session)
         const route = pty.path(key)
         const bases = colorBases(log)
-        const state = { url: `${route}?cap=${auth.capability(route)}`, neutral: bases.dim, accent: bases.accent }
+        const state = () => ({
+            url: `${route}?cap=${auth.capability(route)}`, neutral: bases.dim, accent: bases.accent,
+            voice: chatVoices.get(key)?.language ?? "", voiceMode: chatVoices.get(key)?.mode ?? "tap",
+            voiceKey: chatVoiceKey()
+        })
         if (pty.running(key))
-            return h.response(state)
+            return h.response(state())
         if (pty.full())
             return h.response({ error: "chat: too many running chats" }).code(429)
         try {
@@ -1344,7 +1349,7 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
             log.write("warning", message)
             return h.response({ error: message }).code(500)
         }
-        return h.response(state)
+        return h.response(state())
     }
 
     /*  the start of the chat about a task  */

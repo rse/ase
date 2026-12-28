@@ -31,8 +31,8 @@
     flex-direction: column
 
     /*  the bar of the buttons, a row of tabs left-aligned with the terminal emulator (those not
-        fitting hidden, out of the flow, for an ellipsis), and the buttons placing and closing the
-        chat flush right (as boxed as in the header, and always visible)  */
+        fitting hidden, out of the flow, for an ellipsis), and the buttons dictating, placing,
+        and closing the chat flush right (as boxed as in the header, and always visible)  */
     .dtabs.cbar
         padding-left: 8px
         padding-right: 8px
@@ -57,7 +57,38 @@
         .dbtn
             flex-shrink: 0
         .dbtn + .dbtn
-            margin-left: -2px
+            margin-left: -16px
+
+        /*  the button of the dictation: a microphone, lit in the signal color while it records, and
+            dimmed like a disabled button while the prompt is not empty, where holding it by touch
+            neither scrolls nor selects  */
+        .cmic
+            touch-action: none
+            -webkit-user-select: none
+            user-select: none
+            svg
+                display: block
+                width: 14px
+                height: 17px
+                margin: auto
+                fill: none
+                stroke: currentColor
+                stroke-width: 1.5
+                stroke-linecap: round
+            rect
+                fill: currentColor
+            &.refused
+                border-color: var(--c-border-strong)
+                color: var(--c-text)
+                opacity: 0.35
+                cursor: default
+            &.starting
+                border-color: var(--c-signal)
+                color: var(--c-signal)
+            &.on
+                border-color: var(--c-signal)
+                background: var(--c-signal)
+                color: var(--c-paper)
 
 /*  the box of the terminal emulator, filled by it, with its note on top of the emulator,
     framed in the signal color while it has the focus (and hence all keys), like the

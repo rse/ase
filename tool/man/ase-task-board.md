@@ -334,12 +334,32 @@ ellipsis `…`.
 
 A chat with `claude` started by the web board takes its voice dictation
 (given a sign-in with a Claude.ai account and, on Linux, a sound device
-or WSLg), unless it is disabled in the settings of `claude`: `Space` in
-an empty prompt starts it, and `Space` again stops it and sends the text
-(if it has at least three words, else it is just inserted). With the
-`voice.mode` setting `hold` of `claude`, it instead runs while `Space`
-is held. It uses the microphone of the machine of the *ASE* service and
-the `language` setting of `claude`.
+or WSLg), unless it is disabled in the settings of `claude`. It uses the
+microphone of the machine of the *ASE* service and the `language` setting
+of `claude`, and runs in the mode of its `voice.mode` setting, as of the
+start of the chat:
+
+- `tap` (default):
+  `Space` in an empty prompt starts the dictation, and `Space` again stops
+  it and sends the text (if it has at least three words, else it is just
+  inserted).
+
+- `hold`:
+  The dictation runs while `Space` is held, even if the prompt is not
+  empty, and its text is just inserted (unless the `voice.autoSubmit`
+  setting of `claude` is enabled).
+
+The microphone button in the button bar (web board only) does the same as
+`Space`: it is clicked in the mode `tap` and held in the mode `hold`. It is
+lit while the chat records resp. while it is held. In the mode `tap`, it is
+dimmed while the prompt is not empty, except for resuming a recording
+which stopped by itself at the end of its still unedited text.
+
+If `~/.claude/keybindings.json` binds `voice:pushToTalk` (in the context
+`Chat`) to another key, like `meta+k`, both the chat and the button use
+that one instead of `Space`, once the chat is shown again. The button is
+not offered if the action is unbound, or bound to a key sequence or a
+special key (like `F5`).
 
 The button `◧` in the button bar places the chat beside the task plan
 in a wide task dialog, resp. the button `⬓` below it again, remembered
@@ -637,7 +657,7 @@ boards show, as their last view, the *board chats* view: one tab
 `❯` *name* per running *board chat*, a chat with `claude` not bound to
 a task, for coordinating the project, its tasks, and its agent fleet.
 Each runs in a detachable session shared by all boards, and its button
-bar offers only `⏻ EXIT` and `⎋ ESC` (see **Task Chat**). The button `＋ new chat`
+bar offers only `⏻ EXIT`, `⎋ ESC`, and the dictation (see **Task Chat**). The button `＋ new chat`
 (`+ new chat` in the terminal board) asks for the name of a board chat
 and starts it, resp. selects it if it runs already.
 
