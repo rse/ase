@@ -2,13 +2,17 @@
 ChangeLog
 =========
 
-2.2.3 (2026-12-26)
+2.2.3 (2026-12-28)
 ------------------
 
 -   IMPROVEMENT [code, docs]: Task Implementation Without Git Repository
     `ase-task-implement` now implements directly in the current directory if there is no Git
     repository or no commit yet, instead of stopping with an error. A separate worktree, branch, or
     attachment as the location of the change set still requires a Git commit.
+
+-   UPDATE [docs, infr]: Upgraded NPM Dependencies
+    Upgraded `diff` to 10.0.1 and `@fontsource/dejavu-mono` to 6.0.0 in `tool/`, plus minor or
+    patch updates of further dependencies in `tool/` and `pages/`.
 
 2.2.2 (2026-12-23)
 ------------------
