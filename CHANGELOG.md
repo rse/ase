@@ -11,6 +11,10 @@ ChangeLog
     supported, by the key (`Space`, or the one bound to `voice:pushToTalk`) or by clicking a new
     microphone button (web board) resp. button `●` (terminal board) for starting and stopping it.
 
+-   FEATURE [code, docs]: Pasting Images into the Chats of the Web Task Board
+    An image (PNG, JPEG, GIF, or WebP, up to 16 MiB) pasted or dropped into a chat of the web task
+    board is now attached to its prompt, even if the browser runs on another machine.
+
 -   IMPROVEMENT [code, docs]: Task Implementation Without Git Repository
     `ase-task-implement` now implements directly in the current directory if there is no Git
     repository or no commit yet, instead of stopping with an error. A separate worktree, branch, or

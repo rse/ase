@@ -690,6 +690,41 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
     }
     let current = start(boardDark())
 
+    /*  paste resp. drop images into the chat (as the emulator takes texts only) by storing them at the
+        service and pasting their paths, which the agent tool takes as images, except for an image
+        which is just the rendering of a copied text (like the cells of a spreadsheet)  */
+    const imagesOf = (data: DataTransfer | null): File[] => {
+        if (data === null || (data.types.includes("text/plain") && data.types.includes("text/html")))
+            return []
+        return [ ...data.files ].filter((file) => file.type.startsWith("image/"))
+    }
+    const insert = async (images: File[]) => {
+        for (const image of images) {
+            const stored = await api<{ path?: string }>("/task-chat/image/new", {
+                method: "POST", headers: { "Content-Type": image.type }, body: image
+            })
+            if (stored.error !== undefined || stored.path === undefined)
+                notify(`chat: pasting the image failed: ${stored.error ?? "refused by the service"}`)
+            else if (!hidden())
+                current.transport.sendInput(`\x1b[200~${stored.path}\x1b[201~`)
+        }
+    }
+    const onImages = (ev: ClipboardEvent | DragEvent) => {
+        const images = imagesOf(ev instanceof DragEvent ? ev.dataTransfer : ev.clipboardData)
+        if (images.length === 0)
+            return
+        ev.preventDefault()
+        ev.stopImmediatePropagation()
+        insert(images).catch(() => {})
+    }
+    const onDragOver = (ev: DragEvent) => {
+        if (ev.dataTransfer?.types.includes("Files"))
+            ev.preventDefault()
+    }
+    root.addEventListener("paste",    onImages,   true)
+    root.addEventListener("drop",     onImages,   true)
+    root.addEventListener("dragover", onDragOver, true)
+
     /*  the chat takes the keys on its start (if its target does), unless a popup took them
         meanwhile, and never once its agent tool ended, like in the terminal board  */
     const focus = () => {
@@ -728,7 +763,10 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                 focuser = null
             watcher.disconnect()
             scheme.removeEventListener("change", recolor)
-            root.removeEventListener("keydown", onVoiceKey, true)
+            root.removeEventListener("keydown",  onVoiceKey, true)
+            root.removeEventListener("paste",    onImages,   true)
+            root.removeEventListener("drop",     onImages,   true)
+            root.removeEventListener("dragover", onDragOver, true)
 
             /*  cancel an own dictation, as nothing shows the recording here anymore (but not the one of
                 another client), and not a merely starting one during a turn, as without a recording the
