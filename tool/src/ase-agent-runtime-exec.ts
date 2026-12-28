@@ -328,6 +328,16 @@ export const gitClean = async (dir: string): Promise<boolean> => {
     return stdout.trim() === ""
 }
 
+/*  stage all changes of the Git working copy <dir> (always without the ASE state), where Git
+    refuses to exclude an ignored ".ase" directory explicitly, so this one is skipped by its
+    ignoring only, while its nevertheless tracked files are unstaged again  */
+export const gitStageAll = async (dir: string, env: Record<string, string> = {}): Promise<void> => {
+    const ignored = (await execaJob("git", [ "check-ignore", "--no-index", "--quiet", ".ase" ], { cwd: dir, reject: false })).exitCode === 0
+    await execaJob("git", [ "add", "--all", "--", ".", ...(ignored ? [] : [ ":(exclude).ase" ]) ], { cwd: dir, env })
+    if (ignored)
+        await execaJob("git", [ "reset", "--quiet", "--", ".ase" ], { cwd: dir, env })
+}
+
 /*  the text-only unified diff of a change set in the Git working copy <dir> (always without
     the ASE state), from the fork point of its head from the commit <base> on, where the head
     is the commit <head>, or, if empty, the working tree of <dir>, including its untracked
@@ -350,7 +360,7 @@ export const gitChangesetDiff = async (dir: string, base: string, head = ""): Pr
                 if ((err as NodeJS.ErrnoException).code !== "ENOENT")
                     throw err
             })
-            await execaJob("git", [ "add", "--all", ...paths ], { cwd: dir, env })
+            await gitStageAll(dir, env)
             diff = (await execaJob("git", [ "diff", "--cached", ...args, from, ...paths ], { cwd: dir, env })).stdout
         }
         finally {

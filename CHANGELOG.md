@@ -10,6 +10,10 @@ ChangeLog
     repository or no commit yet, instead of stopping with an error. A separate worktree, branch, or
     attachment as the location of the change set still requires a Git commit.
 
+-   BUGFIX [code]: Agent Change Sets of Projects Ignoring `.ase`
+    Agents can now commit, stage, and attach the change sets of projects whose `.gitignore` lists
+    `.ase`, where `git add` failed before.
+
 -   UPDATE [docs, infr]: Upgraded NPM Dependencies
     Upgraded `diff` to 10.0.1 and `@fontsource/dejavu-mono` to 6.0.0 in `tool/`, plus minor or
     patch updates of further dependencies in `tool/` and `pages/`.

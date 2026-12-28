@@ -17,7 +17,7 @@ import type {
 import {
     tempPreserved, tempDir, execaJob, jobScope,
     gitInside, gitLocked, gitWorktree, worktreeRemove, gitWorktreeRemove, gitWorktreeAdd,
-    gitWorktreeDetached, worktreeId, safeName, contextDir, worktreeName, gitClean, gitChangesetDiff
+    gitWorktreeDetached, worktreeId, safeName, contextDir, worktreeName, gitClean, gitStageAll, gitChangesetDiff
 }                                   from "./ase-agent-runtime-exec.js"
 import type { TempDir }             from "./ase-agent-runtime-exec.js"
 import { attachMatches }            from "./ase-agent-definition-schema.js"
@@ -466,7 +466,7 @@ export class AgentWorkspace {
                 ...(commit ? {
                     finish: async (log: AgentLog, partial: boolean) => {
                         /*  the ASE state (e.g. the local task store) is never committed  */
-                        await execaJob("git", [ "add", "--all", "--", ".", ":(exclude).ase" ], { cwd: dir })
+                        await gitStageAll(dir)
                         if ((await execaJob("git", [ "diff", "--cached", "--quiet" ], { cwd: dir, reject: false })).exitCode !== 0) {
                             const message = `${task.keys.get("Kind") || "CRAFTING"}: ${task.title} (${task.id})`
                             await execaJob("git", [ "commit", "--quiet", "-m", message ], { cwd: dir })
@@ -588,7 +588,7 @@ export class AgentWorkspace {
         else {
             /*  stage the uncommitted change set in its context worktree  */
             const cwd = await contextDir(root, task)
-            await execaJob("git", [ "add", "--all", "--", ".", ":(exclude).ase" ], { cwd })
+            await gitStageAll(cwd)
             return { cwd, dirs: [], sourceDir: "", changesetWorktree: "" }
         }
     }
