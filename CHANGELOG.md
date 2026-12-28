@@ -5,6 +5,11 @@ ChangeLog
 2.2.3 (2026-12-28)
 ------------------
 
+-   FEATURE [code, docs]: Voice Dictation in the Chats of the Web Task Board
+    Chats with `claude` started by the web task board now enable its voice dictation by default, in
+    the mode of its `voice.mode` setting or else the tap mode. It stays off if the settings of
+    `claude` disable it, or on Linux without a sound device or WSLg.
+
 -   IMPROVEMENT [code, docs]: Task Implementation Without Git Repository
     `ase-task-implement` now implements directly in the current directory if there is no Git
     repository or no commit yet, instead of stopping with an error. A separate worktree, branch, or

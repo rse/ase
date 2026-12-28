@@ -200,12 +200,17 @@ const updateSessions = async (fn: (known: Sessions) => void): Promise<Sessions> 
     }
 }
 
+/*  the configuration directory of Claude Code  */
+const claudeHome = (): string => {
+    const home = process.env.CLAUDE_CONFIG_DIR ?? ""
+    return home !== "" ? home : path.join(os.homedir(), ".claude")
+}
+
 /*  whether Claude Code saved the transcript of the session <session> (below the directory of any
     project of its configuration directory), as it does only with the first prompt, so a session
     without one cannot be resumed, but only created again under its id  */
 const claudeSaved = (session: string): boolean => {
-    const home = process.env.CLAUDE_CONFIG_DIR ?? ""
-    const dir  = path.join(home !== "" ? home : path.join(os.homedir(), ".claude"), "projects")
+    const dir = path.join(claudeHome(), "projects")
     try {
         return fs.readdirSync(dir).some((project) => fs.existsSync(path.join(dir, project, `${session}.jsonl`)))
     }
@@ -335,6 +340,39 @@ export const chatBusyScan = (state: ChatBusy, data: Buffer): void => {
     state.tail = all.subarray(Math.max(0, all.length - 1024))
 }
 
+/*  the mode to enable the voice dictation of a chat with the agent tool in, empty for leaving it
+    alone: only Claude takes it, unless its settings (the most specific ones first) disable or fully
+    configure it, and only with sound on its machine (a sound device, or WSLg under WSL), in the mode
+    of its settings, or else the tap mode, as the hold mode depends on the timing of key repetitions  */
+type ClaudeSettings = { voice?: { enabled?: boolean, mode?: string }, voiceEnabled?: boolean }
+const chatVoice = (tool: Tool): "" | "hold" | "tap" => {
+    if (tool !== "claude" || (process.platform === "linux" && ![ "/dev/snd", "/mnt/wslg" ].some((dir) => fs.existsSync(dir))))
+        return ""
+    const local = path.join(TaskStoreConnect.projectRoot(), ".claude")
+    const known = [
+        path.join(local, "settings.local.json"),
+        path.join(local, "settings.json"),
+        path.join(claudeHome(), "settings.json")
+    ].map((file) => {
+        try {
+            return (JSON.parse(fs.readFileSync(file, "utf8")) ?? {}) as ClaudeSettings
+        }
+        catch {
+            /*  skip missing or invalid settings  */
+            return {} as ClaudeSettings
+        }
+    })
+
+    /*  the deprecated "voiceEnabled" applies only without any "voice.enabled"  */
+    const enabled =
+        known.find((settings) => settings.voice?.enabled !== undefined)?.voice?.enabled ??
+        known.find((settings) => settings.voiceEnabled   !== undefined)?.voiceEnabled
+    const mode = known.find((settings) => settings.voice?.mode !== undefined)?.voice?.mode
+    if (enabled === false || (enabled !== undefined && mode !== undefined))
+        return ""
+    return mode === "hold" ? "hold" : "tap"
+}
+
 /*  the key of the pseudo-terminal session of a detachable chat in the named session  */
 export const chatKey = (tool: Tool, session: string): string =>
     `chat:${tool}:${session}`
@@ -342,8 +380,9 @@ export const chatKey = (tool: Tool, session: string): string =>
 /*  the start of a detachable chat (see <opts>) by the ASE service itself (for the web board, see
     "ase-task-board-web-server"), in a terminal with all colors (as all clients, terminals and
     browsers, are emulating xterm), in the fixed light color theme of Claude, as the web board shows
-    the chat on a light background, and identified as Ghostty, which its emulator is built on (so
-    the inline images of ASE use the Kitty Graphics Protocol, which the emulator renders)  */
+    the chat on a light background, with its voice dictation (see "chatVoice"), and
+    identified as Ghostty, which its emulator is built on (so the inline images of ASE use the Kitty
+    Graphics Protocol, which the emulator renders)  */
 const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows: number): Promise<PtySpec> => {
     const { cli, args, cwd, env } = await chatPrepare(opts)
 
@@ -352,9 +391,11 @@ const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows:
         delete env.CLAUDEX_FLAGS
     const cfg = new Config("config", configSchema, log)
     cfg.read()
+    const voice    = chatVoice(opts.tool)
+    const settings = { theme: "light", ...(voice !== "" ? { voice: { enabled: true, mode: voice } } : {}) }
     return {
         file: cli,
-        args: [ ...args, ...(opts.tool === "claude" ? [ "--settings", JSON.stringify({ theme: "light" }) ] : []) ],
+        args: [ ...args, ...(opts.tool === "claude" ? [ "--settings", JSON.stringify(settings) ] : []) ],
         cwd,
         env:  { ...ptyTermEnv(env), TERM_PROGRAM: "ghostty" },
         cols,
