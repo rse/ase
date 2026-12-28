@@ -502,9 +502,9 @@ export default class HookCommand {
             specBasedir, specSchema, getoptTuned, taskId, sessionId, headless
         }, md, path.dirname(fileMd), style)
 
-        /*  suppress the banner on a forked or compacted session, as the conversation
+        /*  suppress the banner on a resumed, forked, or compacted session, as the conversation
             (with its banner) is either shown again above or was already shown before  */
-        if (input.source === "fork" || input.source === "compact")
+        if (input.source === "resume" || input.source === "fork" || input.source === "compact")
             delete payload.systemMessage
         await writeStdout(JSON.stringify(payload))
         return 0
