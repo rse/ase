@@ -118,6 +118,14 @@ export abstract class PhaseAgent extends Agent {
         return undefined
     }
 
+    /*  decide on the settling of a task already in the "success" state, but whose finishing
+        failed: the value of its tag, its assignee (given its previous one <previous>), and a
+        state to move it into (or undefined to leave it in its state): by default, it is
+        tagged as "failed", unassigned, and left in its state for a manual intervention  */
+    protected intervention (_previous: string, _task: AgentTask): { tag: string | null | undefined, assignee: string, state: string | undefined } {
+        return { tag: "failed", assignee: "", state: undefined }
+    }
+
     /*  the tag marking the tasks picked up by any agent of its kind: with the
         value "active" ("ase-agent-<kind>:active") from the claim on, and plain
         ("ase-agent-<kind>") or with the value of its label (e.g. a verdict, like
@@ -415,7 +423,8 @@ export abstract class PhaseAgent extends Agent {
         rejected), and a task whose outcome is not reachable from its state, is
         tagged as "failed", unassigned, and left in its state for a manual intervention
         (instead of being parked, e.g. "STALLED", which is reachable from "IMPLEMENTED"
-        via "QUALIFYING" and "PLANNED" and would hide the failure), while a task processed
+        via "QUALIFYING" and "PLANNED" and would hide the failure), unless decided otherwise
+        for the failed finishing (see "intervention"), while a task processed
         unclaimed is just tagged (see "annotate")  */
     protected async settle (task: AgentTask, ok: boolean, finished: boolean, aborted: boolean,
         output: string[], log: AgentLog): Promise<void> {
@@ -460,12 +469,21 @@ export abstract class PhaseAgent extends Agent {
                 if (status === success && !held) {
                     /*  the skill succeeded, but the finishing failed (as "finished" is
                         false here), so the result of the skill (e.g. a merge or a commit
-                        not published) must not be hidden by parking the task  */
-                    setPlanTag(plan, this.tag, "failed")
-                    reassign(plan, this.assignee, "")
+                        not published) must not be hidden by parking the task, unless this
+                        is explicitly decided (see "intervention") and reachable  */
+                    const decided = this.intervention(assignee, task)
+                    const next    = decided.state ?? status
+                    const valid   = TaskFormat.checkStatus(lifecycle, status, next) === ""
+                    const tag     = valid ? decided.tag : "failed"
+                    setPlanTag(plan, this.tag, tag)
+                    reassign(plan, this.assignee, decided.assignee)
+                    if (valid && next !== status)
+                        plan.header.Status = next
                     level  = "error"
-                    result = `task processed, but its finishing failed -- left in "${status}" ` +
-                        `for a manual intervention (${this.tagged("failed")})`
+                    result = "task processed, but its finishing failed -- " +
+                        (valid && next !== status ? `moved from "${status}" into "${next}"` : `left in "${status}"`) +
+                        (valid ? "" : ` (as it cannot change into "${next}")`) +
+                        ` for a manual intervention (${this.tagged(tag)})`
                 }
                 else if (TaskFormat.checkStatus(lifecycle, status, to) !== "") {
                     setPlanTag(plan, this.tag, "failed")

@@ -14,7 +14,7 @@ import type {
 }                                   from "./ase-agent-runtime-task.js"
 import { taskFlow, taskFlowRaw, tagsOf, setPlanTag, updateTask } from "./ase-agent-runtime-task.js"
 import { skillErrored, verdictOf }  from "./ase-agent-runtime-tool.js"
-import { shellJob, jobSignal, execHook } from "./ase-agent-runtime-exec.js"
+import { shellJob, jobSignal, execHook, withinJobTimeout } from "./ase-agent-runtime-exec.js"
 import { statePrevious }            from "./ase-agent-runtime-phase.js"
 import type {
     AgentHookTask, AgentHookContext, AgentHookUpdate,
@@ -43,6 +43,14 @@ type HookFacts = {
 /*  the message of an error (e.g. of a hook)  */
 export const reason = (err: unknown): string =>
     err instanceof Error ? err.message : String(err)
+
+/*  the message of an error as a single, bounded line, including the error output of
+    a failed command (e.g. the actual cause reported by Git), but without its hints  */
+export const reasonLine = (err: unknown): string => {
+    const line = reason(err).split("\n").map((line) => line.trim())
+        .filter((line) => line !== "" && !line.startsWith("hint:")).join(" | ")
+    return line.length > 500 ? `${line.slice(0, 500)}...` : line
+}
 
 /*  a task as passed to a hook, with its status adapted to the task lifecycle model  */
 export const hookTask = (task: AgentTask, status: string): AgentHookTask => Object.freeze({
@@ -118,12 +126,14 @@ type Settlement = { state?: string, tag?: string | null, tagged: boolean, assign
     finishing of its job: the found verdict (else empty), the checks of the success
     criteria and output line matches (with the reasons of the unmet ones), the
     reason of a failed preparing or finishing (else empty), and the settling
-    decided by the hook "settle" (if any)  */
+    decided by the hook "settle" (if any, where <settled> tells that it was decided
+    for the failed preparing or finishing itself)  */
 type DefinedRecord = {
     verdict:     string
     checks:      { criterion: string, ok: boolean, reason: string }[]
     fixed:       string
     settlement?: Settlement
+    settled?:    boolean
 }
 
 /*  whether a record of an agent of a definition succeeded (where a missing one counts as failure)  */
@@ -584,7 +594,7 @@ export class DefinedCore {
             await work.finish?.(log, partial)
         }
         catch (err: unknown) {
-            this.records.set(task.id, { verdict: "", checks: [], fixed: "finishing failed" })
+            this.records.set(task.id, { verdict: "", checks: [], fixed: `finishing failed: ${reasonLine(err)}` })
             await failed()
             throw err
         }
@@ -776,11 +786,48 @@ export class DefinedCore {
         return settlement
     }
 
-    /*  the settling of a processed task decided by the hook "settle" (if any),
-        unless its finishing failed afterwards  */
+    /*  let the hook "settle" (if any) also decide the settling of a task whose preparing or finishing
+        failed, so it can, e.g., hand over the task to a human with the reason of the failure, where
+        <finished> tells whether the finishing did not fail (e.g. as it was never reached)  */
+    async settleFailed (task: AgentTask, finished: boolean, output: string[], log: AgentLog): Promise<void> {
+        const { settle } = this.def.hooks
+        const known      = this.records.get(task.id)
+        if (known !== undefined && known.fixed === "" && finished)
+            return
+
+        /*  use a copy of the record, as a timed out operation still running can change the original
+            one, and a failure without a recorded reason is one of its timeout or of an internal error  */
+        const record: DefinedRecord = {
+            verdict: known?.verdict ?? "",
+            checks:  known?.checks  ?? [],
+            fixed:   known?.fixed || `${finished ? "preparing" : "finishing"} failed or timed out`
+        }
+        if (settle !== undefined) {
+            try {
+                const value = await withinJobTimeout("settling the task", async () => {
+                    const current = hookTask(task, TaskFormat.adaptStatus(this.facts().lifecycle, await this.status(task)))
+                    const outcome: AgentHookOutcome = Object.freeze({
+                        success: false,
+                        reasons: Object.freeze([ record.fixed ]),
+                        result:  Object.freeze({ ok: false, output: Object.freeze([ ...output ]), verdict: "" })
+                    })
+                    return settle(current, outcome, this.context(log))
+                })
+                record.settlement = this.settlement(value, record)
+                record.settled    = true
+            }
+            catch (err: unknown) {
+                await log("warning", `hook "settle" failed (configured settling kept): ${reason(err)}`)
+            }
+        }
+        this.records.set(task.id, record)
+    }
+
+    /*  the settling of a processed task decided by the hook "settle" (if any), unless
+        its finishing failed afterwards without the hook deciding on this failure, too  */
     settled (id: string): Settlement | undefined {
         const record = this.records.get(id)
-        return record !== undefined && record.fixed === "" ? record.settlement : undefined
+        return record !== undefined && (record.fixed === "" || record.settled === true) ? record.settlement : undefined
     }
 
     /*  store the output lines of the prompt as a task attachment of the kind of

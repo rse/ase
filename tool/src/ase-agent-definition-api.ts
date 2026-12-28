@@ -315,7 +315,9 @@ type Async<T> = T | Promise<T>
     - "success": an additional success criterion, checked after all others: true if met,
       else false or the reason why it is not met
     - "settle": the settling of the processed task (see "AgentHookSettlement"), or undefined
-      to keep the configured one, where a failed hook keeps the configured one
+      to keep the configured one, where a failed hook keeps the configured one, and where
+      for "type: phase" it also decides on a failed preparing or finishing of the job (hence
+      it is invoked a second time if the finishing fails after its first decision)
     - "finish": the finishing of the job of the processed task in its working directory,
       before the command of "finish.success" resp. "finish.failure", where a thrown error
       fails the finishing of a successful processing (like a failed "finish.success")

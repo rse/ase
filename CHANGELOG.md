@@ -10,6 +10,10 @@ ChangeLog
     repository or no commit yet, instead of stopping with an error. A separate worktree, branch, or
     attachment as the location of the change set still requires a Git commit.
 
+-   IMPROVEMENT [code, docs]: Agent Hook "settle" Decides on Failed Preparing and Finishing
+    For `phase` agents, the hook `settle` now also decides on tasks whose preparing or finishing
+    failed or timed out, and receives the cause of the failure, e.g., to hand them over to a human.
+
 -   BUGFIX [code]: Agent Change Sets of Projects Ignoring `.ase`
     Agents can now commit, stage, and attach the change sets of projects whose `.gitignore` lists
     `.ase`, where `git add` failed before.

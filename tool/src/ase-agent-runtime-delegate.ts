@@ -15,7 +15,7 @@ import { PhaseAgent, statePrevious } from "./ase-agent-runtime-phase.js"
 import type { AgentStates }         from "./ase-agent-runtime-phase.js"
 import { RequestAgent }             from "./ase-agent-runtime-request.js"
 import type { RequestOutcome }      from "./ase-agent-runtime-request.js"
-import { DefinedCore, reason, hookTask, recordSuccess, handoverTo } from "./ase-agent-runtime-defined.js"
+import { DefinedCore, reason, reasonLine, hookTask, recordSuccess, handoverTo } from "./ase-agent-runtime-defined.js"
 import type { Identity }            from "./ase-agent-runtime-defined.js"
 import type { ResolvedDefinition }  from "./ase-agent-definition-core.js"
 
@@ -146,6 +146,9 @@ export class DefinedPhaseAgent extends PhaseAgent {
             checkout: this.def.prompt.template.names.has("source-dir"),
             commit:   this.def.finish.commit,
             snapshot: this.def.attach.changeset
+        }).catch((err: unknown) => {
+            this.core.records.set(task.id, { verdict: "", checks: [], fixed: `preparing failed: ${reasonLine(err)}` })
+            throw err
         })
         return this.core.prepare(task, log, work, "")
     }
@@ -182,9 +185,24 @@ export class DefinedPhaseAgent extends PhaseAgent {
             (success ? this.def.assign.success : this.def.assign.failure), previous)
     }
 
+    /*  the settling of a task in the "success" state, but whose finishing failed: the fields
+        decided by the hook "settle" for this failure itself (and not for the processing before
+        it), else the default ones for a manual intervention  */
+    protected intervention (previous: string, task: AgentTask): { tag: string | null | undefined, assignee: string, state: string | undefined } {
+        const record     = this.core.records.get(task.id)
+        const settlement = record?.settled === true ? record.settlement : undefined
+        return {
+            tag:      settlement?.tagged ? settlement.tag : "failed",
+            assignee: handoverTo(settlement?.assignee ?? "none", previous),
+            state:    settlement?.state
+        }
+    }
+
     /*  settle a processed task, holding off a failed and untagged one for its retry  */
     protected async settle (task: AgentTask, ok: boolean, finished: boolean, aborted: boolean,
         output: string[], log: AgentLog): Promise<void> {
+        if (!aborted)
+            await this.core.settleFailed(task, finished, output, log)
         await super.settle(task, ok, finished, aborted, output, log)
         const failed = !aborted && !recordSuccess(this.core.records.get(task.id)) && this.label(ok, output, task) === null
         const delay  = this.core.retry(task.id, failed)
