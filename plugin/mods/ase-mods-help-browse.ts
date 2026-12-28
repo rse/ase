@@ -301,7 +301,7 @@ export const modHelpBrowse = () => {
         if (m === null)
             return undefined
         if (docs === undefined) {
-            const skills = (await engine.dirs(SKILLS)).filter((name) => /^ase-[a-z0-9]+-[a-z0-9]+$/.test(name)).sort()
+            const skills = (await engine.dirs(SKILLS)).filter((name) => /^ase-[a-z0-9]+(?:-[a-z0-9]+)?$/.test(name)).sort()
             const loaded = await Promise.all(skills.map(async (skill) => {
                 const manual = await engine.read(`${SKILLS}/${skill}/help.md`).catch(() => undefined)
                 if (manual === undefined)

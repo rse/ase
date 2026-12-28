@@ -23,8 +23,8 @@ import { type Engine, type Char, type Key, type BandRender, type BandScroll, typ
     the share of the terminal height taken by the band outside fullscreen, the
     indentation of the section bodies, and the title placed into the top edge
     of the band  */
-const MANUAL  = /^\/(?:ase:)?(ase-[a-z0-9]+-[a-z0-9]+)(?:\s[^]*)?\s\/\/$/
-const SKILL   = /^\/(?:ase:)?(ase-[a-z0-9]+-[a-z0-9]+)(?![\w-])/
+const MANUAL  = /^\/(?:ase:)?(ase-[a-z0-9]+(?:-[a-z0-9]+)?)(?:\s[^]*)?\s\/\/$/
+const SKILL   = /^\/(?:ase:)?(ase-[a-z0-9]+(?:-[a-z0-9]+)?)(?![\w-])/
 const HEIGHT  = 0.5
 const INDENT  = 2
 const TITLE   = "[ ⧉ ASE: Show Skill Manpage ]"

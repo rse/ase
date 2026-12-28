@@ -40,6 +40,8 @@ export type Catalog = {
     in the column order of "Section-Usage.astro"), so keep both in sync, where
     any skill not listed here is caught by a trailing "OTHER" group  */
 const skillGroups: [ string, string[] ][] = [
+    [ "CORE",           [ "ase-plan", "ase-build", "ase-check", "ase-ship", "ase-fleet", "ase-fix",
+        "ase-explain", "ase-tasks", "ase-spec", "ase-ask" ] ],
     [ "HELP",           [ "ase-help-skill", "ase-help-intent", "ase-help-diagnose" ] ],
     [ "META: CONFIG",   [ "ase-meta-config", "ase-meta-alias", "ase-meta-compat" ] ],
     [ "META: EXPLAIN",  [ "ase-meta-why", "ase-meta-eli5" ] ],

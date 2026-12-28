@@ -78,7 +78,7 @@ const plain = (cmd: string) => cmd.replace(/\*\*([^*]*)\*\*/g, "$1").replace(/\n
     modal sits in BaseLayout and hence exists on every page, so `helpPage` is
     normally the route the terminal itself appears on: closing the man page
     then returns the reader to the very page they came from.  */
-const skillId = (text: string) => (text.match(/^\/(ase-[a-z]+-[a-z0-9]+)$/) ?? [ "", "" ])[1]
+const skillId = (text: string) => (text.match(/^\/(ase-[a-z]+(?:-[a-z0-9]+)?)$/) ?? [ "", "" ])[1]
 ---
 <div class={className}>
     <div class="overflow-hidden rounded-xl border border-border-strong bg-background-elevated/60 text-[0.7875rem] leading-snug shadow-xl sm:text-[0.9rem]" data-terminal>

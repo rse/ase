@@ -25,7 +25,7 @@ import { type Engine, type Char, type Key, type BandRender, type BandScroll, typ
     number of command proposals, the help corpus of all skills (relative to
     the plugin directory), and the fallback model without any session to fork  */
 const INTENT    = /\s+!!$/
-const SKILL     = /^\/?(?:ase:)?(ase-[a-z0-9]+-[a-z0-9]+)(?![\w-])/
+const SKILL     = /^\/?(?:ase:)?(ase-[a-z0-9]+(?:-[a-z0-9]+)?)(?![\w-])/
 const PROPOSALS = 8
 const CORPUS    = "skills/ase-help-intent/data.md"
 const FALLBACK  = "sonnet"
