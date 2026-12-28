@@ -8,11 +8,16 @@ import { ref, watch, nextTick } from "vue"
 import type { GhosttyTheme, ResttyFontInput, ResttyFontUrlInput, Restty, PtyTransport } from "restty"
 
 import {
-    api, openTask, task, view, surface, toggle, setSplit, notify, actionError, actionNote, popupOpen, newChat, chatNames,
+    api, openTask, task, view, surface, toggle, setSplit, notify, notifyStop, actionError, actionNote, popupOpen, newChat, chatNames,
     SHARE_MIN, SHARE_MAX, SPLIT_DEFAULT
 } from "./ase-task-board-web-client-model"
 import { chatButtons, chatButtonSend }          from "./ase-chat-buttons"
 import type { ChatButton, ChatVoiceKey }        from "./ase-chat-buttons"
+import {
+    chatRecording, chatPrompt, chatPromptShown, chatHold, chatDictationNote, ChatKept, CHAT_STOP_INPUT,
+    CHAT_DICTATION_MS, CHAT_SPACE_MS, CHAT_DICTATION_FAILED, CHAT_DICTATION_REFUSED, CHAT_DICTATION_HIDDEN
+}                                               from "./ase-chat-dictation"
+import type { ChatPrompt, ChatVoiceMode }       from "./ase-chat-dictation"
 import { ChatColors, chatRewriter, rgbOf, hexOf, darken, xterm } from "./ase-chat-colors"
 
 /*  the task whose task dialog shows the chat about it (as opening another task must not start
@@ -24,8 +29,8 @@ export const chatFocused = ref(false)
 export const chatEnded   = ref(false)
 
 /*  the dictation of the shown chat: not offered, off, starting, or on (while the agent tool
-    records, resp. in the hold mode while its button is held), whether it is in the hold mode, the names
-    of its language and key, and whether text in the prompt keeps it from starting  */
+    records), whether it is in the hold mode, the names of its language and key, and whether text in the
+    prompt keeps it from starting  */
 type Dictation = "none" | "off" | "starting" | "on"
 export const chatDictation = ref<Dictation>("none")
 export const chatHolding   = ref(false)
@@ -33,15 +38,19 @@ export const chatVoice     = ref("")
 export const chatVoiceName = ref("")
 export const chatPrompted  = ref(false)
 
+/*  the notice on the running recording (empty for none), cleared (if still shown) on its end  */
+let chatNoted = ""
+
 const chatGone = (label: string) => chatEnded.value ?
     `${label} closed` : `${label} suspended (it keeps running)`
 const taskLabel = (id: string) => `chat about task "${id}"`
 watch(() => task.value?.id, (shown, prev) => {
     if (chatTask.value !== null && prev === chatTask.value && shown !== chatTask.value) {
-        /*  keep an error resp. extend a notice of the action closing the task dialog (like a save)  */
+        /*  keep an error resp. extend a notice of the action closing the task dialog (like a save),
+            but not the one on a recording, which ends with it  */
         if (actionError.value === null) {
             const gone = chatGone(taskLabel(chatTask.value))
-            notify(actionNote.value !== null ? `${actionNote.value}; ${gone}` : gone)
+            notify(actionNote.value !== null && actionNote.value !== chatNoted ? `${actionNote.value}; ${gone}` : gone)
         }
         chatTask.value = null
     }
@@ -252,35 +261,12 @@ const DA2_ANSWER   = "\x1b[>1;10;0c"
 /*  eslint-disable-next-line no-control-regex  */
 const DA_QUERY     = /\x1b\[(>?)0?c/g
 
-/*  the time a Space has for starting a dictation, the time the repetitions of a held Space are taken
-    as such, while the dictation is not yet recording, the time the text of a dictation which stopped
-    by itself has for getting final, the interval of the key repetitions of the held button (as Claude
-    takes a key as held by them only), and the notices on a failed and a refused start  */
-const DICTATION_MS      = 6 * 1000
-const SPACE_MS          = 1 * 1000
-const FINAL_MS          = 5 * 1000
-const REPEAT_MS         = 50
-const DICTATION_FAILED  = "chat: starting the dictation failed (requires an empty prompt, see the chat for the reason)"
-const DICTATION_REFUSED = "chat: the dictation requires an empty prompt"
-
-/*  the indicator of Claude (as of 2.1.358) while it records a dictation, in the non-empty rows of the
-    screen (without spaces): right-aligned directly above the upper border of its prompt (so a text of
-    the chat is not mistaken for it), whatever the height of the prompt and statusline below, the escape
-    sequences telling whether Claude works on a turn (its status report, resp. the glyph of its window
-    title, see "chatBusyScan"), the input of a Space, and the input stopping a recording (a character,
-    Enter, Escape, Ctrl+C, Backspace, or a paste, but no report of the terminal or cursor key)  */
-const RECORDING   = /(?:●REC|REC·taptosend)\n─{3}/
+/*  the escape sequences telling whether Claude works on a turn (its status report, resp. the glyph of its
+    window title, see "chatBusyScan"), and the input of a Space  */
 /*  eslint-disable no-control-regex  */
 const WORKING     = /\x1b\]7501;(?:[^\x07\x1b]*:)?state=([a-z]+)[:\x07\x1b]|\x1b\][02];([^\p{L}\p{N}\s]) /gu
 const SPACE_INPUT = /^(?: |\x1b\[32(?:;[\d:]+)?(?<!:3)u)$/
-const STOP_INPUT  = /^(?:[^\x00-\x1f]|[\r\x03\x1b]$|\x1b\[200~|\x1b\[(?:(?:13|27|32|127)(?:;[\d:]+)?|99;5(?::\d)?)(?<!:3)u$)/
 /*  eslint-enable no-control-regex  */
-
-/*  the prompt of Claude: its upper border, its first row (with the glyph of the regular resp. of the
-    shell mode), and the column of the cursor in it while it is empty (or just shows a placeholder)  */
-const PROMPT_BORDER = /^─{3}/
-const PROMPT_ROW    = /^[❯!](?:\s|$)/
-const PROMPT_COL    = 2
 
 /*  the colors of the terminal, as the agent tool draws in its light color theme (as started for
     the web board, see "chatTaskStart"): the color configuration of a Ghostty, in its format,
@@ -368,22 +354,19 @@ export const focusChat = (): void => {
     the ASE service unless it runs already (as an ended one starts again when shown again),
     reporting its starting, its end, and its failures by <note>, following the color theme of the
     board, and return the detaching of it (on hiding the chat) and the pressing of a button of
-    the button bar above it, and the starting resp. stopping of its dictation (in the tap mode by a
-    click, in the hold mode by holding resp. releasing), where a chat hidden meanwhile (<hidden>) is
-    not attached at all  */
-export type ChatAttached = {
-    detach: () => void, press: (button: ChatButton) => void, dictate: () => void, hold: (down: boolean) => void
-}
+    the button bar above it, and the starting resp. stopping of its dictation, where a chat hidden
+    meanwhile (<hidden>) is not attached at all  */
+export type ChatAttached = { detach: () => void, press: (button: ChatButton) => void, dictate: () => void }
 export const chatAttach = async (target: ChatTarget, root: HTMLElement,
     note: (text: string | null) => void, hidden: () => boolean): Promise<ChatAttached> => {
-    const unattached: ChatAttached = { detach: () => {}, press: () => {}, dictate: () => {}, hold: () => {} }
+    const unattached: ChatAttached = { detach: () => {}, press: () => {}, dictate: () => {} }
     chatEnded.value     = false
     chatDictation.value = "none"
     chatPrompted.value  = false
     const [ state, emulator ] = await Promise.all([
         api<{
             url: string, neutral: string, accent: string,
-            voice: string, voiceMode: "hold" | "tap", voiceKey: ChatVoiceKey | null
+            voice: string, voiceMode: ChatVoiceMode, voiceKey: ChatVoiceKey | null
         }>(target.route, {
             method:  "POST",
             headers: { "Content-Type": "application/json" },
@@ -416,48 +399,48 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
     let timer  = null as ReturnType<typeof setTimeout> | null
 
     /*  the prompt text left by a recording which stopped by itself (none, if <stopped> by an input of
-        this client), as a Space at its end resumes the dictation, and the time it is final  */
-    let kept    = null as string | null
-    let final   = 0
+        this client)  */
+    const kept  = new ChatKept()
     let stopped = false
 
-    /*  the key repetitions of the held button in the hold mode  */
-    let repeater = null as ReturnType<typeof setInterval> | null
+    /*  the last text of the screen, and the release of the key held by the button in the hold mode  */
+    let screen  = ""
+    let held    = null as (() => void) | null
     const dictation = (value: Dictation) => {
         if (timer !== null)
             clearTimeout(timer)
         timer = null
-        if (repeater !== null)
-            clearInterval(repeater)
-        repeater = null
-        own     = value === "on" && Date.now() - spaced <= DICTATION_MS
-        kept    = value === "off" && chatDictation.value === "on" && !stopped ? "" : null
-        final   = 0
+        if (value === "none") {
+            held?.()
+            held = null
+        }
+        own = value === "on" && Date.now() - spaced <= CHAT_DICTATION_MS
+        if (value === "off" && chatDictation.value === "on" && !stopped)
+            kept.keep()
+        else
+            kept.forget()
         stopped = false
+        if (chatNoted !== "" && actionNote.value === chatNoted) {
+            notifyStop()
+            actionNote.value = null
+        }
+        chatNoted = ""
         chatDictation.value = value
     }
     const follow = (recording: boolean) => {
-        if (recording && (chatDictation.value === "off" || chatDictation.value === "starting"))
+        if (recording && (chatDictation.value === "off" || chatDictation.value === "starting")) {
             dictation("on")
+            chatNoted = chatDictationNote(chatVoice.value, holding ? "hold" : "tap", chatVoiceName.value, held !== null)
+            notify(chatNoted, false, true)
+        }
         else if (!recording && chatDictation.value === "on")
             dictation("off")
     }
-
-    /*  tell whether the dictation can be resumed, for the text of the prompt (without spaces) and the
-        part of it before the cursor, forgetting the kept text once it is edited, sent, or cleared  */
-    const resumable = (prompt: string, before: string): boolean => {
-        /*  a panel hiding the prompt keeps the text  */
-        if (kept === null || prompt === "")
-            return false
-        if (final === 0)
-            final = Date.now() + FINAL_MS
-        if (PROMPT_ROW.test(prompt))
-            kept = null
-        else if (Date.now() <= final)
-            kept = prompt
-        else if (prompt !== kept)
-            kept = null
-        return kept !== null && before === prompt
+    const unhold = () => {
+        held?.()
+        held = null
+        if (holding && chatDictation.value === "starting")
+            dictation("off")
     }
 
     /*  follow whether the agent tool works on a turn by its output  */
@@ -493,12 +476,13 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
 
     /*  drop the repetitions of the held key of the dictation while it starts resp. runs (as they would
         stop it again), and those of its first moment (as it is not yet known whether it starts any),
-        unless in the hold mode (which depends on them), and send a key other than Space on our own, as the browser can turn it into another character  */
+        unless in the hold mode (which depends on them), and send a key other than Space on our own, as
+        the browser can turn it into another character  */
     let pressed = 0
     const onVoiceKey = (ev: KeyboardEvent) => {
         if (chatDictation.value === "none" || voiceKey === null || !isVoiceKey(ev))
             return
-        const repeated = !holding && ev.repeat && (chatDictation.value !== "off" || Date.now() - pressed < SPACE_MS)
+        const repeated = !holding && ev.repeat && (chatDictation.value !== "off" || Date.now() - pressed < CHAT_SPACE_MS)
         if (!ev.repeat)
             pressed = Date.now()
         if (repeated || !spacing) {
@@ -506,6 +490,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
             ev.stopImmediatePropagation()
         }
         if (!repeated && !spacing) {
+            unhold()
             if (chatDictation.value === "off")
                 spaced = Date.now()
             else if (chatDictation.value === "on")
@@ -619,10 +604,13 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                     return true
                 }
 
-                /*  a Space (if it is its key) can start the dictation, and any key press ends it  */
+                /*  a Space (if it is its key) can start the dictation, and any key press ends it, and
+                    releases the key held by the button  */
+                if (CHAT_STOP_INPUT.test(data))
+                    unhold()
                 if (chatDictation.value === "off" && spacing && SPACE_INPUT.test(data))
                     spaced = Date.now()
-                else if (chatDictation.value === "on" && STOP_INPUT.test(data))
+                else if (chatDictation.value === "on" && CHAT_STOP_INPUT.test(data))
                     stopped = true
                 return transport.sendInput(data.replace("\x1bP>|libghostty", "\x1bP>|ghostty"))
             }
@@ -630,7 +618,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
 
         /*  read the rows of the screen (even while the user scrolled back) from the core of the
             emulator on each update of its screen, which only its session gives access to, for
-            the indicator of a recording and for text in the prompt (both of the tap mode only)  */
+            the indicator of a recording and for text in the prompt (the latter for the tap mode only)  */
         const session = emulator.getDefaultResttyRuntimeSession()
         const observing: typeof session = {
             ...session,
@@ -639,7 +627,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                 const wasm = Object.create(core) as typeof core
                 wasm.renderUpdate = (handle) => {
                     core.renderUpdate(handle)
-                    if (!live || holding || chatDictation.value === "none")
+                    if (!live || chatDictation.value === "none")
                         return
                     const { restty_scrollbar_total: total, restty_scrollbar_len: len, restty_scrollbar_offset: offset } = core.exports
                     const rows = len?.(handle) ?? 0
@@ -647,37 +635,22 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                     if (rows === 0)
                         return
                     const first = last - rows + 1
-                    const row   = (i: number) => core.getSelectionText(handle, first + i, 0, first + i, COLS_MAX)
+                    const row   = (i: number, cols = COLS_MAX + 1) =>
+                        cols <= 0 ? "" : core.getSelectionText(handle, first + i, 0, first + i, cols - 1)
                     const x     = core.exports.restty_active_cursor_x?.(handle) ?? -1
                     const y     = core.exports.restty_active_cursor_y?.(handle) ?? -1
-                    const strip = (text: string) => text.replace(/\s+/g, "")
-                    let text: string
-                    let prompt   = ""
-                    let before   = ""
-                    let prompted = false
+                    let prompt: ChatPrompt | null
                     try {
-                        text = core.getSelectionText(handle, first, 0, last, COLS_MAX)
-
-                        /*  the prompt around the cursor holds text once the cursor is not at its start  */
-                        let top = Math.min(y, rows - 1)
-                        while (top > 0 && !PROMPT_BORDER.test(row(top - 1)))
-                            top--
-                        if (top > 0 && PROMPT_ROW.test(row(top))) {
-                            let end = y
-                            while (end < rows - 1 && !PROMPT_BORDER.test(row(end + 1)))
-                                end++
-                            prompted = y !== top || x !== PROMPT_COL
-                            prompt   = strip(core.getSelectionText(handle, first + top, 0, first + end, COLS_MAX))
-                            before   = strip(core.getSelectionText(handle, first + top, 0, first + y, Math.max(0, x - 1)))
-                        }
+                        screen = core.getSelectionText(handle, first, 0, last, COLS_MAX)
+                        prompt = holding ? null : chatPrompt(rows, x, y, row)
                     }
                     catch {
                         /*  keep the state, as a failed reading must not break the rendering  */
                         return
                     }
-                    follow(RECORDING.test(text.replace(/[^\S\n]+/g, "").replace(/\n+/g, "\n")))
-                    const resume = resumable(prompt, before)
-                    chatPrompted.value = prompted && !resume
+                    follow(chatRecording(screen, state.voiceMode ?? "tap"))
+                    const resume = kept.resumable(prompt)
+                    chatPrompted.value = prompt !== null && prompt.filled && !resume
                 }
                 return wasm
             }
@@ -758,9 +731,9 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
             root.removeEventListener("keydown", onVoiceKey, true)
 
             /*  cancel an own dictation, as nothing shows the recording here anymore (but not the one of
-                another client), and not a merely starting one (or one of the held button, as it is not
-                known to record) during a turn, as without a recording the Escape interrupts the turn  */
-            if ((chatDictation.value === "on" && own && !(holding && working)) || (chatDictation.value === "starting" && !working))
+                another client), and not a merely starting one during a turn, as without a recording the
+                Escape interrupts the turn  */
+            if ((chatDictation.value === "on" && own) || (chatDictation.value === "starting" && !working))
                 current.transport.sendInput("\x1b")
             dictation("none")
             current.stop()
@@ -770,49 +743,59 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
             answers of the emulator above), keeping the keys where they are (as the buttons never take
             them, like in the terminal board)  */
         press: (button) => {
+            unhold()
             stopped = chatDictation.value === "on"
             chatButtonSend(button, (data) => { current.transport.sendInput(data) }).catch(() => {})
         },
 
         /*  start resp. stop (and send) the dictation by the key of the agent tool for both, which
             (as Space) only types a space into a prompt which is not empty, so a failed start is
-            told, while the screen tells its end  */
+            told, while the screen tells its end, resp. in the hold mode by holding this key from one
+            press of the button to the next one (but not while the page is hidden, as its timers and
+            its screen stall then)  */
         dictate: () => {
-            if (holding)
+            if (chatDictation.value === "none" || voiceKey === null)
                 return
+            if (holding) {
+                if (held !== null) {
+                    unhold()
+                    return
+                }
+                spaced = Date.now()
+                if (chatDictation.value === "off")
+                    dictation("starting")
+                held = chatHold(
+                    () => { current.transport.sendInput(voiceKey.input) },
+                    () => document.hidden ? null : screen,
+                    (why) => {
+                        unhold()
+                        if (why !== null)
+                            notify(why, false, true)
+                    }
+                )
+                return
+            }
             if (chatDictation.value === "off") {
                 if (chatPrompted.value) {
-                    notify(DICTATION_REFUSED)
+                    notify(CHAT_DICTATION_REFUSED, false, true)
+                    return
+                }
+                if (!chatPromptShown(screen)) {
+                    notify(CHAT_DICTATION_HIDDEN, false, true)
                     return
                 }
                 spaced = Date.now()
                 dictation("starting")
                 timer = setTimeout(() => {
                     dictation("off")
-                    notify(DICTATION_FAILED)
-                }, DICTATION_MS)
+                    notify(CHAT_DICTATION_FAILED, false, true)
+                }, CHAT_DICTATION_MS)
             }
             else if (chatDictation.value === "on")
                 stopped = true
             else
                 return
-            current.transport.sendInput(voiceKey?.input ?? " ")
-        },
-
-        /*  hold resp. release the key of the dictation in the hold mode, by repeating its input like a
-            held key does, as the agent tool takes the end of the repetitions as its release  */
-        hold: (down) => {
-            if (!holding || chatDictation.value === "none" || voiceKey === null)
-                return
-            if (down && repeater === null) {
-                spaced = Date.now()
-                dictation("on")
-                const repeat = () => { current.transport.sendInput(voiceKey.input) }
-                repeat()
-                repeater = setInterval(repeat, REPEAT_MS)
-            }
-            else if (!down)
-                dictation("off")
+            current.transport.sendInput(voiceKey.input)
         }
     }
 }

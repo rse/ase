@@ -332,7 +332,7 @@ sends `/ase-task-reboot --ground`, `⌕ RESEARCH` sends
 Buttons not fitting into the width of the chat are left out for an
 ellipsis `…`.
 
-A chat with `claude` started by the web board takes its voice dictation
+A chat with `claude` started by one of the boards takes its voice dictation
 (given a sign-in with a Claude.ai account and, on Linux, a sound device
 or WSLg), unless it is disabled in the settings of `claude`. It uses the
 microphone of the machine of the *ASE* service and the `language` setting
@@ -349,11 +349,21 @@ start of the chat:
   empty, and its text is just inserted (unless the `voice.autoSubmit`
   setting of `claude` is enabled).
 
-The microphone button in the button bar (web board only) does the same as
-`Space`: it is clicked in the mode `tap` and held in the mode `hold`. It is
-lit while the chat records resp. while it is held. In the mode `tap`, it is
-dimmed while the prompt is not empty, except for resuming a recording
-which stopped by itself at the end of its still unedited text.
+The microphone button (web board) resp. the button `●` (terminal board) in
+the button bar is clicked in both modes, once for starting the dictation
+and once for stopping it. Meanwhile it shows the pulsing dot of the active
+tasks, and is lit while the chat records. For the first seconds of the
+recording, a notice in place of the key hints of the task (resp. in the
+status line for a board chat) tells how to end it. In the mode `tap`, the
+button does the same as `Space`, and is dimmed while the prompt is not
+empty, except for resuming a recording which stopped by itself at the end
+of its still unedited text.
+
+In the mode `hold`, the button holds `Space` on its own until it is clicked
+again. It also releases it on a key typed into the chat, on another button
+of the chat, on closing the chat, once the prompt is not shown anymore
+(like in a dialog of `claude`), once the browser tab is hidden (web board),
+and after 2 minutes.
 
 If `~/.claude/keybindings.json` binds `voice:pushToTalk` (in the context
 `Chat`) to another key, like `meta+k`, both the chat and the button use

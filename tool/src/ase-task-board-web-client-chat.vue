@@ -7,11 +7,12 @@
 <!--  a chat (about a task, resp. a board chat): the bar of the buttons of its target sending
       keystrokes (in the style of the tabs of the task, with a thin space widening the gap after
       their glyph, and those not fitting hidden for an ellipsis), with the buttons dictating (if it
-      takes dictation, lit while it records, dimmed while text in the prompt keeps it from starting),
-      placing (if its target is placed) and closing the chat flush right, above the terminal emulator attached to the chat kept running by the ASE service,
-      which takes all keys while it has the focus, with a note on its start, end, or failure (a box
-      over the emulator, as it is empty until the agent tool draws), where the buttons never take
-      the focus from the emulator  -->
+      takes dictation, a pulsing dot while it starts and records, dimmed while text in the prompt
+      keeps it from starting), placing (if its target is placed) and closing the chat flush right,
+      above the terminal emulator attached to the chat kept running by the ASE service, which takes
+      all keys while it has the focus, with a note on its start, end, or failure (a box over the
+      emulator, as it is empty until the agent tool draws), where the buttons never take the focus
+      from the emulator  -->
 <template>
     <div id="chat" ref="chatEl">
         <div class="dtabs cbar">
@@ -23,11 +24,11 @@
             </span>
             <button v-if="chatDictation !== 'none'" class="dbtn cmic" :class="[ chatDictation, { refused } ]"
                 :aria-disabled="refused" :title="refused ? 'dictation requires an empty prompt' :
-                    `${chatHolding ? 'hold to dictate' : chatDictation === 'on' ? 'send dictation' : 'dictate'} ` +
-                    `in ${chatVoice} (${chatVoiceName})`"
-                @mousedown.prevent @click="dictate()" @contextmenu.prevent
-                @pointerdown="hold" @lostpointercapture="release()">
-                <svg viewBox="0 0 16 16">
+                    `${chatDictation !== 'on' ? 'dictate' : chatHolding ? 'stop dictation' : 'send dictation'} ` +
+                    `in ${chatVoice} (${chatHolding ? 'hold ' : ''}${chatVoiceName})`"
+                @mousedown.prevent @click="dictate()">
+                <span v-if="chatDictation === 'starting' || chatDictation === 'on'" class="cpulse"></span>
+                <svg v-else viewBox="0 0 16 16">
                     <rect x="5.5" y="1" width="5" height="8.5" rx="2.5" />
                     <path d="M3 7.5a5 5 0 0 0 10 0M8 12.5V15M5.5 15h5" />
                 </svg>
@@ -65,26 +66,13 @@ const rootEl   = ref<HTMLElement | null>(null)
 const btnsEl   = ref<HTMLElement | null>(null)
 const moreEl   = ref<HTMLElement | null>(null)
 const note     = ref<string | null>("starting agent tool…")
-let   attached = { detach: () => {}, press: () => {}, dictate: () => {}, hold: () => {} } as ChatAttached
+let   attached = { detach: () => {}, press: () => {}, dictate: () => {} } as ChatAttached
 let   hidden   = false
 const press    = (button: ChatButton) => {
     attached.press(button)
 }
 const dictate  = () => {
     attached.dictate()
-}
-
-/*  hold the button in the hold mode of the dictation, until its pointer is released (wherever it moved
-    meanwhile) resp. cancelled, which both end its capture  */
-const hold = (ev: PointerEvent) => {
-    if (!chatHolding.value || ev.button !== 0)
-        return
-    const button = ev.currentTarget as HTMLElement
-    button.setPointerCapture(ev.pointerId)
-    attached.hold(true)
-}
-const release = () => {
-    attached.hold(false)
 }
 
 /*  whether text in the prompt keeps the dictation from starting (without disabling its button, as a

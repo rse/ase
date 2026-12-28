@@ -59,13 +59,23 @@
         .dbtn + .dbtn
             margin-left: -16px
 
-        /*  the button of the dictation: a microphone, lit in the signal color while it records, and
-            dimmed like a disabled button while the prompt is not empty, where holding it by touch
-            neither scrolls nor selects  */
+        /*  the button of the dictation: a microphone, replaced by the pulse of the active tasks while
+            it starts and records (then lit in the signal color), in the size of the microphone, and
+            dimmed like a disabled button while text in the prompt keeps it from starting  */
         .cmic
-            touch-action: none
-            -webkit-user-select: none
-            user-select: none
+            .cpulse
+                --pulse: currentColor
+                --pulse-ground: transparent
+                display: block
+                width: 11px
+                height: 11px
+                margin: 3px auto
+                border: 1.25px solid var(--pulse)
+                border-radius: 50%
+                background: var(--pulse)
+                animation: pulse 2.5s step-end infinite
+                @media (prefers-reduced-motion: reduce)
+                    animation: none
             svg
                 display: block
                 width: 14px
@@ -89,6 +99,10 @@
                 border-color: var(--c-signal)
                 background: var(--c-signal)
                 color: var(--c-paper)
+
+/*  the buttons on the right in the same right column as those of the header of the task dialog  */
+#dlg #chat .dtabs.cbar
+    padding-right: 16px
 
 /*  the box of the terminal emulator, filled by it, with its note on top of the emulator,
     framed in the signal color while it has the focus (and hence all keys), like the

@@ -33,7 +33,7 @@ import {
     useBusy, useHitBoxes, boxAt, placesOf, useAgentsView, useBeats, usePromptActions, useEditorActions,
     useDialogContent, useFileActions
 }                                             from "./ase-task-board-tui-hooks.js"
-import { useTermPanes, paneLayout, windowLayout, dialogWidth, chatsLayout, chatsList } from "./ase-task-board-tui-term.js"
+import { useTermPanes, chatDictating, paneLayout, windowLayout, dialogWidth, chatsLayout, chatsList } from "./ase-task-board-tui-term.js"
 import type { TermArea, TermSize, ChatTarget } from "./ase-task-board-tui-term.js"
 
 /*  the surface state of the terminal boards (shared with the other terminal boards
@@ -119,6 +119,9 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         setNoticeText(text)
         if (text !== null)
             setNoticed((n) => n + 1)
+    }, [])
+    const clearNotice = React.useCallback((text: string) => {
+        setNoticeText((shown) => shown === text ? null : shown)
     }, [])
     const [ carry,   setCarry   ] = React.useState<Carry | null>(null)
     const [ cycle,   setCycle   ] = React.useState<TaskFormat.TaskLifecycle | null>(initial.lifecycle)
@@ -427,7 +430,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         of its task beside the plan), and the areas of its body, of its panes, of the window of the
         editor pane of a new task, and of the chats view, where an editor pane runs in the read
         dialog of its task, else in its own window, and a chat pane of a board chat in the chats view  */
-    const panes    = useTermPanes(log, setNotice, surface.chat, setChat)
+    const panes    = useTermPanes(log, setNotice, clearNotice, surface.chat, setChat)
     const dialogAt = (chat: boolean) => {
         const width = dialogWidth(columns, watched !== undefined, chat && panes.place === "beside")
         const foot  = dialogFoot(width, surface.keys, chat, watched !== undefined)
@@ -930,9 +933,12 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         view === "graph" && layout !== null && [ ...layout.graph.nodes.values() ].some((n) => !layout.board.context.has(n.id)
             && toneOf(layout.board, layout.board.cards.get(n.id)!) === "active"
             && n.y >= y && n.y < y + viewH && n.x + n.w - 3 >= x && n.x + n.w - 3 < x + viewW)))
+
+    /*  the button of the dictation of the shown chat pulses, too (even while the board is dimmed)  */
+    const dictating  = panes.chat !== null && chatDictating(panes.chat)
     const [ pulseTick, setPulseTick ] = React.useState(0)
     React.useEffect(() => {
-        if (!pulsing)
+        if (!pulsing && !dictating)
             return
         const timer = setInterval(() => {
             setPulseTick((n) => (n + 1) % pulseFrames.length)
@@ -940,7 +946,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         return () => {
             clearInterval(timer)
         }
-    }, [ pulsing ])
+    }, [ pulsing || dictating ])
     const pulse = pulsing ? pulseTick : -1
 
     /*  the wall-clock and the heartbeats of the agents (for the agents view and the agent graph)  */
@@ -953,7 +959,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         cardBoxes, laneBoxes, groupBoxes, headBoxes, agentBoxes, rangeBoxes, cardRef, laneRef, groupRef, headRef, agentRef, rangeRef, boxAt, graphView,
         places, graphTitles, boardH, dialogW, dialogBodyH, tabLabels, sketchable, dialogSel, dialogLines, dialogScroll, dialogDiff, clearDiff,
         panes, geo, areas, inDialog, cursor,
-        transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, now, beatOf, online, store, busy, busyTick,
+        transferCard, transferList, fit, viewH, viewW, x, y, nodes, dim, pulse, pulseTick, now, beatOf, online, store, busy, busyTick,
         agents, working, cycleView, viewMenu, setViewMenu, viewMenuViews, agentList, agentIdx, agent, agentOp, logLines, logH, logFirst, logMax, selectAgent, scrollLog, stats, range, setRange, stepRange,
         flow, flowLayout, flowSel, setFlowSel, flowPlaces, focusAgent, scrollFlow,
         toggle, toggleFlag, setHeights, startEdit, startChat, startSketch, startPrompt, startRequest, cancelPrompt, submitPrompt, remove, transferTo,

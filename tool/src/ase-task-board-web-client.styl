@@ -677,20 +677,21 @@ header
     margin: calc(-5px - 5.75px) 3px 0 0
 
 /*  the frames of the pulse (like "pulseFrames" of the TUI: "●", "◉", "⦿", "○", "⦿", "◉"):
-    10 frames of 250ms, staying on the filled circle for the first half  */
+    10 frames of 250ms, staying on the filled circle for the first half (also used by the button of
+    the dictation of the chat, on its own ground)  */
 @keyframes pulse
     0%
         background: var(--pulse)
     50%
-        background: radial-gradient(circle closest-side, var(--pulse) 60%, var(--c-accent-paper) 60%)
+        background: radial-gradient(circle closest-side, var(--pulse) 60%, var(--pulse-ground, var(--c-accent-paper)) 60%)
     60%
-        background: radial-gradient(circle closest-side, var(--pulse) 30%, var(--c-accent-paper) 30%)
+        background: radial-gradient(circle closest-side, var(--pulse) 30%, var(--pulse-ground, var(--c-accent-paper)) 30%)
     70%
-        background: var(--c-accent-paper)
+        background: var(--pulse-ground, var(--c-accent-paper))
     80%
-        background: radial-gradient(circle closest-side, var(--pulse) 30%, var(--c-accent-paper) 30%)
+        background: radial-gradient(circle closest-side, var(--pulse) 30%, var(--pulse-ground, var(--c-accent-paper)) 30%)
     90%
-        background: radial-gradient(circle closest-side, var(--pulse) 60%, var(--c-accent-paper) 60%)
+        background: radial-gradient(circle closest-side, var(--pulse) 60%, var(--pulse-ground, var(--c-accent-paper)) 60%)
 @media (prefers-reduced-motion: reduce)
     #board .lane.active .card:not(.ghost):not(.carried)::after, #graph .node.tone-active:not(.context) .card::before, #agents .acard::after, #flow .acard::before
         animation: none

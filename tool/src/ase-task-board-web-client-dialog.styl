@@ -446,7 +446,7 @@
         justify-content: space-between
         flex-wrap: wrap
         gap: 6px 24px
-        padding: 4px 20px
+        padding: 4px 16px 4px 20px
         background: var(--c-ground)
         border-bottom: 1px solid var(--c-fill)
         .mute
@@ -613,7 +613,19 @@
                 background: var(--c-signal)
                 color: var(--c-paper)
 
-    /*  the footer: the key hints  */
+    /*  the footer: the key hints, and on top of them (in the same grid cell, so the height of the
+        footer stays) the notice of the dictation of the chat  */
+    .dfeet
+        display: grid
+        grid-template-columns: minmax(0, 1fr)
+        flex-shrink: 0
+        .dfoot
+            grid-area: 1 / 1
+        .dsay
+            color: var(--c-signal)
+            cursor: pointer
+            span
+                font-size: 0.875rem
     .dfoot
         padding: 6px 20px
         background: var(--c-ground)
@@ -638,7 +650,7 @@
     display: flex
     align-items: center
     gap: 20px
-    padding: 4px 20px
+    padding: 4px 16px 4px 20px
     background: var(--c-ground)
     border-bottom: 1px solid var(--c-fill)
 

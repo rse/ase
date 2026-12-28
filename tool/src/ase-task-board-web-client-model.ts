@@ -351,6 +351,7 @@ export const board       = ref<Board | null>(null)
 export const boardError  = ref<string | null>(null)
 export const actionError = ref<string | null>(null)
 export const actionNote  = ref<string | null>(null)
+export const actionFoot  = ref(false)
 export const view        = ref<View>("lanes")
 export const graph       = ref("")
 export const graphStats  = ref<GraphStats | null>(null)
@@ -384,18 +385,20 @@ export const popupOpen = computed(() => confirmDel.value !== null || confirmFile
     || assign.value !== null || prompt.value !== null || newChat.value !== null || busy.value !== null)
 
 /*  show a transient (resp. with <keep>, a lasting) non-warning notice of a performed (resp.
-    cancelled) action in the status line (replacing an error notice, as it is newer), stop the
-    clearing of a transient one, and clear all notices (like any key does in the terminal board)  */
+    cancelled) action in the status line (replacing an error notice, as it is newer), resp. in the
+    task dialog above its content, or with <foot>, in place of its key hints, stop the clearing
+    of a transient one, and clear all notices (like any key does in the terminal board)  */
 let noteTimer: ReturnType<typeof setTimeout> | null = null
 export const notifyStop = () => {
     if (noteTimer !== null)
         clearTimeout(noteTimer)
     noteTimer = null
 }
-export const notify = (text: string, keep = false) => {
+export const notify = (text: string, keep = false, foot = false) => {
     notifyStop()
     actionError.value = null
     actionNote.value  = text
+    actionFoot.value  = foot
     if (!keep)
         noteTimer = setTimeout(() => {
             actionNote.value = null

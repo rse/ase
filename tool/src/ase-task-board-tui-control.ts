@@ -39,7 +39,7 @@ const handlePaneMouse = (ctx: BoardCtx, btn: number, mx: number, my: number): bo
     const inside = (area: TermArea | null) =>
         area !== null && mx >= area.x && mx < area.x + area.w && my >= area.y && my < area.y + area.h
     if (inside(areas.bar) && panes.chat !== null) {
-        const item = paneBar(areas.bar!.w, panes.place, panes.chat.target).find((it) =>
+        const item = paneBar(areas.bar!.w, panes.place, panes.chat).find((it) =>
             mx >= areas.bar!.x + it.x && mx < areas.bar!.x + it.x + it.text.length)
         if (btn === 0 && item !== undefined)
             panes.press(item.action)

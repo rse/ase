@@ -104,7 +104,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
     const {
         columns, rows, all, board, surface, view, dialog, notice, confirm, transfer, assign, prompt, newChat, filePrompt, fileReplace,
         tabLabels, sketchable, filesShown, dialogW, dialogSel, dialogLines, dialogDiff, transferCard, transferList, dim, busy, busyTick,
-        watched, panes, geo, inDialog, chatShown, chatsGeo, boardH, viewMenu, viewMenuViews, headBoxes
+        watched, panes, pulseTick, geo, inDialog, chatShown, chatsGeo, boardH, viewMenu, viewMenuViews, headBoxes
     } = ctx
 
     /*  refuse to draw into a too small window (the highest popups, the assign popup and the prompt
@@ -122,7 +122,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
     const pane     = panes.chat !== null && panes.chat.target.task !== null && geo.chat !== null ? {
         below: panes.place === "below",
         size:  panes.place === "below" ? geo.plan.h : geo.plan.w,
-        rows:  renderChatPane(panes.chat, geo.chat.bar.w, geo.chat.bar.h + geo.chat.term.h, panes.place)
+        rows:  renderChatPane(panes.chat, geo.chat.bar.w, geo.chat.bar.h + geo.chat.term.h, panes.place, pulseTick)
     } : null
     const scrolls  = "⇧PgUp/⇧PgDn: scroll back"
     const paneKeys = panes.focus === "chat" ? `⌥Y: switch focus · ⌥X: suspend chat · ⌥+/⌥-: resize chat · ${scrolls}` :

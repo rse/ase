@@ -76,7 +76,7 @@
 
                     <!--  the notices and errors of the task actions, as the status line is behind the backdrop
                           (resp. absent in the task viewer), like in the footer of the terminal board  -->
-                    <div v-if="actionNote !== null || actionError !== null" class="dnote">{{ actionError !== null ? `⚠ ${actionError}` : actionNote }}</div>
+                    <div v-if="(actionNote !== null && !actionFoot) || actionError !== null" class="dnote">{{ actionError !== null ? `⚠ ${actionError}` : actionNote }}</div>
 
                     <iframe v-show="editing === null && !sketching && !filesTabbed" id="plan" ref="planEl" title="task plan"
                         sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"
@@ -100,17 +100,21 @@
             </div>
 
             <!--  the footer: the key hints (those of the task dialog itself toggled by "?"), which are buttons on touch
-                  devices (and then always shown), while the hint how to show the hidden ones again is for the keyboard only  -->
-            <div v-if="keysOff && chatFocused" class="dfoot keyoff"><kbd>Alt</kbd>+<kbd>Y</kbd>, then <kbd>?</kbd><span class="action">shows key hints</span></div>
-            <div v-else-if="keysOff" class="dfoot keyoff"><kbd>?</kbd><span class="action">shows key hints</span></div>
-            <div v-hint-breaks class="dfoot" :class="{ off: keysOff, empty: hints.every((hint) => hint.finger === true) }" @mousedown="onHintDown" @click="onHintClick">
-                <template v-for="(line, k) in hintLines" :key="k">
-                    <br v-if="k > 0">
-                    <template v-for="(hint, i) in line" :key="i">
-                        <span v-if="i > 0" class="sep">·</span><span class="hint" :class="{ finger: hint.finger }" :style="{ order: hintOrder(pressOf(hint)) }" :data-press="pressOf(hint)"><span class="caps"><template v-for="(key, j) in hint.keys" :key="j"><kbd v-if="j % 2 === 0">{{ key }}</kbd><template v-else>{{ key }}</template></template></span><span class="action">{{ hint.action }}</span></span>
+                  devices (and then always shown), while the hint how to show the hidden ones again is for the keyboard only,
+                  covered by a notice of the dictation of the chat (until it times out or is clicked)  -->
+            <div class="dfeet">
+                <div v-if="keysOff && chatFocused" class="dfoot keyoff"><kbd>Alt</kbd>+<kbd>Y</kbd>, then <kbd>?</kbd><span class="action">shows key hints</span></div>
+                <div v-else-if="keysOff" class="dfoot keyoff"><kbd>?</kbd><span class="action">shows key hints</span></div>
+                <div v-hint-breaks class="dfoot" :class="{ off: keysOff, empty: hints.every((hint) => hint.finger === true) }" @mousedown="onHintDown" @click="onHintClick">
+                    <template v-for="(line, k) in hintLines" :key="k">
+                        <br v-if="k > 0">
+                        <template v-for="(hint, i) in line" :key="i">
+                            <span v-if="i > 0" class="sep">·</span><span class="hint" :class="{ finger: hint.finger }" :style="{ order: hintOrder(pressOf(hint)) }" :data-press="pressOf(hint)"><span class="caps"><template v-for="(key, j) in hint.keys" :key="j"><kbd v-if="j % 2 === 0">{{ key }}</kbd><template v-else>{{ key }}</template></template></span><span class="action">{{ hint.action }}</span></span>
+                        </template>
                     </template>
-                </template>
-                <span v-for="order in dividers" :key="order" class="hdiv" :style="{ order }"></span>
+                    <span v-for="order in dividers" :key="order" class="hdiv" :style="{ order }"></span>
+                </div>
+                <div v-if="actionNote !== null && actionFoot" class="dfoot dsay" @mousedown.prevent @click="notifyClear()"><span>{{ actionNote }}</span></div>
             </div>
         </div>
     </div>
@@ -138,7 +142,7 @@ import TaskTitle from "./ase-task-board-web-client-title.vue"
 import Chat from "./ase-task-board-web-client-chat.vue"
 import Files from "./ase-task-board-web-client-files.vue"
 import {
-    task, editing, notice, tab, tabDocs, taskDiff, tabScroll, tabScrolls, planEl, tabsEl, actionError, actionNote, watched,
+    task, editing, notice, tab, tabDocs, taskDiff, tabScroll, tabScrolls, planEl, tabsEl, actionError, actionNote, actionFoot, notifyClear, watched,
     surface, setSplit, SHARE_MIN, SHARE_MAX, openTask, selectTab, updateTabScroll, themed
 } from "./ase-task-board-web-client-model"
 import {

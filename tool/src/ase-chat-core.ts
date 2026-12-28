@@ -29,6 +29,7 @@ import { ptyTermEnv }        from "./ase-pty-process.js"
 import type { PtySpec }      from "./ase-pty-process.js"
 import type { PtyClient }    from "./ase-pty-client.js"
 import type { ChatButton, ChatVoiceKey } from "./ase-chat-buttons.js"
+import type { ChatVoiceMode } from "./ase-chat-dictation.js"
 
 /*  the options of a chat: the agent tool, the name of the session ("" for a new, unnamed one),
     the forced start of a new session under the name, the task id ("" for none), the additional
@@ -346,7 +347,7 @@ export const chatBusyScan = (state: ChatBusy, data: Buffer): void => {
     lacks, or WSLg under WSL), in the mode of its settings, or else the tap mode, as the hold mode
     depends on the timing of key repetitions, and enabled unless its settings fully configure it  */
 type ClaudeSettings = { language?: string, voice?: { enabled?: boolean, mode?: string }, voiceEnabled?: boolean }
-type ChatVoice      = { language: string, mode: "hold" | "tap", enable: boolean }
+type ChatVoice      = { language: string, mode: ChatVoiceMode, enable: boolean }
 const chatVoice = (tool: Tool): ChatVoice | null => {
     if (tool !== "claude" || (process.platform === "linux" && ![ "/dev/snd", "/mnt/wslg" ].some((dir) => fs.existsSync(dir))))
         return null

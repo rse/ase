@@ -230,6 +230,16 @@ export class PtyTerm {
         return out
     }
 
+    /*  the text of a row of the screen (resp. of its first columns), and of all of its rows (even
+        while scrolled into the scrollback)  */
+    row (y: number, cols?: number): string {
+        const buf = this.term.buffer.active
+        return buf.getLine(buf.baseY + y)?.translateToString(true, 0, cols) ?? ""
+    }
+    text (): string {
+        return Array.from({ length: this.term.rows }, (_, y) => this.row(y)).join("\n")
+    }
+
     /*  the cursor on the shown lines, invisible while hidden or scrolled into the scrollback  */
     cursor (): { col: number, row: number, visible: boolean } {
         const buf = this.term.buffer.active
