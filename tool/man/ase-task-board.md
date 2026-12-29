@@ -627,6 +627,10 @@ instead of being cut. The detail view follows the bottom of the log
 while not scrolled up. When the selected agent vanishes, its neighbor
 is selected instead.
 
+On a phone (web board), the list shows only the names of the agents, as
+a strip above the log in portrait resp. a rail beside it in landscape,
+and the panes `Operation`, `Process`, and `Accounting` are left out.
+
 The information line shows the selected agent and the title of its
 operation (if any). Without an agent relay,
 the agent logs view is skipped.
