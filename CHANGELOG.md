@@ -44,6 +44,10 @@ ChangeLog
     An image shown in a chat of the web task board no longer occasionally spills parts of its raw
     data as text into the chat, as its data is now passed to the terminal emulator uncut.
 
+-   BUGFIX [code]: Thumbnails of Pasted Images below a Custom Temporary Directory
+    The thumbnail of a pasted image no longer stays at "loading" if `TMPDIR` points to a custom
+    directory, as the image is now searched below `CLAUDE_CODE_TMPDIR`, `TMPDIR`, and `/tmp`.
+
 -   UPDATE [docs, infr]: Upgraded NPM Dependencies
     Upgraded `diff` to 10.0.1 and `@fontsource/dejavu-mono` to 6.0.0 in `tool/`, plus minor or
     patch updates of further dependencies in `tool/` and `pages/`.

@@ -229,7 +229,8 @@ export const register: Register = (on, options) => {
                     entries:    (dir) => $.fs.list(dir),
                     exists:     (path) => $.fs.exists(path),
                     run:        (argv) => $.process.run(argv),
-                    tmpdir:     () => $.env.get("CLAUDE_CODE_TMPDIR"),
+                    tmpdirs:    async () => [ await $.env.get("CLAUDE_CODE_TMPDIR") ?? "",
+                        await $.env.get("TMPDIR") ?? "", "/tmp" ].filter((dir) => dir !== ""),
                     rasterize:  (args) => $.mcp.call("plugin_ase_ase", "ase_rasterize", args),
                     bytes:      async (file) => (await $.fs.read(file, { as: "bytes" })).base64,
                     blit:       (args) => $.ui.blit(args)
