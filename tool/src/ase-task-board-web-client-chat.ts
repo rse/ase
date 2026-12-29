@@ -56,6 +56,10 @@ watch(() => task.value?.id, (shown, prev) => {
     }
 })
 
+/*  the media query of a phone (like the one of the stylesheets)  */
+const PHONE = "(pointer: coarse) and (max-width: 599px), " +
+    "(pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)"
+
 /*  the smallest window width for the chat beside the task plan (two columns of 512 pixels, as on an iPad in landscape)  */
 const BESIDE_MIN = 1024
 
@@ -668,10 +672,11 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
             },
 
             /*  the font size as the em size (instead of the font height), yielding the glyph size
-                and nearly the line height of a Ghostty terminal with "font-size = 15"  */
+                and nearly the line height of a Ghostty terminal with "font-size = 15", and 12 instead
+                on a phone (as of its stylesheets), for about 50 resp. 100 columns  */
             terminal: {
                 fonts, ligatures: false, theme,
-                fontSize: 15, fontSizeMode: "em",
+                fontSize: window.matchMedia(PHONE).matches ? 12 : 15, fontSizeMode: "em",
                 fontHinting: true, fontHintTarget: "light", alphaBlending: "linear-corrected"
             },
             services: {

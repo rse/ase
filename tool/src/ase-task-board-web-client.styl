@@ -994,6 +994,22 @@ header .hnote
     footer .status.idle:not(:has(.off))
         display: none
 
+/*  on phones: the page within the visible viewport (as the toolbars of Safari cover a part of "100vh"),
+    without the text inflation of a turned phone, the ground color also in the bars beside the page, and text
+    fields of 16px, as Safari zooms the page onto smaller ones on focus  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    html
+        -webkit-text-size-adjust: 100%
+        text-size-adjust: 100%
+        background: var(--c-ground)
+    #app
+        height: 100dvh
+    #view
+        padding-left: 8px
+        padding-right: 8px
+    input, textarea, #editor .cm-scroller
+        font-size: 16px !important
+
 /*  the agents, statistics, and graph views, the task dialog with its popups, and its chat  */
 @import "ase-task-board-web-client-views.styl"
 @import "ase-task-board-web-client-dialog.styl"
