@@ -323,11 +323,12 @@ export class TaskStoreConnect {
         return client
     }
 
-    /*  run an operation on the opened client of the configured task store  */
-    static async with<T> (log: Log, op: (client: TaskStoreClient) => Promise<T>): Promise<T> {
+    /*  run an operation on the opened client of the configured task store
+        (optionally opened under a task id scheme to be switched to)  */
+    static async with<T> (log: Log, op: (client: TaskStoreClient) => Promise<T>, idscheme?: string): Promise<T> {
         const client = TaskStoreConnect.client(log)
         try {
-            await client.open()
+            await client.open(idscheme)
             return await op(client)
         }
         finally {

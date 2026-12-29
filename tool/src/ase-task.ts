@@ -115,7 +115,8 @@ export class Task {
 
     /*  set the task id scheme of the project in the task store (for a local
         task store via "project.task.idscheme" on scope "project"); returns the
-        previous task id scheme  */
+        previous task id scheme (the store is already opened under the new one,
+        as an issue tracker store rejects a previous one other than "seq")  */
     static async setIdScheme (log: Log, spec: string): Promise<string> {
         const error = TaskFormat.checkIdScheme(spec)
         if (error !== "")
@@ -129,7 +130,7 @@ export class Task {
                 Task.invalidate()
             }
             return from
-        })
+        }, spec)
     }
 
     /*  allocate the next free task id according to the effective task id scheme,

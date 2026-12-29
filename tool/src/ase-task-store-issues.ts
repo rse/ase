@@ -64,7 +64,7 @@ export const registryEntry = (description: string | null | undefined): RegistryE
 export const requireSeqScheme = (idscheme: string, service: string): void => {
     if (TaskFormat.parseIdScheme(idscheme).kind !== "seq")
         throw new Error(`task id scheme "${idscheme}" not supported, as task ids are ${service} issue numbers ` +
-            "(use a \"seq\" task id scheme like \"seq:#%d\")")
+            "(switch to a \"seq\" one, e.g. via: ase task idscheme \"seq:#%d\")")
 }
 
 /*  the lifecycle model and "seq" task id scheme of the registry entry of a project  */

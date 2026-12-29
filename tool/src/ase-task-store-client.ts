@@ -34,8 +34,9 @@ export interface TaskStoreClient {
     setLifecycle (name: string): Promise<void>
     setIdScheme  (spec: string): Promise<void>
 
-    /*  open resp. close the task store  */
-    open   (): Promise<void>
+    /*  open (optionally registering the project under a task id scheme to be switched
+        to, as the store could reject the configured one) resp. close the task store  */
+    open   (idscheme?: string): Promise<void>
     close  (): Promise<void>
 
     /*  allocate a task id, list the task plans (optionally with their header resp. usage), and
@@ -115,7 +116,7 @@ export class LocalTaskStoreClient implements TaskStoreClient {
         }
     }
     /*  open the storage delegate shared by all clients of the store and register the project  */
-    async open (): Promise<void> {
+    async open (idscheme = this.idscheme): Promise<void> {
         let entry = LocalTaskStoreClient.shared.get(this.storage.key)
         if (entry === undefined) {
             const listeners = new Set<Core.EventListener>()
@@ -139,7 +140,7 @@ export class LocalTaskStoreClient implements TaskStoreClient {
         this.entry = entry
         try {
             this.core = (await entry.opened).core
-            await this.core.projectSet(this.prjId, { lifecycle: this.lifecycle.name, idscheme: this.idscheme })
+            await this.core.projectSet(this.prjId, { lifecycle: this.lifecycle.name, idscheme })
         }
         catch (err: unknown) {
             await this.close()
@@ -339,7 +340,7 @@ export class RemoteTaskStoreClient implements TaskStoreClient {
             this.unregistered()
         return result
     }
-    async open (): Promise<void> {
+    async open (idscheme = this.configuredIdScheme): Promise<void> {
         const cached = RemoteTaskStoreClient.registered.get(this.key)
         if (cached !== undefined) {
             this.lifecycle = cached.lifecycle
@@ -350,8 +351,13 @@ export class RemoteTaskStoreClient implements TaskStoreClient {
         /*  register the project only if not yet registered (via "If-None-Match: *"), as the
             lifecycle model and task id scheme of a registered project are shared by all its clients  */
         const created = await this.request<RemoteProject>("PUT", `/projects/${this.prjId}`,
-            { lifecycle: this.configured.name, idscheme: this.configuredIdScheme }, { "If-None-Match": "*" }, [ 412 ])
+            { lifecycle: this.configured.name, idscheme }, { "If-None-Match": "*" }, [ 412 ])
         this.adopt(created ?? await this.request<RemoteProject>("GET", `/projects/${this.prjId}`))
+
+        /*  keep the configured task id scheme as the previous one of a first registration
+            under a task id scheme to be switched to (like the local client does)  */
+        if (created !== null)
+            this.idscheme = this.configuredIdScheme
         this.mismatch()
     }
     async setLifecycle (name: string): Promise<void> {

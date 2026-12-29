@@ -62,6 +62,11 @@ ChangeLog
     connection, authentication, or rate limit error of the task store, but hints to resolve the
     error and retry, so an existing task is not created a second time.
 
+-   BUGFIX [code, docs]: Switching the Task Id Scheme on an Already Configured Issue Tracker
+    `ase task idscheme "seq:#%d"` no longer fails if `project.task.store.url` already selects a
+    GitHub, GitLab, or Gitea task store while the task id scheme is still, e.g., `slug`. The error
+    message on such a rejected task id scheme now names this command.
+
 -   UPDATE [docs, infr]: Upgraded NPM Dependencies
     Upgraded `diff` to 10.0.1 and `@fontsource/dejavu-mono` to 6.0.0 in `tool/`, plus minor or
     patch updates of further dependencies in `tool/` and `pages/`.

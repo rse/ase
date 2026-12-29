@@ -33,6 +33,10 @@ changed, but ids not conforming to the new scheme are warned about on
 their next save, rename, and switch. The switch is logged as `task:
 set task id scheme of project from "`*from*`" to "`*scheme*`"`.
 
+The switch also works if the task store rejects the still configured
+scheme, e.g., after `project.task.store.url` was set to a `github:` URL
+while `project.task.idscheme` is still `slug`.
+
 ## OPTIONS
 
 - \[`-h`|`--help`\]:
