@@ -57,6 +57,11 @@ ChangeLog
     every comment or label change, which let its attachments look outdated at once. It is now kept in
     a hidden marker of the issue body, with the update time of the issue as the fallback.
 
+-   BUGFIX [code, docs]: No "No Plan Exists" Hint on Unreachable Task Store
+    `ase-task-view` no longer claims that no plan exists if the plan could not be loaded, e.g., on a
+    connection, authentication, or rate limit error of the task store, but hints to resolve the
+    error and retry, so an existing task is not created a second time.
+
 -   UPDATE [docs, infr]: Upgraded NPM Dependencies
     Upgraded `diff` to 10.0.1 and `@fontsource/dejavu-mono` to 6.0.0 in `tool/`, plus minor or
     patch updates of further dependencies in `tool/` and `pages/`.

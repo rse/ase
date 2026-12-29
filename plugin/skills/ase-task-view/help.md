@@ -36,6 +36,11 @@ The frontmatter keys `Source:`, `Changeset:`, and `Target:` are
 rendered as well, stating where the change set of the plan is
 created from, stored in, and delivered to.
 
+If the plan cannot be loaded, e.g. because the task store is not
+reachable, the error is reported together with a hint that it is unknown
+whether the plan exists. This is distinct from a task id under which no
+plan exists.
+
 ##  OPTIONS
 
 -   `--full`|`-f`:

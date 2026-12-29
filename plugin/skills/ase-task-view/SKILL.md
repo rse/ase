@@ -66,8 +66,21 @@ Procedure
         `text` output field of this `ase_task_load` tool call. Do not
         output anything related to this MCP tool call.
 
-        -   If <text/> starts with `ERROR:` or `WARNING:`:
-            Set <task-content></task-content> (set task content to empty).
+        -   If <text/> starts with `ERROR:` (overriding the generic MCP
+            tool error handling, as a load failure, e.g. an unreachable
+            task store, *MUST* *NOT* be mistaken for a not existing plan):
+            Set <task-content></task-content> (set task content to empty)
+            and <load-failed>true</load-failed>.
+            Only output the following <template/> and then *continue*
+            processing:
+
+            <template>
+            ⧉ **ASE**: ◉ task: **<id/>**, ▶ status: **<text/>**
+            </template>
+
+        -   If <text/> starts with `WARNING:` (no plan exists):
+            Set <task-content></task-content> (set task content to empty)
+            and <load-failed>false</load-failed>.
             Only output the following <template/>:
 
             <template>
@@ -75,7 +88,8 @@ Procedure
             </template>
 
         -   If <text/> starts NOT with `ERROR:` and NOT with `WARNING:`:
-            Set <task-content><text/></task-content> (set task content to text).
+            Set <task-content><text/></task-content> (set task content to text)
+            and <load-failed>false</load-failed>.
             Only output the following <template/>:
 
             <template>
@@ -157,6 +171,11 @@ Procedure
         </ase-tpl-hint>
         </if>
         </if>
+        <elseif condition="<load-failed/> is equal `true`">
+        <ase-tpl-hint level="minimal">
+        The task plan could not be loaded, so it is unknown whether it exists -- do *not* create it again, but resolve the reported error (e.g. the connection, authentication, or rate limit of the task store) and then retry `/ase-task-view`.
+        </ase-tpl-hint>
+        </elseif>
         <else>
         <ase-tpl-hint level="normal">
         No plan exists under this task id -- use `/ase-task-list` to see the available tasks and `/ase-task-edit` to create a plan.
