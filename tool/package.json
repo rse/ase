@@ -104,7 +104,7 @@
         "pretty-ms":                        "10.0.0",
         "luxon":                            "3.7.2",
         "@modelcontextprotocol/sdk":        "1.32.3",
-        "json-asty":                        "1.4.0",
+        "json-asty":                        "1.4.1",
         "zod":                              "4.6.7",
         "which":                            "7.0.0",
         "update-notifier":                  "7.3.1",
@@ -146,9 +146,6 @@
     "overrides": {
         "stylus": {
             "glob":                         "15.0.5"
-        },
-        "webdav": {
-            "minimatch":                    "11.0.31"
         },
         "jsonpath": {
             "underscore":                   "1.13.8"
