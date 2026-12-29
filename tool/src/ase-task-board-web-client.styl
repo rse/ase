@@ -889,6 +889,28 @@ footer kbd, #hscroll kbd, #dlg .dfoot kbd, #confirm .keys kbd, #transfer .keys k
         white-space: nowrap
         cursor: pointer
 
+/*  on phones (portrait by its width, landscape by its height together with a phone width, so a frame
+    shortened by the on-screen keyboard keeps its layout): the key hint buttons of the footer in one
+    sideways scrolling row, fading out at its right edge, with "chat" first
+    and the transition also in the task lanes, as most lanes are too far off to drag a task onto  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    .hintbox
+        flex-wrap: nowrap
+        justify-content: flex-start
+        overflow-x: auto
+        padding-right: 24px
+        scrollbar-width: none
+        mask-image: unquote("linear-gradient(90deg, black calc(100% - 24px), transparent)")
+    .hint
+        flex-shrink: 0
+        height: 44px
+        &[data-press="x"]
+            order: -1 !important
+        &[data-press="T"]
+            display: inline-flex
+    .hdiv
+        flex-shrink: 0
+
 /*  the agents, statistics, and graph views, the task dialog with its popups, and its chat  */
 @import "ase-task-board-web-client-views.styl"
 @import "ase-task-board-web-client-dialog.styl"
