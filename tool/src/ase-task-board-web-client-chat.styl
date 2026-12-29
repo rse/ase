@@ -31,9 +31,11 @@
     flex-direction: column
 
     /*  the bar of the buttons, a row of tabs left-aligned with the terminal emulator (those not
-        fitting hidden, out of the flow, for an ellipsis), and the buttons dictating, placing,
-        and closing the chat flush right (as boxed as in the header, and always visible)  */
+        fitting hidden, out of the flow, and in the menu of an ellipsis button instead), and the
+        buttons dictating, placing, and closing the chat flush right (as boxed as in the header,
+        and always visible)  */
     .dtabs.cbar
+        position: relative
         padding-left: 8px
         padding-right: 8px
         .cbtns
@@ -47,10 +49,20 @@
         .chide
             position: absolute
             visibility: hidden
-        .cmore
-            flex-shrink: 0
-            color: var(--c-mute)
-            font-weight: bold
+        .cmenu
+            position: absolute
+            top: 100%
+            z-index: 10
+            display: grid
+            grid-template-columns: auto auto
+            gap: 6px
+            padding: 6px
+            border: 1px solid var(--c-border)
+            border-radius: 6px
+            background: var(--c-paper)
+            box-shadow: 0 4px 12px unquote("color-mix(in srgb, var(--c-shade) 18%, transparent)")
+            .tab
+                text-align: left
         .tab
             font-family: "Source Sans 3", "ASE Chat Glyphs", Helvetica, Arial, sans-serif
             font-weight: bold
