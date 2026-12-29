@@ -11,7 +11,7 @@
 
 import type { AgentDefinition } from "../ase-agent-definition-api.js"
 import type { AgentKind }       from "../ase-agent-definition-loader.js"
-import { paramsCommon, projectRoot, run, branchDir, blockedBy, escalate, failedBy } from "./slim-common.js"
+import { paramsCommon, projectRoot, tagQuestion, run, branchDir, blockedBy, escalate, failedBy } from "./slim-common.js"
 
 /*  the kind of the merge per task: by plain Git, with conflicts, or by the skill (none)  */
 const merges = new Map<string, { kind: "done" | "conflict", dir: string, message: string }>()
@@ -77,6 +77,20 @@ const definition: AgentDefinition = {
         settle: async (task, outcome, ctx) => {
             if (outcome.success || ctx.signal.aborted)
                 return undefined
+
+            /*  a merge which is already recorded, but whose finishing failed (e.g. its push to the origin
+                of "--repo"), must not be done again, and holds back the successors of the task by the
+                tag "failed", as their source might lack it, until the user has completed it  */
+            if (task.status === "INTEGRATED")
+                return {
+                    tag:      "failed",
+                    assignee: await escalate(ctx, task,
+                        `The change set is merged, but finishing the merge failed (${outcome.reasons.join(", ") || "unknown reason"}). ` +
+                        "Is the merge complete, or is something left to do by hand, e.g. pushing it?",
+                        "Do not merge it again. The attachment \"agent\" tells what happened, and where a merge which was not pushed is kept.\n" +
+                        "The successors of the task wait until you complete the merge and remove the tags " +
+                        `"${ctx.agent.tag}:failed" and "${tagQuestion}":\nase task edit ${task.id}`, "")
+                }
             const question = blockedBy(outcome.result.output)
             return { tag: null, assignee: await escalate(ctx, task, question !== "" ? question : failedBy(outcome), "", "QUALIFIED") }
         },

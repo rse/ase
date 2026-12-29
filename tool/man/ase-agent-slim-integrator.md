@@ -37,6 +37,12 @@ If the task cannot be merged, the merge is undone, and the task becomes
 `DEFERRED` and is assigned to the user, with one concrete question as its
 attachment `question`.
 
+If the task is already merged, but finishing the merge fails (e.g., its
+push to the origin of `--repo` is rejected), the task stays `INTEGRATED`
+and is assigned to the user with a question, too. Its tag
+`ase-agent-integrator:failed` lets its `After:` successors wait until the
+user completes the merge and removes the tag.
+
 This agent is optional: without it, a proven task waits in `QUALIFIED`
 until the user integrates it, and its `After:` successors wait, too. For
 a merge commit or a rebase, use **ase agent integrator** instead.

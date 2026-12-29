@@ -119,7 +119,8 @@ export const blockedBy = (output: readonly string[]): string =>
     output.map((line) => /^\W*BLOCKED\W*:\W*(.+)$/.exec(line)?.[1].trim() ?? "").filter((text) => text !== "").pop() ?? ""
 
 /*  hand a task over to the user with one concrete question, and return the assignee,
-    where the task is processed again once released into the state <release>  */
+    where the task is processed again once released into the state <release>
+    (or, if empty, is not to be processed again, as told by <detail>)  */
 export const escalate = async (ctx: AgentHookContext, task: AgentHookTask, question: string, detail: string,
     release = "PLANNED"): Promise<string> => {
     const who = ctx.params["escalate-to"] === "me" ? process.env.USER ?? process.env.LOGNAME ?? "unknown" : ctx.params["escalate-to"]
@@ -128,9 +129,9 @@ export const escalate = async (ctx: AgentHookContext, task: AgentHookTask, quest
         attach: [ {
             kind: "question",
             desc: `question of agent "${ctx.agent.name}"`,
-            data: `${question}\n\n${detail !== "" ? `${detail}\n\n` : ""}` +
-                `To continue, ${release === "PLANNED" ? "answer by changing the plan" : "resolve this"}, and release the task again:\n` +
-                `ase task assign ${task.id} none && ase task status ${task.id} ${release}\n`
+            data: `${question}\n${detail !== "" ? `\n${detail}\n` : ""}` + (release === "" ? "" :
+                `\nTo continue, ${release === "PLANNED" ? "answer by changing the plan" : "resolve this"}, and release the task again:\n` +
+                `ase task assign ${task.id} none && ase task status ${task.id} ${release}\n`)
         } ]
     })
     ctx.log("warning", `task needs the user: ${question}`)
