@@ -48,6 +48,10 @@ ChangeLog
     The thumbnail of a pasted image no longer stays at "loading" if `TMPDIR` points to a custom
     directory, as the image is now searched below `CLAUDE_CODE_TMPDIR`, `TMPDIR`, and `/tmp`.
 
+-   BUGFIX [code]: Thumbnails of Pasted Images Still Being Written
+    The thumbnail of a pasted image no longer ends at "no preview" if the image is still being
+    written, as the temporary file Claude Code writes first is now ignored.
+
 -   UPDATE [docs, infr]: Upgraded NPM Dependencies
     Upgraded `diff` to 10.0.1 and `@fontsource/dejavu-mono` to 6.0.0 in `tool/`, plus minor or
     patch updates of further dependencies in `tool/` and `pages/`.
