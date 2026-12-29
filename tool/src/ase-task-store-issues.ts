@@ -4,6 +4,8 @@
 **  Licensed under Apache 2.0 <https://spdx.org/licenses/Apache-2.0>
 */
 
+import { createHash }      from "node:crypto"
+
 import { DateTime }        from "luxon"
 import type { LRUCache }   from "lru-cache"
 
@@ -131,16 +133,49 @@ export const issueStatus = (lifecycle: TaskFormat.TaskLifecycle, closed: boolean
     return label !== undefined && !lifecycle.finished.includes(label) ? label : undefined
 }
 
-/*  derive the body of a task plan from an issue: the "#   TASK:" heading from the
-    issue title plus the issue body, and the issue title and body from a task plan  */
-export const issueBody = (title: string, text: string | null | undefined): string => {
+/*  the hidden "Modified" marker of an issue body (as the update time of an issue also
+    changes on any comment or label change): the timestamp (verbatim in the local time of
+    its writer, like the ones of the attachments it is compared with), and the digest of the
+    issue title and body it belongs to, so changes made outside of ASE are recognized  */
+const MODIFIED_RE = /^<!-- ase:modified (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ([0-9a-f]{16}) -->$/gm
+const bodyDigest  = (title: string, body: string): string =>
+    createHash("sha256").update(`${title.trim()}\n${body.trim()}`).digest("hex").slice(0, 16)
+
+/*  split an issue body into the plain body and its (last) "Modified" marker, which
+    is not necessarily at the end, as humans can append text to the issue body  */
+const splitBody = (text: string | null | undefined): { body: string, modified?: string, digest?: string } => {
     const body = (text ?? "").replace(/\r\n/g, "\n").replace(/\n+$/, "")
+    const m    = Array.from(body.matchAll(MODIFIED_RE)).at(-1)
+    if (m === undefined)
+        return { body }
+    const before = body.slice(0, m.index).replace(/\n+$/, "")
+    const after  = body.slice(m.index + m[0].length).replace(/^\n+/, "")
+    return { body: [ before, after ].filter((part) => part !== "").join("\n\n"), modified: m[1], digest: m[2] }
+}
+
+/*  derive the "Modified" key of a task plan from an issue: the timestamp of its marker, else
+    (without a marker or once changed outside of ASE) the update time of the issue  */
+export const issueModified = (title: string, text: string | null | undefined, updated: string): string => {
+    const { body, modified, digest } = splitBody(text)
+    return modified !== undefined && digest === bodyDigest(title, body) ? modified : stamp(updated)
+}
+
+/*  derive the body of a task plan from an issue: the "#   TASK:" heading from the issue
+    title plus the issue body (without its "Modified" marker), and the issue title and
+    body (with its "Modified" marker) from a task plan  */
+export const issueBody = (title: string, text: string | null | undefined): string => {
+    const { body } = splitBody(text)
     return `#   TASK: ${title}\n` + (body !== "" ? `\n${body}\n` : "")
 }
-export const planIssue = (taskId: string, plan: API.TaskPlan): { title: string, body: string } => ({
-    title: TaskFormat.taskTitle(plan.body) || taskId,
-    body:  plan.body.replace(/^#[ \t]+TASK:.*(?:\n|$)/m, "").replace(/^\n+/, "").replace(/\n+$/, "")
-})
+export const planIssue = (taskId: string, plan: API.TaskPlan): { title: string, body: string } => {
+    const title    = TaskFormat.taskTitle(plan.body) || taskId
+    const body     = plan.body.replace(/^#[ \t]+TASK:.*(?:\n|$)/m, "").replace(/^\n+/, "").replace(/\n+$/, "")
+    const modified = plan.header.Modified
+    if (typeof modified !== "string" || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(modified))
+        return { title, body }
+    const marker = `<!-- ase:modified ${modified} ${bodyDigest(title, body)} -->`
+    return { title, body: body !== "" ? `${body}\n\n${marker}` : marker }
+}
 
 /*  whether an attachment is embedded as-is (Markdown) instead of as fenced code block  */
 const isMarkdown = (type: string | undefined): boolean => /^text\/markdown\b/i.test(type ?? "")

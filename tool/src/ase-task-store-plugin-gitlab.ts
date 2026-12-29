@@ -100,9 +100,10 @@ const live = (issue: Issue): boolean =>
     description, "Status" onto the issue state refined by an "ase:Status:<state>"
     label, "Tags" onto labels, "Assignee" onto the assignee, "Phase" onto the milestone,
     "After" onto the "is blocked by" issue links (else an "ase:After:<ids>" label),
-    "Created"/"Modified" onto the issue timestamps, any other key (including "Group",
-    as GitLab has no parent issues) onto "ase:<key>:<value>" labels, and the attachments
-    onto the issue notes  */
+    "Created" onto the issue creation time, "Modified" onto a hidden marker in the issue
+    description (else the issue update time), any other key (including "Group", as GitLab
+    has no parent issues) onto "ase:<key>:<value>" labels, and the attachments onto the
+    issue notes  */
 class GitLabTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<string> implements API.TaskStoragePlugin {
     readonly name = "gitlab"
     private token:      string
@@ -330,7 +331,7 @@ class GitLabTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<string> 
             Type:     TaskFormat.TASK_TYPE,
             Id:       idOf(scheme, issue.iid),
             Created:  stamp(issue.created_at),
-            Modified: stamp(issue.updated_at)
+            Modified: TaskIssues.issueModified(issue.title, issue.description, issue.updated_at)
         }
         if (issue.milestone !== undefined && issue.milestone !== null)
             header.Phase = issue.milestone.title

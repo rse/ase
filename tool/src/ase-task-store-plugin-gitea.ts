@@ -103,8 +103,9 @@ const inRepo = (loc: Repo, issue: Issue): boolean =>
     the title maps onto the issue title (and the "#   TASK:" heading), the body onto
     the issue body, "Status" onto the issue state refined by an "ase:Status:<state>"
     label, "Tags" onto labels, "Assignee" onto the assignee, "Phase" onto the milestone,
-    "After" onto the dependencies (the blocking issues), "Created"/"Modified" onto the
-    issue timestamps, any other key (including "Group", as Gitea has no parent issues)
+    "After" onto the dependencies (the blocking issues), "Created" onto the issue
+    creation time, "Modified" onto a hidden marker in the issue body (else the issue
+    update time), any other key (including "Group", as Gitea has no parent issues)
     onto "ase:<key>:<value>" labels, and the attachments onto the issue comments  */
 class GiteaTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<Repo> implements API.TaskStoragePlugin {
     readonly name = "gitea"
@@ -348,7 +349,7 @@ class GiteaTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<Repo> imp
             Type:     TaskFormat.TASK_TYPE,
             Id:       idOf(scheme, issue.number),
             Created:  stamp(issue.created_at),
-            Modified: stamp(issue.updated_at)
+            Modified: TaskIssues.issueModified(issue.title, issue.body, issue.updated_at)
         }
         if (issue.milestone !== undefined && issue.milestone !== null)
             header.Phase = issue.milestone.title

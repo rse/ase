@@ -117,9 +117,10 @@ const inRepo = (loc: Repo, issue: Issue): boolean => {
     the issue title (and the "#   TASK:" heading), the body onto the issue body,
     "Status" onto the issue state refined by an "ase:Status:<state>" label, "Tags"
     onto labels, "Assignee" onto the assignee, "Phase" onto the milestone, "Group"
-    onto the parent issue, "After" onto the blocking issues, "Created"/"Modified"
-    onto the issue timestamps, any other key onto "ase:<key>:<value>" labels, and
-    the attachments onto the issue comments (where "Group" and "After" fall back
+    onto the parent issue, "After" onto the blocking issues, "Created" onto the
+    issue creation time, "Modified" onto a hidden marker in the issue body (else the
+    issue update time), any other key onto "ase:<key>:<value>" labels, and the
+    attachments onto the issue comments (where "Group" and "After" fall back
     onto "ase:Group:<id>" resp. "ase:After:<ids>" labels on instances without
     sub-issues resp. issue dependencies, and for "Group" of an explicit epic)  */
 class GitHubTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<Repo> implements API.TaskStoragePlugin {
@@ -324,7 +325,7 @@ class GitHubTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<Repo> im
             Type:     TaskFormat.TASK_TYPE,
             Id:       idOf(scheme, issue.number),
             Created:  stamp(issue.created_at),
-            Modified: stamp(issue.updated_at)
+            Modified: TaskIssues.issueModified(issue.title, issue.body, issue.updated_at)
         }
         const parent = parentOf(loc, issue)
         if (parent !== null)

@@ -1820,12 +1820,26 @@ plan cannot be renamed. The task plans map onto the issues as follows:
 | `Group`                      | parent issue (sub-issues), else the label `ase:Group:`*id*       |
 | `After`                      | blocking issues ("blocked by" dependencies), else the label      |
 |                              | `ase:After:`*ids* (space-separated)                              |
-| `Created`, `Modified`        | creation and update time (read-only)                             |
+| `Created`                    | creation time (read-only)                                        |
+| `Modified`                   | hidden marker in the issue body, else the update time            |
 | any other key                | label `ase:`*key*`:`*value* (removed from the repository once    |
 |                              | unused)                                                          |
 | attachments                  | comments (with a hidden metadata header, the data fenced unless  |
 |                              | Markdown), where any other comment reads as a `text/markdown`    |
 |                              | attachment                                                       |
+
+As the update time of an issue also changes on every comment and label
+change, `Modified` is carried by the hidden marker `<!-- ase:modified`
+*timestamp* *digest* `-->` in the issue body, which is not part of the
+task plan. The digest covers the issue title and body: once they are
+changed outside of the plugin (or if the issue has no marker yet),
+`Modified` is the update time of the issue, until the next save of the
+task plan. The timestamp is kept verbatim in the local time of its
+writer, like the ones of the attachments it is compared with, while
+`Created` and the update time are converted into the local time of the
+reader. Hence, across time zones, `Modified` can be earlier than
+`Created` or lie in the future. The `gitlab` and `gitea` plugins do the
+same.
 
 A `Group` or `After` value has to reference an existing task plan of
 the same repository. On a GitHub instance lacking sub-issues resp.
@@ -1892,7 +1906,8 @@ task plans map onto the issues as follows:
 | `Phase`                      | milestone (created on demand as project milestone)               |
 | `After`                      | "is blocked by" issue links (tier *Premium*), else the label     |
 |                              | `ase:After:`*ids* (space-separated)                              |
-| `Created`, `Modified`        | creation and update time (read-only)                             |
+| `Created`                    | creation time (read-only)                                        |
+| `Modified`                   | hidden marker in the issue description, else the update time     |
 | any other key (incl. `Group`)| label `ase:`*key*`:`*value* (removed from the project once       |
 |                              | unused), as GitLab has no parent issues                          |
 | attachments                  | notes (with a hidden metadata header, the data fenced unless     |
@@ -1955,7 +1970,8 @@ renamed. The task plans map onto the issues as follows:
 | `Assignee`                   | assignee, if assignable, else the label `ase:Assignee:`*name*    |
 | `Phase`                      | milestone (created on demand)                                    |
 | `After`                      | dependencies (the blocking issues)                               |
-| `Created`, `Modified`        | creation and update time (read-only)                             |
+| `Created`                    | creation time (read-only)                                        |
+| `Modified`                   | hidden marker in the issue body, else the update time            |
 | any other key (incl. `Group`)| label `ase:`*key*`:`*value* (removed from the repository once    |
 |                              | unused), as Gitea has no parent issues                           |
 | attachments                  | comments (with a hidden metadata header, the data fenced unless  |

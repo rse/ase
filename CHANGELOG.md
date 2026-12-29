@@ -52,6 +52,11 @@ ChangeLog
     The thumbnail of a pasted image no longer ends at "no preview" if the image is still being
     written, as the temporary file Claude Code writes first is now ignored.
 
+-   BUGFIX [code, docs]: Stable `Modified` of Task Plans in Issue Trackers
+    With the GitHub, GitLab, and Gitea task stores, `Modified` of a task plan no longer changes on
+    every comment or label change, which let its attachments look outdated at once. It is now kept in
+    a hidden marker of the issue body, with the update time of the issue as the fallback.
+
 -   UPDATE [docs, infr]: Upgraded NPM Dependencies
     Upgraded `diff` to 10.0.1 and `@fontsource/dejavu-mono` to 6.0.0 in `tool/`, plus minor or
     patch updates of further dependencies in `tool/` and `pages/`.
