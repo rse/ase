@@ -15,7 +15,8 @@
     the task band ("ase-mods-task-edit.ts"), the image and diagram
     rendering ("ase-mods-render-image.ts"), the thumbnail rendering
     ("ase-mods-render-thumbnail.ts"), the table rendering
-    ("ase-mods-render-table.ts"), the reference rendering
+    ("ase-mods-render-table.ts"), the box rendering
+    ("ase-mods-render-box.ts"), the reference rendering
     ("ase-mods-render-refs.ts"), the cache controller
     ("ase-mods-cache.ts"), the turn adjusting ("ase-mods-turn-adjust.ts"),
     and the skill check ("ase-mods-skill-check.ts").
@@ -36,6 +37,7 @@ import { modTaskEdit, TOOL }  from "./ase-mods-task-edit"
 import { modRenderImage, TOOL as IMAGE, DIAGRAM, graphics } from "./ase-mods-render-image"
 import { modRenderThumbnail } from "./ase-mods-render-thumbnail"
 import { modRenderTable }     from "./ase-mods-render-table"
+import { modRenderBox }       from "./ase-mods-render-box"
 import { modRenderRefs, type Opener } from "./ase-mods-render-refs"
 import { modCacheControl, type Controller, COMMAND as CACHE } from "./ase-mods-cache"
 import { modTurnAdjust }      from "./ase-mods-turn-adjust"
@@ -157,6 +159,7 @@ export const register: Register = (on, options) => {
     const image    = modRenderImage()
     const thumb    = modRenderThumbnail()
     const table    = modRenderTable()
+    const box      = modRenderBox()
     const refs     = modRenderRefs()
     const cache    = modCacheControl()
     const adjust   = modTurnAdjust()
@@ -645,8 +648,10 @@ export const register: Register = (on, options) => {
         table the engine draws vertically for a too narrow terminal, or links
         resp. references to link (terminal only), where the chain beneath runs,
         although its drawing is replaced by us (but this at least silences a
-        warning in the debug output of Claude Code)  */
-    on("ui.render", { component: "AssistantMessage", surface: "terminal" }, async ($, e, next) => {
+        warning in the debug output of Claude Code), all with the boxes of the
+        replies fitted into the terminal  */
+    on("ui.render", { component: "AssistantMessage", surface: "terminal" }, async ($, reply, next) => {
+        const e          = box.fit(reply)
         const drawn      = await next(e)
         const ui         = $.ui.resolve(e)
         const invalidate = () => $.ui.invalidate("ui.render")
