@@ -32,6 +32,10 @@ ChangeLog
     A click or tap on a web link in a chat of the web task board now opens it in a new tab of the
     browser, instead of the agent tool opening it on the machine it runs on.
 
+-   IMPROVEMENT [code]: Single Preview of Pasted Images in the Chats of the Web Task Board
+    An image pasted into a chat of the web task board is now previewed only once, by ASE, as the
+    additional thumbnails of Claude Code are off by default (`CLAUDE_CODE_IMAGE_THUMBNAILS=0`).
+
 -   BUGFIX [code]: Agent Change Sets of Projects Ignoring `.ase`
     Agents can now commit, stage, and attach the change sets of projects whose `.gitignore` lists
     `.ase`, where `git add` failed before.

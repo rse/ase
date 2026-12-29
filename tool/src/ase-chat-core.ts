@@ -443,7 +443,8 @@ export const chatKey = (tool: Tool, session: string): string =>
     the chat on a light background, with its voice dictation (see "chatVoice"), by default in the tap
     mode (where a Space in an empty prompt starts, and another one stops and sends it), and
     identified as Ghostty, which its emulator is built on (so the inline images of ASE use the Kitty
-    Graphics Protocol, which the emulator renders)  */
+    Graphics Protocol, which the emulator renders), with the own image thumbnails of Claude off by
+    default (as ASE shows the ones of the pasted images)  */
 const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows: number): Promise<PtySpec> => {
     const { cli, args, cwd, env } = await chatPrepare(opts)
 
@@ -462,7 +463,7 @@ const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows:
         file: cli,
         args: [ ...args, ...(opts.tool === "claude" ? [ "--settings", JSON.stringify(settings) ] : []) ],
         cwd,
-        env:  { ...ptyTermEnv(env), TERM_PROGRAM: "ghostty" },
+        env:  { CLAUDE_CODE_IMAGE_THUMBNAILS: "0", ...ptyTermEnv(env), TERM_PROGRAM: "ghostty" },
         cols,
         rows,
         idle: parseIdle(String(cfg.get("agent.chat.idle")))
