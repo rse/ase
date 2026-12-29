@@ -503,11 +503,11 @@ class GiteaTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<Repo> imp
             if (op.op === "delete")
                 await this.call(loc, this.gt.repos.issueDeleteComment(loc.owner, loc.repo, comments[op.index].id))
             else if (op.op === "create")
-                await this.call(loc, this.gt.repos.issueCreateComment(loc.owner, loc.repo, issue.number,
-                    { body: TaskIssues.attachmentComment(op.attachment) }))
+                await TaskIssues.writeComment(op.attachment, "Gitea", statusOf, (body) =>
+                    this.call(loc, this.gt.repos.issueCreateComment(loc.owner, loc.repo, issue.number, { body })))
             else
-                await this.call(loc, this.gt.repos.issueEditComment(loc.owner, loc.repo, comments[op.index].id,
-                    { body: TaskIssues.attachmentComment(op.attachment) }))
+                await TaskIssues.writeComment(op.attachment, "Gitea", statusOf, (body) =>
+                    this.call(loc, this.gt.repos.issueEditComment(loc.owner, loc.repo, comments[op.index].id, { body })))
         }
     }
 

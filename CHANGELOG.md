@@ -67,6 +67,11 @@ ChangeLog
     GitHub, GitLab, or Gitea task store while the task id scheme is still, e.g., `slug`. The error
     message on such a rejected task id scheme now names this command.
 
+-   BUGFIX [code, docs]: Clear Refusal of Too Large Attachments in Issue Trackers
+    With the GitHub task store, an attachment exceeding the 262144 bytes of an issue comment is now
+    refused before any upload, naming its encoded size and this limit. With the GitLab and Gitea
+    task stores, a refusal is no longer retried. The ASE-native task store is unaffected.
+
 -   UPDATE [docs, infr]: Upgraded NPM Dependencies
     Upgraded `diff` to 10.0.1 and `@fontsource/dejavu-mono` to 6.0.0 in `tool/`, plus minor or
     patch updates of further dependencies in `tool/` and `pages/`.

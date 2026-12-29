@@ -537,9 +537,9 @@ export class Task {
         retrying (with a growing delay, on a freshly loaded plan) on a failure, especially on a
         concurrent change of the task (HTTP 412), so <op> has to (re)compute all its results,
         where <rejected> is called whenever a save was surely not done (on HTTP 412), unlike
-        on other failures (e.g. a lost response), where the save might have been done,
-        and <usage> is passed through (retrying a booking on HTTP 412 only, as a retried
-        booking whose save might have been done would be booked twice)  */
+        on other failures (e.g. a lost response), where the save might have been done, a too
+        large plan (HTTP 413) is never retried, and <usage> is passed through (retrying a booking
+        on HTTP 412 only, as one whose save might have been done would be booked twice)  */
     static async updateRetry (log: Log, id: string,
         op: (plan: API.TaskPlan, lifecycle: TaskFormat.TaskLifecycle) => boolean,
         rejected?: () => void, usage = false): Promise<boolean> {
@@ -550,7 +550,7 @@ export class Task {
             catch (err: unknown) {
                 if (err instanceof Core.Problem && err.status === 412)
                     rejected?.()
-                else if (usage)
+                else if (usage || (err instanceof Core.Problem && err.status === 413))
                     throw err
                 if (attempt >= 5)
                     throw err

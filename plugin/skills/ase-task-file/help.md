@@ -28,7 +28,10 @@ most 100 characters, and does not start with `.` or `-`, where a local
 file is stored under its base name with every run of other characters
 replaced by `-`. A file has at most 4 MiB, and all files of a task
 together take at most 8 MiB, where binary content is stored base64
-encoded (taking a third more). Adding a file of an existing name and
+encoded (taking a third more). With a GitHub task store, a file has at
+most 256 KiB as stored (including a small header), i.e., a binary file
+at most about 190 KB. With a GitLab task store, the limit is the one of
+the GitLab instance (1 MiB by default). Adding a file of an existing name and
 replacing, getting, or deleting a missing file fail. Replacing a file
 keeps its description and MIME type, unless given.
 

@@ -11,6 +11,7 @@ import type { LRUCache }   from "lru-cache"
 
 import type * as API       from "./ase-task-store-plugin-api.js"
 import * as TaskFormat     from "./ase-task-format.js"
+import { problem }         from "./ase-task-store-core.js"
 
 /*  the common parts of the storage plugins persisting the task plans as the issues
     of an issue tracker (GitHub, GitLab, Gitea): the task ids of the issue numbers, the
@@ -242,6 +243,23 @@ export const attachmentComment = (attachment: API.TaskAttachment): string => {
         }
     }
     return `<!-- ase:attachment\n${lines.join("\n")}\n-->\n${text}`
+}
+
+/*  write the comment of an attachment, mapping its refusal as too large onto a "413" problem,
+    for a service whose size limit is unknown upfront (as it depends on the instance)  */
+export const writeComment = async (attachment: API.TaskAttachment, service: string,
+    statusOf: (err: unknown) => number | undefined, write: (body: string) => Promise<unknown>): Promise<void> => {
+    const body = attachmentComment(attachment)
+    try {
+        await write(body)
+    }
+    catch (err: unknown) {
+        const reason = err instanceof Error ? err.message : String(err)
+        if (statusOf(err) !== 413 && !(statusOf(err) === 400 && /\bis too long\b/.test(reason)))
+            throw err
+        throw problem(413, `attachment of type "${attachment.Type}" takes ${Buffer.byteLength(body)} bytes as a ${service} ` +
+            `issue comment (including its encoding) and was refused as too large: ${reason.slice(0, 200)}`)
+    }
 }
 
 /*  an operation synchronizing the comments of an issue with the attachments of a

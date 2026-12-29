@@ -492,9 +492,11 @@ class GitLabTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<string> 
             if (op.op === "delete")
                 await this.notes.remove(path, issue.iid, notes[op.index].id)
             else if (op.op === "create")
-                await this.notes.create(path, issue.iid, TaskIssues.attachmentComment(op.attachment))
+                await TaskIssues.writeComment(op.attachment, "GitLab", statusOf, (body) =>
+                    this.notes.create(path, issue.iid, body))
             else
-                await this.notes.edit(path, issue.iid, notes[op.index].id, { body: TaskIssues.attachmentComment(op.attachment) })
+                await TaskIssues.writeComment(op.attachment, "GitLab", statusOf, (body) =>
+                    this.notes.edit(path, issue.iid, notes[op.index].id, { body }))
         }
     }
 

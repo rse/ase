@@ -284,7 +284,8 @@ CONVENTIONS
 - **Request bodies**: JSON, sent with `Content-Type: application/json`.
   A malformed body is rejected with `400`, a body of more than 32 MiB
   (twice the maximum task plan size of 16 MiB, as JSON escapes the plan
-  text) with `413`.
+  text) with `413`, as is an attachment too large for the storage plugin
+  (the `github`, `gitlab`, and `gitea` ones only, see below).
 
 - **Response bodies**: JSON (`application/json`) for successful
   responses, *problem details* (`application/problem+json`, RFC 9457)
@@ -1662,7 +1663,9 @@ export type TaskStorageContext = {
     already validated by the server against "[A-Za-z0-9_-]+", and
     every method throws on an infrastructure error only (which the
     server maps onto a "500" response) -- the "not found", "conflict",
-    and "already exists" cases are expressed through the return values  */
+    and "already exists" cases are expressed through the return values,
+    and only a built-in plugin can also throw a problem with its own
+    status (e.g. "413" for a too large attachment)  */
 export interface TaskStoragePlugin {
     /*  the plugin name, for diagnostics  */
     readonly name: string
@@ -1841,6 +1844,11 @@ reader. Hence, across time zones, `Modified` can be earlier than
 `Created` or lie in the future. The `gitlab` and `gitea` plugins do the
 same.
 
+GitHub limits a comment to 262144 bytes (in UTF-8), including the hidden
+metadata header and the base64 encoding of binary content. A save which
+would have to write a larger comment is rejected with `413` before any
+modification of the issue.
+
 A `Group` or `After` value has to reference an existing task plan of
 the same repository. On a GitHub instance lacking sub-issues resp.
 issue dependencies (like the GitHub Enterprise Server versions before
@@ -1923,6 +1931,11 @@ last poll, conditionally through the entity tag of the last poll (on
 GitLab, a `304` answer still counts against the rate limit), and
 reports them through its `watch` method, so they are delivered as
 events. Issues deleted on GitLab itself are not reported.
+
+GitLab limits a note to 1 MiB by default. As this limit depends on the
+instance, it is not checked upfront, but a note refused by GitLab as too
+large fails the save with `413`. The `gitea` plugin does the same, as
+Gitea has no limit itself, but a reverse proxy in front of it can have one.
 
 GITEA STORAGE PLUGIN
 --------------------

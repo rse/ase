@@ -13,6 +13,7 @@ import PQueue                  from "p-queue"
 import type * as API           from "./ase-task-store-plugin-api.js"
 import * as TaskFormat         from "./ase-task-format.js"
 import * as TaskIssues         from "./ase-task-store-issues.js"
+import { problem }             from "./ase-task-store-core.js"
 
 /*  the options of the GitHub storage plugin: the web URL of the GitHub instance (default:
     "https://github.com", else e.g. the one of a GitHub Enterprise Server), the access
@@ -68,6 +69,10 @@ const { LABEL_PROJECT, LABEL_DELETED, LABEL_KEY_RE, idOf, numberOf, stamp } = Ta
     issues where the GitHub instance lacks sub-issues resp. issue dependencies (like
     older GitHub Enterprise Server versions), the latter's task ids separated by spaces  */
 const LABEL_RELATION_RE = /^ase:(Group|After):(.*)$/
+
+/*  the maximum size of an issue comment in UTF-8 bytes, as enforced by GitHub (although its
+    error message claims "65536 characters", i.e., the number of 4-byte characters)  */
+const COMMENT_MAX = 256 * 1024
 
 /*  the REST API base URL of the web URL of a GitHub instance: GitHub itself,
     GitHub Enterprise Cloud with data residency ("<sub>.ghe.com"), or GitHub
@@ -506,6 +511,22 @@ class GitHubTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<Repo> im
         return native
     }
 
+    /*  refuse attachments whose comments would have to be written, but exceed the maximum
+        size of GitHub (fetching the existing comments only if there is any such candidate)  */
+    private async checkComments (loc: Repo, issue: Issue | null, attachments: API.TaskAttachment[]): Promise<void> {
+        const sizeOf = (attachment: API.TaskAttachment): number =>
+            Buffer.byteLength(TaskIssues.attachmentComment(attachment))
+        if (!attachments.some((attachment) => sizeOf(attachment) > COMMENT_MAX))
+            return
+        const comments = issue !== null ? await this.comments(loc, issue) : []
+        for (const op of TaskIssues.attachmentSync(comments.map((comment) => this.attachment(comment)), attachments)) {
+            const size = op.op !== "delete" ? sizeOf(op.attachment) : 0
+            if (op.op !== "delete" && size > COMMENT_MAX)
+                throw problem(413, `attachment of type "${op.attachment.Type}" takes ${size} bytes as a GitHub issue comment ` +
+                    `(including its encoding), exceeding the maximum of ${COMMENT_MAX} bytes`)
+        }
+    }
+
     /*  synchronize the comments with the attachments, touching changed ones only
         (see the common issue tracker parts)  */
     private async syncComments (loc: Repo, issue: Issue, attachments: API.TaskAttachment[]): Promise<void> {
@@ -604,8 +625,8 @@ class GitHubTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<Repo> im
 
     /*  create or update the issue of a task plan: all references are resolved
         upfront, a new task can only be the next issue number, and the issue itself
-        is updated last, so its update time covers the relation and comment changes,
-        where an expected revision is checked before any modification  */
+        is updated last, so its update time covers the relation and comment changes, where
+        an expected revision and the attachment sizes are checked before any modification  */
     async taskSave (prjId: string, taskId: string, plan: API.TaskPlan, revision?: string): Promise<API.TaskWriteResult> {
         const { loc, lifecycle, scheme } = await this.context(prjId)
         const number = numberOf(scheme, taskId)
@@ -614,6 +635,7 @@ class GitHubTaskStoragePlugin extends TaskIssues.IssueTaskStoragePlugin<Repo> im
         let issue    = await this.fetch(loc, number)
         if (revision !== undefined && issue?.updated_at !== revision)
             return "changed"
+        await this.checkComments(loc, issue, plan.attachment)
         const result: API.WriteResult = issue !== null ? "updated" : "created"
         const group  = plan.header.Group
         const epic   = group === taskId

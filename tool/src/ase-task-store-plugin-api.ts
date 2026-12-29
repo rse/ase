@@ -68,7 +68,8 @@ export type TaskStorageContext = {
     "[A-Za-z0-9#][A-Za-z0-9#_-]*" (task ids), and every method throws on an infrastructure
     error only (which the server maps onto a "500" response) -- the "not
     found", "conflict", and "already exists" cases are expressed through
-    the return values  */
+    the return values, and only a built-in plugin can also throw a problem
+    with its own status (e.g. "413" for a too large attachment)  */
 export interface TaskStoragePlugin {
     /*  the plugin name, for diagnostics  */
     readonly name: string

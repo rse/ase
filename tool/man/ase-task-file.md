@@ -55,7 +55,10 @@ A text file (UTF-8 without control characters except tab and newline)
 is stored verbatim, any other file as base64, taking a third more. A
 file has at most 4 MiB, and all files of a task together take at most
 8 MiB as stored, as every operation on a task transports its entire
-plan with all its files.
+plan with all its files. With a GitHub task store, a file has at most
+256 KiB as stored (including a small header), i.e., a binary file at
+most about 190 KB, and a larger one is refused. With a GitLab task
+store, the limit is the one of the GitLab instance (1 MiB by default).
 
 ## OPTIONS
 
