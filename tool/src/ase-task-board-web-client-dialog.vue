@@ -78,9 +78,14 @@
                           (resp. absent in the task viewer), like in the footer of the terminal board  -->
                     <div v-if="(actionNote !== null && !actionFoot) || actionError !== null" class="dnote">{{ actionError !== null ? `⚠ ${actionError}` : actionNote }}</div>
 
-                    <iframe v-show="editing === null && !sketching && !filesTabbed" id="plan" ref="planEl" title="task plan"
-                        sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"
-                        :srcdoc="planDoc" @load="restorePlanScroll"></iframe>
+                    <!--  the document of the selected tab, below a layer taking the fingers on an embedded image (on touch
+                          devices only), as Safari calls no listeners within a frame without scripts  -->
+                    <div v-show="editing === null && !sketching && !filesTabbed" class="dplan">
+                        <iframe id="plan" ref="planEl" title="task plan"
+                            sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"
+                            :srcdoc="planDoc" @load="restorePlanScroll"></iframe>
+                        <div v-if="imageLoad > 0" :key="imageLoad" ref="fingersEl" class="dfingers"></div>
+                    </div>
                     <div v-show="editing !== null" id="editor" ref="editorEl"></div>
 
                     <!--  the files of the task on their tab, with their actions (instead of the
@@ -137,7 +142,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue"
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from "vue"
 import TaskTitle from "./ase-task-board-web-client-title.vue"
 import Chat from "./ase-task-board-web-client-chat.vue"
 import Files from "./ase-task-board-web-client-files.vue"
@@ -376,49 +381,93 @@ const bindKeys = () => {
     })
 }
 
-/*  zoom the embedded image of an attachment tab with the mouse wheel, keeping
-    the point under the pointer in place, and pan it by dragging, as in the graph
-    (not for several images, like the pages of a sketch, as the wheel scrolls them)  */
-const bindImageZoom = () => {
+/*  zoom the embedded image of an attachment tab with the mouse wheel (or two fingers), keeping
+    the point under the pointer in place, and pan it by dragging, as in the graph (not for
+    several images, like the pages of a sketch, as the wheel resp. a finger scrolls them)  */
+const imageLoad     = ref(0)
+const fingersEl     = ref<HTMLElement | null>(null)
+let   imageLoads    = 0
+const bindImageZoom = async () => {
     const doc  = planEl.value?.contentDocument
     const imgs = doc?.querySelectorAll<HTMLImageElement>(".embedding img")
     const img  = imgs?.length === 1 ? imgs[0] : undefined
     const view = doc?.scrollingElement
+    imageLoad.value = img !== undefined ? ++imageLoads : 0
     if (img === undefined || view === null || view === undefined)
         return
+    await nextTick()
     let scale = 1
     let base  = 0
+    let pinch = 0
     let drag: { x: number, y: number, left: number, top: number } | null = null
-    img.addEventListener("wheel", (ev) => {
-        ev.preventDefault()
+    const pointers = new Map<number, { x: number, y: number }>()
+    const zoomBy   = (factor: number, x: number, y: number) => {
         if (base === 0)
             base = img.getBoundingClientRect().width
-        const delta = ev.deltaY * (ev.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : ev.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 400 : 1)
-        const old   = img.getBoundingClientRect()
-        const rx    = (ev.clientX - old.left) / old.width
-        const ry    = (ev.clientY - old.top)  / old.height
-        scale = Math.min(16, Math.max(0.1, scale * Math.exp(-delta * 0.002)))
+        const old = img.getBoundingClientRect()
+        const rx  = (x - old.left) / old.width
+        const ry  = (y - old.top)  / old.height
+        scale = Math.min(16, Math.max(0.1, scale * factor))
         img.style.maxWidth = "none"
         img.style.width    = `${base * scale}px`
         const now = img.getBoundingClientRect()
-        view.scrollLeft += now.left + rx * now.width  - ev.clientX
-        view.scrollTop  += now.top  + ry * now.height - ev.clientY
-    }, { passive: false })
-    img.addEventListener("pointerdown", (ev) => {
-        if (ev.button !== 0)
-            return
-        ev.preventDefault()
-        img.setPointerCapture(ev.pointerId)
-        drag = { x: ev.clientX, y: ev.clientY, left: view.scrollLeft, top: view.scrollTop }
-    })
-    img.addEventListener("pointermove", (ev) => {
-        if (drag === null)
-            return
-        view.scrollLeft = drag.left - (ev.clientX - drag.x)
-        view.scrollTop  = drag.top  - (ev.clientY - drag.y)
-    })
-    img.addEventListener("pointerup",     () => { drag = null })
-    img.addEventListener("pointercancel", () => { drag = null })
+        view.scrollLeft += now.left + rx * now.width  - x
+        view.scrollTop  += now.top  + ry * now.height - y
+    }
+    for (const el of [ img, fingersEl.value ]) {
+        if (el === null)
+            continue
+
+        /*  the position within the document, whose origin is the one of the layer, too  */
+        const at = (ev: MouseEvent) => {
+            const origin = el === img ? { left: 0, top: 0 } : el.getBoundingClientRect()
+            return { x: ev.clientX - origin.left, y: ev.clientY - origin.top }
+        }
+        el.addEventListener("wheel", (ev) => {
+            ev.preventDefault()
+            const delta = ev.deltaY * (ev.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : ev.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 400 : 1)
+            const { x, y } = at(ev)
+            zoomBy(Math.exp(-delta * 0.002), x, y)
+        }, { passive: false })
+
+        /*  keep Safari from zooming the page, too  */
+        for (const type of [ "gesturestart", "gesturechange", "gestureend" ])
+            el.addEventListener(type, (ev) => { ev.preventDefault() })
+        el.addEventListener("pointerdown", (ev) => {
+            if (ev.button !== 0)
+                return
+            ev.preventDefault()
+            el.setPointerCapture(ev.pointerId)
+            if (ev.isPrimary)
+                pointers.clear()
+            pointers.set(ev.pointerId, at(ev))
+            pinch = 0
+            drag  = pointers.size === 1 ? { ...at(ev), left: view.scrollLeft, top: view.scrollTop } : null
+        })
+        el.addEventListener("pointermove", (ev) => {
+            const { x, y } = at(ev)
+            if (pointers.has(ev.pointerId))
+                pointers.set(ev.pointerId, { x, y })
+            if (pointers.size === 2) {
+                const [ a, b ] = [ ...pointers.values() ]
+                const dist     = Math.hypot(a.x - b.x, a.y - b.y)
+                if (pinch > 0 && dist > 0)
+                    zoomBy(dist / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2)
+                pinch = dist
+            }
+            else if (drag !== null) {
+                view.scrollLeft = drag.left - (x - drag.x)
+                view.scrollTop  = drag.top  - (y - drag.y)
+            }
+        })
+        const end = (ev: PointerEvent) => {
+            pointers.delete(ev.pointerId)
+            drag  = null
+            pinch = 0
+        }
+        el.addEventListener("pointerup",     end)
+        el.addEventListener("pointercancel", end)
+    }
 }
 </script>
 
