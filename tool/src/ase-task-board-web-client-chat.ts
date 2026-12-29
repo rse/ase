@@ -14,7 +14,7 @@ import {
 import { chatButtons, chatButtonSend }          from "./ase-chat-buttons"
 import type { ChatButton, ChatVoiceKey }        from "./ase-chat-buttons"
 import {
-    chatRecording, chatPrompt, chatPromptShown, chatHold, chatDictationNote, ChatKept, CHAT_STOP_INPUT,
+    chatRecording, chatPrompt, chatPromptShown, promptIndex, chatHold, chatDictationNote, ChatKept, CHAT_STOP_INPUT,
     CHAT_DICTATION_MS, CHAT_SPACE_MS, CHAT_DICTATION_FAILED, CHAT_DICTATION_REFUSED, CHAT_DICTATION_HIDDEN
 }                                               from "./ase-chat-dictation"
 import type { ChatPrompt, ChatVoiceMode }       from "./ase-chat-dictation"
@@ -350,6 +350,12 @@ export const focusChat = (): void => {
     focuser?.()
 }
 
+/*  tell what a tap at a height of the attached chat (as a share of it) is for: a click for the agent tool (if
+    it takes the mouse) above its prompt, and the keys in its prompt, resp. both without a prompt, like in a dialog  */
+let tapper: ((height: number) => { click: boolean, keys: boolean }) | null = null
+export const chatTap = (height: number): { click: boolean, keys: boolean } =>
+    tapper?.(height) ?? { click: false, keys: true }
+
 /*  attach the terminal emulator in the element <root> to the chat <target>, started by
     the ASE service unless it runs already (as an ended one starts again when shown again),
     reporting its starting, its end, and its failures by <note>, following the color theme of the
@@ -527,6 +533,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
         const queried: ("da1" | "da2")[] = []
         let   blurred = false
         let   live    = true
+        let   rowsOf  = (): string[] => []
         const reporting: PtyTransport = {
             ...transport,
             connect: (options) => transport.connect({
@@ -627,7 +634,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                 const wasm = Object.create(core) as typeof core
                 wasm.renderUpdate = (handle) => {
                     core.renderUpdate(handle)
-                    if (!live || chatDictation.value === "none")
+                    if (!live)
                         return
                     const { restty_scrollbar_total: total, restty_scrollbar_len: len, restty_scrollbar_offset: offset } = core.exports
                     const rows = len?.(handle) ?? 0
@@ -637,6 +644,9 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                     const first = last - rows + 1
                     const row   = (i: number, cols = COLS_MAX + 1) =>
                         cols <= 0 ? "" : core.getSelectionText(handle, first + i, 0, first + i, cols - 1)
+                    rowsOf = () => Array.from({ length: rows }, (_, i) => row(i))
+                    if (chatDictation.value === "none")
+                        return
                     const x     = core.exports.restty_active_cursor_x?.(handle) ?? -1
                     const y     = core.exports.restty_active_cursor_y?.(handle) ?? -1
                     let prompt: ChatPrompt | null
@@ -682,6 +692,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
         restty.connectPty(`${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${state.url}`)
         return {
             dark, restty, transport,
+            rows: () => rowsOf(),
             stop: () => {
                 live = false
                 restty.destroy()
@@ -735,6 +746,16 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
         focus()
     focuser = focus
 
+    /*  the upper border of the prompt belongs to it, as a finger is not that exact  */
+    tapper = (height) => {
+        if (!current.restty.getMouseStatus().active)
+            return { click: false, keys: true }
+        const rows = current.rows()
+        const top  = promptIndex(rows)
+        const above = Math.floor(height * rows.length) < top - 1
+        return { click: top < 0 || above, keys: !above }
+    }
+
     /*  follow the color theme of the board, which is cycled by the board, resp. changed by the
         system for the theme "auto", by observing both, with the emulator started again in the
         other color theme (keeping the keys), as the colors of its output are mapped on their
@@ -760,7 +781,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
     return {
         detach: () => {
             if (focuser === focus)
-                focuser = null
+                focuser = tapper = null
             watcher.disconnect()
             scheme.removeEventListener("change", recolor)
             root.removeEventListener("keydown",  onVoiceKey, true)

@@ -48,7 +48,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onBeforeUnmount } from "vue"
 import {
-    chatAttach, chatFocused, chatEnded, chatDictation, chatHolding, chatVoice, chatVoiceName, chatPrompted, focusChat
+    chatAttach, chatFocused, chatEnded, chatDictation, chatHolding, chatVoice, chatVoiceName, chatPrompted, chatTap, focusChat
 } from "./ase-task-board-web-client-chat"
 import type { ChatAttached, ChatTarget } from "./ase-task-board-web-client-chat"
 import { surface } from "./ase-task-board-web-client-model"
@@ -233,28 +233,41 @@ const swipe = (ev: PointerEvent) => {
     }
 }
 
-/*  a tap (not a swipe) opens a link resp. clicks while hovering (leaving the focus, which the emulator
-    takes), else gives the chat the keys, at its end, as only a focus moved within a touch shows the
-    on-screen keyboard, without the mouse events emulated after it, as they would move the focus to the
-    canvas of the emulator, which the keyboard does not survive  */
+/*  a tap (not a swipe) opens a link, resp. clicks while hovering or where the agent tool takes clicks, and
+    gives the chat the keys where it takes them (see "chatTap"), at its end, as only a focus moved within a
+    touch shows the on-screen keyboard, without the mouse events emulated after it, as they would move the
+    focus to the canvas of the emulator, which the keyboard does not survive. A mere click hovers for a
+    moment before, as the agent tool draws some of its buttons only then, and leaves the focus as it was  */
+const CLICK_MS = 150
 const tapEnd = (ev: TouchEvent) => {
     if (!ev.cancelable || !(ev.target instanceof HTMLCanvasElement))
         return
     ev.preventDefault()
     if (swiped)
         return
+    const canvas = ev.target
     const before = document.activeElement
     const at     = ev.changedTouches[0]
-    const link   = onLink(ev.target, at, true)
-    if (hovered && !link)
-        for (const type of [ "pointermove", "pointerdown", "pointerup" ])
-            mouse(ev.target, type, at)
-    if (!link && !hovered)
-        focusChat()
-    else if (document.activeElement !== before && document.activeElement instanceof HTMLElement)
-        document.activeElement.blur()
-    if (hovered)
-        unhover(ev.target)
+    const link   = onLink(canvas, at, true)
+    const box    = canvas.getBoundingClientRect()
+    const tap    = link || hovered ? { click: !link, keys: false } : chatTap((at.clientY - box.top) / box.height)
+    const finish = () => {
+        if (tap.click)
+            for (const type of [ "pointerdown", "pointerup" ])
+                mouse(canvas, type, at)
+        if (tap.keys || (tap.click && chatEl.value?.contains(before)))
+            focusChat()
+        else if (document.activeElement !== before && document.activeElement instanceof HTMLElement)
+            document.activeElement.blur()
+        if (tap.click)
+            unhover(canvas)
+    }
+    if (tap.click)
+        mouse(canvas, "pointermove", at)
+    if (tap.click && !tap.keys)
+        setTimeout(finish, CLICK_MS)
+    else
+        finish()
 }
 
 /*  a finger outside the chat takes the keys from it (except into another text input), like a mouse,

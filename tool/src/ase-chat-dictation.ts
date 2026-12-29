@@ -39,7 +39,7 @@ const PROMPT_ROW    = /^[❯!](?:\s|$)/
 const PROMPT_COL    = 2
 
 /*  the index of the first row of the prompt in the rows of the screen (-1 for none, like in a dialog)  */
-const promptIndex = (rows: string[]): number =>
+export const promptIndex = (rows: string[]): number =>
     rows.findLastIndex((row, i) => i > 0 && PROMPT_ROW.test(row) && PROMPT_BORDER.test(rows[i - 1]))
 
 /*  whether the prompt is on the screen, as a dialog would take the key of the dictation as its answer  */

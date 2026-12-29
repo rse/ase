@@ -382,7 +382,9 @@ the browser (web board).
 On touch devices, a finger held still on the chat acts as the mouse
 pointer hovering there (like for the details of the grilling questions
 and answers), also while moving on. What it reveals stays until the next
-swipe or tap, where the tap is a mouse click.
+swipe or tap, where the tap is a mouse click. A tap above the prompt is
+always a mouse click (like for picking an answer), and only a tap on the
+prompt shows the on-screen keyboard.
 
 The button `◧` in the button bar places the chat beside the task plan
 in a wide task dialog, resp. the button `⬓` below it again, remembered
