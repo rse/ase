@@ -56,6 +56,10 @@ ChangeLog
     Upgraded `diff` to 10.0.1 and `@fontsource/dejavu-mono` to 6.0.0 in `tool/`, plus minor or
     patch updates of further dependencies in `tool/` and `pages/`.
 
+-   UPDATE [infr]: No Outdated `webdav` in Transitive NPM Dependencies
+    Upgraded `json-asty` to 1.4.0 in `tool/`, which replaces the unsupported `webdav` 4.11.5 by
+    5.12.1, and hence avoids its deprecation warning during the installation of ASE.
+
 2.2.2 (2026-12-23)
 ------------------
 
