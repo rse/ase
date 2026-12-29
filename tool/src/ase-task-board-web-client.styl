@@ -1010,6 +1010,47 @@ header .hnote
     input, textarea, #editor .cm-scroller
         font-size: 16px !important
 
+/*  on phones: one group of lanes per page in portrait (snapping, with the next one peeking in), and in
+    landscape the lanes of a group side by side below its name, over the full height, where a minimized
+    lane is a narrow column, and the cards of a grown lane in one resp. two columns  */
+@media (pointer: coarse) and (max-width: 599px)
+    #board:not(.grown)
+        scroll-snap-type: x mandatory
+        > .group
+            scroll-snap-align: start
+        > .group:not(.coll)
+            flex: 0 0 86%
+            min-width: 0
+    #board.grown .lane.grown .cards
+        grid-template-columns: minmax(0, 1fr)
+@media (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #board:not(.grown) > .group:not(.coll)
+        position: relative
+        flex: none
+        flex-direction: row
+        min-width: 0
+        padding-top: 30px
+        > .ghd
+            position: absolute
+            top: 0
+            left: 0
+            right: 0
+        > .lane
+            flex: 0 0 216px !important
+            min-width: 0
+            margin-top: 0
+            .grip
+                display: none
+        > .lane.min
+            flex-basis: 36px !important
+            .lhd
+                flex: 1
+                align-items: center
+                padding: 8px 4px
+                writing-mode: vertical-rl
+    #board.grown .lane.grown .cards
+        grid-template-columns: repeat(2, minmax(0, 1fr))
+
 /*  the agents, statistics, and graph views, the task dialog with its popups, and its chat  */
 @import "ase-task-board-web-client-views.styl"
 @import "ase-task-board-web-client-dialog.styl"

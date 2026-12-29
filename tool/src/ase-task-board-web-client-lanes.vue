@@ -121,6 +121,7 @@ const release = () => {
     if (press !== null && press.hold !== null)
         clearTimeout(press.hold)
     press = null
+    boardEl.value?.style.removeProperty("scroll-snap-type")
 }
 const lift = () => {
     if (press === null)
@@ -162,8 +163,11 @@ const pointerDown = (ev: PointerEvent, id: string, from: string, moves?: string[
     drag of a held finger once the page starts scrolling  */
 const pan = (ev: PointerEvent, from: { x: number, y: number }) => {
     press?.el.closest<HTMLElement>(".cards")?.scrollBy(0, from.y - ev.clientY)
-    if (!grown.value)
-        boardEl.value?.scrollBy(from.x - ev.clientX, 0)
+    if (!grown.value && boardEl.value !== null) {
+        /*  (without snapping while panning, as it would take back each small step, see "release")  */
+        boardEl.value.style.scrollSnapType = "none"
+        boardEl.value.scrollBy(from.x - ev.clientX, 0)
+    }
 }
 const pointerMove = (ev: PointerEvent) => {
     if (press === null || ev.pointerId !== press.pid)
