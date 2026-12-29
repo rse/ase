@@ -263,7 +263,8 @@ is one row. Its view pulldown menu has larger items, followed by the
 project, mode, and tasks. The chats use a smaller font. In portrait,
 the task lanes view shows one group per page, in landscape the lanes
 of a group side by side. The popups open at the top, and the
-statistics are stacked in one column.
+statistics are stacked in one column. A board chat stays above the
+on-screen keyboard, hiding the key hints.
 
 In the task dialog of the web board, `e` (or `✎` right of the tabs,
 on the task plan tab, then `✕` for leaving the editor) edits the task plan

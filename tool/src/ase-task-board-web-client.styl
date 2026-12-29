@@ -1051,6 +1051,17 @@ header .hnote
     #board.grown .lane.grown .cards
         grid-template-columns: repeat(2, minmax(0, 1fr))
 
+/*  on phones: the page follows the visual viewport while a text field is focused (like the task dialog,
+    see "followViewport"), so a board chat stays above the on-screen keyboard, where its focus hides the
+    info line, the key hints, and the idle status line  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #app
+        height: var(--dlg-height, 100dvh)
+        margin-top: var(--dlg-top, 0)
+    #app:has(#chats .cbox:focus-within)
+        > #hscroll, > footer .hintbox, > footer .status.idle
+            display: none
+
 /*  the agents, statistics, and graph views, the task dialog with its popups, and its chat  */
 @import "ase-task-board-web-client-views.styl"
 @import "ase-task-board-web-client-dialog.styl"
