@@ -344,10 +344,6 @@ The parameters, each below `params:` of an agent:
 -   **After a merge, the combination of two tasks is not proven again.**
 -   **Measured with one model on new Python projects,** four to five runs per fleet, not on a large existing
     code base.
--   **Two rare cases need another change of ASE** (the branch `fleet-engine-fixes`, until it is merged):
-    if the project ignores the entire `.ase/` directory in `.gitignore`, and the worktree of a task contains
-    such a directory, the work stays uncommitted. And if the engine itself fails (e.g., on a locked Git index), the
-    task stops without a question.
 -   **Best-of-n** (the mode `compete` of the implementer and `select` of the qualifier) and the mode `draft` are only
     offered by the standard agents, and the slim integrator always squashes.
 -   Supported are the lifecycle `enterprise` and `branch:` changesets. A `worktree` changeset
