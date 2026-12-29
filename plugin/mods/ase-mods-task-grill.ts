@@ -62,9 +62,10 @@ const RIM  = "ansi256(4)"
     optionally labeled with the perspective and/or grounding)  */
 const MARKER = /⧉ \*{0,2}ASE\*{0,2}: GRILLING(?: ROUND \d+\/\d+)?(?: \([^)]*\))?:/
 
-/*  the separator between two answers, the letter of
-    an answer, and the number of a question  */
-const ANSWER = /,\s+(?=\*{0,2}[A-Z]\*{0,2}\s+▶)/
+/*  the separator between two answers (whose comma the model sometimes
+    leaves out, e.g. after a period, or replaces by a line break), the
+    letter of an answer, and the number of a question  */
+const ANSWER = /[,;]?(?:\s|<br\s*\/?>)+(?=\*{0,2}[A-Z]\*{0,2}\s+▶)/
 const LETTER = /^\*{0,2}([A-Z])\*{0,2}\s+▶/
 const NUMBER = /^\*{0,2}(\d+)\*{0,2}\s+▶/
 
