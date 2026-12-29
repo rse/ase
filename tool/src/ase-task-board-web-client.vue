@@ -8,15 +8,16 @@
     <!--  the task viewer shows only the task dialog (resp. why it cannot show it), without the board  -->
     <div v-if="watchError !== null" id="watch-note">{{ watchError }}</div>
     <header v-if="watched === null">
-        <span>
-            ⧉ ASE: <span class="emph">Task Board</span>
-            <span class="sep">·</span>project: <span class="emph">{{ board?.project }}</span>
-            <span class="sep">·</span>mode: <span class="emph">{{ board?.mode }}</span>
-            <span class="sep">·</span>tasks: <span class="emph">{{ taskCount }}</span>
-            <span class="sep">·</span>view: <span class="viewmenu" @mouseenter="viewMenu = true" @mouseleave="viewMenu = false">
+        <span class="hmain">
+            ⧉<span class="happ"> ASE: <span class="emph">Task Board</span></span>
+            <span class="hproj"><span class="sep">·</span>project: <span class="emph">{{ board?.project }}</span></span>
+            <span class="hmode"><span class="sep">·</span>mode: <span class="emph">{{ board?.mode }}</span></span>
+            <span class="htasks"><span class="sep">·</span>tasks: <span class="emph">{{ taskCount }}</span></span>
+            <span class="sep">·</span><span class="hlabel">view: </span><span class="viewmenu" @mouseenter="viewMenu = true" @mouseleave="viewMenu = false">
                 <span class="val pulldown view" @click="viewMenu = true"><span v-for="(label, v) in viewLabels" :key="v" :class="{ off: v !== view }">{{ label }}</span></span>
                 <span v-show="viewMenu" class="menu"><span class="items">
                     <button v-for="v in viewOrder(agents !== null, chatsEnabled)" :key="v" class="item" :class="{ sel: v === view }" @mousedown.prevent @click="selectView(v)">{{ viewLabels[v] }}</button>
+                    <span class="hnote">{{ board?.project }} · {{ board?.mode }} · tasks {{ taskCount }}</span>
                 </span></span>
             </span>
             <span class="sep">·</span><span class="filter" :class="{ off: unfiltered }">filter:
@@ -70,7 +71,7 @@
             <span v-for="order in dividers" :key="order" class="hdiv" :style="{ order }"></span>
         </div>
         <div v-if="warning !== ''" class="status">{{ warning }}</div>
-        <div v-else class="status idle"><template v-if="board !== null">⧉ ASE: <b>Task Board</b><span class="sep">·</span>service: <span :class="{ off: !online }">{{ online ? "●" : "○" }}</span><template v-if="store !== null"><span class="sep">·</span>store: <b>{{ store.kind }}</b> <span :class="{ off: !online || !store.connected }">{{ online && store.connected ? "●" : "○" }}</span></template><template v-if="agents !== null"><span class="sep">·</span>agents: <b>{{ agents.agents.length }}</b> <span :class="{ off: !online || !agents.connected }">{{ online && agents.connected ? "●" : "○" }}</span></template><span class="sep">·</span>version: <b>ASE {{ board.version }}</b></template></div>
+        <div v-else class="status idle"><template v-if="board !== null"><span class="sname">⧉ ASE: <b>Task Board</b><span class="sep">·</span></span>service: <span :class="{ off: !online }">{{ online ? "●" : "○" }}</span><template v-if="store !== null"><span class="sep">·</span>store: <b>{{ store.kind }}</b> <span :class="{ off: !online || !store.connected }">{{ online && store.connected ? "●" : "○" }}</span></template><template v-if="agents !== null"><span class="sep">·</span>agents: <b>{{ agents.agents.length }}</b> <span :class="{ off: !online || !agents.connected }">{{ online && agents.connected ? "●" : "○" }}</span></template><span class="sver"><span class="sep">·</span>version: <b>ASE {{ board.version }}</b></span></template></div>
     </footer>
     <TaskDialog />
     <BoardPopup />
