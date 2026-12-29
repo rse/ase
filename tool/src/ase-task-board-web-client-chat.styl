@@ -124,8 +124,12 @@
         pointer-events: none
 
     /*  the terminal emulator, sized explicitly within the margins on all sides (as it sizes
-        its root element to the full width and height otherwise, and else covers the frame)  */
+        its root element to the full width and height otherwise, and else covers the frame),
+        where a held finger must neither select text nor show the callout  */
     .cterm
+        -webkit-user-select: none
+        user-select: none
+        -webkit-touch-callout: none
         position: absolute
         top: 8px
         left: 8px
