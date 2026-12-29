@@ -816,6 +816,30 @@
     #dlg:has(#chat) .dhd
         display: none
 
+/*  on phones: the popups over the full width at the top, so the on-screen keyboard covers neither their
+    text fields nor their buttons  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #confirm, #transfer, #assign, #prompt, #newchat
+        align-items: flex-start
+        padding-top: 8px
+        .box
+            width: unquote("calc(100vw - 16px)")
+            max-height: unquote("calc(100dvh - 16px)")
+            overflow-y: auto
+            padding: 12px 12px 10px
+        .fields, textarea
+            width: 100%
+        .buttons button
+            min-height: 44px
+    #transfer .states
+        max-height: 60dvh
+@media (pointer: coarse) and (max-width: 599px)
+    #prompt .fields
+        grid-template-columns: minmax(0, 1fr)
+        gap: 4px
+    #prompt .combo
+        width: 100%
+
 /*  the task id references to the predecessors and successors, filled
     like the task id boxes: accent for active, dim for done, else default  */
 .ref
