@@ -72,7 +72,7 @@ file lock and atomically.
       `project.task.effort.factor` `1`, `project.task.effort.file` `1`,
       `project.task.effort.line` `0.025`,
       `project.task.effort.iteration` `2.5`, the full set of
-      `project.artifact.*` globs, the `board.tui.color.*`,
+      `project.artifact.*` globs, `board.chat.idle` `0`, the `board.tui.color.*`,
       `board.tui.editor.keymap`, `board.web.color.*`,
       `board.web.chat.ground`, `board.web.editor.keymap`, and
       `board.web.theme` defaults, and

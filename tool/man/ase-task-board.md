@@ -677,7 +677,10 @@ a task, for coordinating the project, its tasks, and its agent fleet.
 Each runs in a detachable session shared by all boards, and its button
 bar offers only `⏻ EXIT`, `⎋ ESC`, and the dictation (see **Task Chat**). The button `＋ new chat`
 (`+ new chat` in the terminal board) asks for the name of a board chat
-and starts it, resp. selects it if it runs already.
+and starts it, resp. selects it if it runs already. It keeps running
+until it is ended, e.g. for watching over a long run, unless the
+configuration key `board.chat.idle` limits its time without a board
+showing it.
 
 In the terminal board, the shown board chat runs in the chat pane (see
 **Task Chat**) below the tabs, filling the view. Entering the view shows
@@ -975,6 +978,10 @@ with the buttons `restore` and `discard` in its task plan editor).
 
 The following configuration keys (on scope `user` or `project`, see
 `ase-config`(1)) customize the boards:
+
+- `board.chat.idle`:
+  The minutes without a board showing it after which a board chat ends
+  (default: `0`, never).
 
 - `board.tui.color.dim`, `board.tui.color.normal`,
   `board.tui.color.accent`, `board.tui.color.signal`:
