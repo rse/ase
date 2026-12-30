@@ -90,9 +90,11 @@ Do not output anything, except for the templates below.
         the branch. Set <base/> to the remaining candidate with the
         *smallest* count (the *nearest* fork point); on a tie, prefer the
         checked-out branch (the output of `git branch --show-current`),
-        and then the first candidate. If no candidate remains, only output
-        the following <template/> and then immediately *STOP* processing
-        the entire current skill:
+        and then the first candidate. If no candidate remains, but
+        <changes/> is not empty, set <base/> to <arg5/> itself, as the
+        branch has just no own commits yet. Otherwise, if no candidate
+        remains, only output the following <template/> and then
+        immediately *STOP* processing the entire current skill:
 
         <template>
         ⧉ **ASE**: <arg1/>, ▶ ERROR: no base branch determinable for branch **<arg5/>**
