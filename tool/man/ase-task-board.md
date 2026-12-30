@@ -333,10 +333,12 @@ Buttons not fitting into the width of the chat are left out for an
 ellipsis `…`.
 
 A chat with `claude` started by one of the boards takes its voice dictation
-(given a sign-in with a Claude.ai account and, on Linux, a sound device
-or WSLg), unless it is disabled in the settings of `claude`. It uses the
-microphone of the machine of the *ASE* service and the `language` setting
-of `claude`, and runs in the mode of its `voice.mode` setting, as of the
+(given a sign-in with a Claude.ai account), unless it is disabled in the
+settings of `claude`. It uses the microphone of the machine of the *ASE*
+service, or, on Linux without a sound device or WSLg (like in a
+container), the microphone of the browser, for which the web board has to
+be opened via HTTPS or on the local machine (the terminal board then
+offers no dictation). It uses the `language` setting of `claude`, and runs in the mode of its `voice.mode` setting, as of the
 start of the chat:
 
 - `tap` (default):

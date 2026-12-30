@@ -30,6 +30,7 @@ import type { PtySpec }      from "./ase-pty-process.js"
 import type { PtyClient }    from "./ase-pty-client.js"
 import type { ChatButton, ChatVoiceKey } from "./ase-chat-buttons.js"
 import type { ChatVoiceMode } from "./ase-chat-dictation.js"
+import { micRemote, micEnv }  from "./ase-chat-microphone.js"
 
 /*  the options of a chat: the agent tool, the name of the session ("" for a new, unnamed one),
     the forced start of a new session under the name, the task id ("" for none), the additional
@@ -343,13 +344,12 @@ export const chatBusyScan = (state: ChatBusy, data: Buffer): void => {
 
 /*  the voice dictation of a chat with the agent tool (null for none): its language, its mode, and
     whether it has to be enabled: only Claude takes it, unless its settings (the most specific ones
-    first) disable it, and only with sound on its machine (a sound device, which a container usually
-    lacks, or WSLg under WSL), in the mode of its settings, or else the tap mode, as the hold mode
-    depends on the timing of key repetitions, and enabled unless its settings fully configure it  */
+    first) disable it, in the mode of its settings, or else the tap mode, as the hold mode depends on
+    the timing of key repetitions, and enabled unless its settings fully configure it  */
 type ClaudeSettings = { language?: string, voice?: { enabled?: boolean, mode?: string }, voiceEnabled?: boolean }
 type ChatVoice      = { language: string, mode: ChatVoiceMode, enable: boolean }
 const chatVoice = (tool: Tool): ChatVoice | null => {
-    if (tool !== "claude" || (process.platform === "linux" && ![ "/dev/snd", "/mnt/wslg" ].some((dir) => fs.existsSync(dir))))
+    if (tool !== "claude")
         return null
     const local = path.join(TaskStoreConnect.projectRoot(), ".claude")
     const known = [
@@ -444,7 +444,8 @@ export const chatKey = (tool: Tool, session: string): string =>
     mode (where a Space in an empty prompt starts, and another one stops and sends it), and
     identified as Ghostty, which its emulator is built on (so the inline images of ASE use the Kitty
     Graphics Protocol, which the emulator renders), with the own image thumbnails of Claude off by
-    default (as ASE shows the ones of the pasted images)  */
+    default (as ASE shows the ones of the pasted images), recording from the microphone of
+    the browser on a machine without sound  */
 const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows: number): Promise<PtySpec> => {
     const { cli, args, cwd, env } = await chatPrepare(opts)
 
@@ -453,17 +454,18 @@ const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows:
         delete env.CLAUDEX_FLAGS
     const cfg = new Config("config", configSchema, log)
     cfg.read()
+    const key      = chatKey(opts.tool, opts.session)
     const voice    = chatVoice(opts.tool)
     if (voice !== null)
-        chatVoices.set(chatKey(opts.tool, opts.session), voice)
+        chatVoices.set(key, voice)
     else
-        chatVoices.delete(chatKey(opts.tool, opts.session))
+        chatVoices.delete(key)
     const settings = { theme: "light", ...(voice?.enable ? { voice: { enabled: true, mode: voice.mode } } : {}) }
     return {
         file: cli,
         args: [ ...args, ...(opts.tool === "claude" ? [ "--settings", JSON.stringify(settings) ] : []) ],
         cwd,
-        env:  { CLAUDE_CODE_IMAGE_THUMBNAILS: "0", ...ptyTermEnv(env), TERM_PROGRAM: "ghostty" },
+        env:  { CLAUDE_CODE_IMAGE_THUMBNAILS: "0", ...ptyTermEnv(voice !== null && micRemote ? await micEnv(key, env) : env), TERM_PROGRAM: "ghostty" },
         cols,
         rows,
         idle: parseIdle(String(cfg.get("agent.chat.idle")))

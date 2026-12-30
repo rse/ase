@@ -37,6 +37,7 @@ import type { PtySpec }          from "./ase-pty-process.js"
 import { PTY_KEY_RE }            from "./ase-pty-server.js"
 import type { PtyBinding }       from "./ase-pty-server.js"
 import { chatKey, chatVoices, chatVoiceKey, chatTaskStart, chatBoardChatStart, validateSessionName } from "./ase-chat-core.js"
+import { micRemote, micPath }    from "./ase-chat-microphone.js"
 import { sketchOpen, sketchAttach, sketchCreate, sketchPageOf, sketchEditable } from "./ase-task-sketch.js"
 import { sketchFrame, sketchRequest, SKETCH_PREFIX } from "./ase-task-sketch-proxy.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
@@ -1303,7 +1304,8 @@ const chatImageStore = async (data: Buffer, ext: string): Promise<string> => {
     the requesting client, answering the WebSocket path of attaching to it with its capability (as
     the browser sends no headers on the handshake), the base colors of the dim and accent roles
     (for the palette of its colors, see "ase-chat-colors"), and the language, mode, and key of
-    its voice dictation (if any), and the start of a board chat (see "chatBoardChatStart"), not bound to a task, in the same
+    its voice dictation (if any, with the WebSocket path of its microphone, if the browser has to
+    provide it), and the start of a board chat (see "chatBoardChatStart"), not bound to a task, in the same
     way, but always with Claude  */
 const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty: PtyBinding): void => {
     /*  the fonts (public like all page assets, as they carry no task data)  */
@@ -1373,10 +1375,12 @@ const registerChatRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth, pty:
         const key   = chatKey(tool, session)
         const route = pty.path(key)
         const bases = colorBases(log)
+        const mic   = micPath(key)
         const state = () => ({
             url: `${route}?cap=${auth.capability(route)}`, neutral: bases.dim, accent: bases.accent,
             voice: chatVoices.get(key)?.language ?? "", voiceMode: chatVoices.get(key)?.mode ?? "tap",
-            voiceKey: chatVoiceKey()
+            voiceKey: chatVoiceKey(),
+            ...(micRemote ? { microphone: `${mic}?cap=${auth.capability(mic)}` } : {})
         })
         if (pty.running(key))
             return h.response(state())

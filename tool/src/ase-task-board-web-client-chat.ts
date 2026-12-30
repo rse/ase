@@ -18,6 +18,8 @@ import {
     CHAT_DICTATION_MS, CHAT_SPACE_MS, CHAT_DICTATION_FAILED, CHAT_DICTATION_REFUSED, CHAT_DICTATION_HIDDEN
 }                                               from "./ase-chat-dictation"
 import type { ChatPrompt, ChatVoiceMode }       from "./ase-chat-dictation"
+import { micOpen }                              from "./ase-task-board-web-client-microphone"
+import type { Microphone }                      from "./ase-task-board-web-client-microphone"
 import { ChatColors, chatRewriter, rgbOf, hexOf, darken, xterm } from "./ase-chat-colors"
 
 /*  the task whose task dialog shows the chat about it (as opening another task must not start
@@ -350,6 +352,12 @@ export const focusChat = (): void => {
     focuser?.()
 }
 
+/*  the URL of a WebSocket path of the service, and the time the last words of a dictation get to
+    reach the agent tool from the microphone of the browser  */
+const boardSocket  = (route: string): string =>
+    `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${route}`
+const MIC_DRAIN_MS = 300
+
 /*  attach the terminal emulator in the element <root> to the chat <target>, started by
     the ASE service unless it runs already (as an ended one starts again when shown again),
     reporting its starting, its end, and its failures by <note>, following the color theme of the
@@ -366,7 +374,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
     const [ state, emulator ] = await Promise.all([
         api<{
             url: string, neutral: string, accent: string,
-            voice: string, voiceMode: ChatVoiceMode, voiceKey: ChatVoiceKey | null
+            voice: string, voiceMode: ChatVoiceMode, voiceKey: ChatVoiceKey | null, microphone?: string
         }>(target.route, {
             method:  "POST",
             headers: { "Content-Type": "application/json" },
@@ -426,6 +434,72 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
         }
         chatNoted = ""
         chatDictation.value = value
+        if (value === "off" || value === "none")
+            micClose()
+        else if (own && mic === null)
+            micStart().catch(() => {})
+    }
+
+    /*  the microphone of the browser (if the machine of the agent tool has none), open while an own
+        dictation starts and runs, and the sending of the last words ahead of the key stopping it  */
+    let mic      = null as Microphone | null
+    let opening  = 0
+    let attempt  = 0
+    let stopping = false
+    const micClose = () => {
+        attempt++
+        opening  = 0
+        stopping = false
+        mic?.close()
+        mic = null
+    }
+    const micStart = async (): Promise<boolean> => {
+        if (state.microphone === undefined || opening !== 0)
+            return false
+        const mine = opening = ++attempt
+        try {
+            const opened = await micOpen(boardSocket(state.microphone), (regular) => {
+                if (attempt !== mine)
+                    return
+                mic = null
+                if (!regular)
+                    notify("chat: the connection of the microphone was lost (press the button to stop the dictation)")
+            })
+            if (attempt !== mine) {
+                opened.close()
+                return false
+            }
+            mic     = opened
+            opening = 0
+            return true
+        }
+        catch (err: unknown) {
+            if (attempt === mine) {
+                opening = 0
+                notify(`chat: the microphone is not available: ${err instanceof Error ? err.message : String(err)}`)
+            }
+            return false
+        }
+    }
+
+    /*  stop a recording of the tap mode by the key of the dictation  */
+    const finish = (input: string) => {
+        if (mic === null) {
+            stopped = true
+            current.transport.sendInput(input)
+            return
+        }
+        if (stopping)
+            return
+        stopping = true
+        const mine = attempt
+        setTimeout(() => {
+            if (attempt !== mine || chatDictation.value !== "on")
+                return
+            stopping = false
+            stopped  = true
+            current.transport.sendInput(input)
+        }, MIC_DRAIN_MS)
     }
     const follow = (recording: boolean) => {
         if (recording && (chatDictation.value === "off" || chatDictation.value === "starting")) {
@@ -493,9 +567,12 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
             unhold()
             if (chatDictation.value === "off")
                 spaced = Date.now()
-            else if (chatDictation.value === "on")
-                stopped = true
-            current.transport.sendInput(voiceKey.input)
+            if (chatDictation.value === "on" && !holding)
+                finish(voiceKey.input)
+            else {
+                stopped = chatDictation.value === "on"
+                current.transport.sendInput(voiceKey.input)
+            }
         }
     }
     root.addEventListener("keydown", onVoiceKey, true)
@@ -610,6 +687,10 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                     unhold()
                 if (chatDictation.value === "off" && spacing && SPACE_INPUT.test(data))
                     spaced = Date.now()
+                else if (chatDictation.value === "on" && mic !== null && !holding && spacing && SPACE_INPUT.test(data)) {
+                    finish(data)
+                    return true
+                }
                 else if (chatDictation.value === "on" && CHAT_STOP_INPUT.test(data))
                     stopped = true
                 return transport.sendInput(data.replace("\x1bP>|libghostty", "\x1bP>|ghostty"))
@@ -679,7 +760,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                 beforeRenderOutput: () => { note(null) }
             }
         })
-        restty.connectPty(`${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${state.url}`)
+        restty.connectPty(boardSocket(state.url))
         return {
             dark, restty, transport,
             stop: () => {
@@ -770,8 +851,8 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
 
             /*  cancel an own dictation, as nothing shows the recording here anymore (but not the one of
                 another client), and not a merely starting one during a turn, as without a recording the
-                Escape interrupts the turn  */
-            if ((chatDictation.value === "on" && own) || (chatDictation.value === "starting" && !working))
+                Escape interrupts the turn, resp. while the microphone still opens  */
+            if ((chatDictation.value === "on" && own) || (chatDictation.value === "starting" && !working && opening === 0))
                 current.transport.sendInput("\x1b")
             dictation("none")
             current.stop()
@@ -794,11 +875,7 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
         dictate: () => {
             if (chatDictation.value === "none" || voiceKey === null)
                 return
-            if (holding) {
-                if (held !== null) {
-                    unhold()
-                    return
-                }
+            const hold = () => {
                 spaced = Date.now()
                 if (chatDictation.value === "off")
                     dictation("starting")
@@ -811,29 +888,47 @@ export const chatAttach = async (target: ChatTarget, root: HTMLElement,
                             notify(why, false, true)
                     }
                 )
-                return
             }
-            if (chatDictation.value === "off") {
-                if (chatPrompted.value) {
-                    notify(CHAT_DICTATION_REFUSED, false, true)
-                    return
-                }
-                if (!chatPromptShown(screen)) {
-                    notify(CHAT_DICTATION_HIDDEN, false, true)
-                    return
-                }
+            const tap = () => {
                 spaced = Date.now()
                 dictation("starting")
                 timer = setTimeout(() => {
                     dictation("off")
                     notify(CHAT_DICTATION_FAILED, false, true)
                 }, CHAT_DICTATION_MS)
+                current.transport.sendInput(voiceKey.input)
             }
-            else if (chatDictation.value === "on")
-                stopped = true
-            else
-                return
-            current.transport.sendInput(voiceKey.input)
+            const refused = () => {
+                const why = chatPrompted.value ? CHAT_DICTATION_REFUSED : chatPromptShown(screen) ? null : CHAT_DICTATION_HIDDEN
+                if (why !== null)
+                    notify(why, false, true)
+                return why !== null
+            }
+            if (held !== null)
+                unhold()
+            else if (chatDictation.value === "on" && !holding)
+                finish(voiceKey.input)
+            else if (chatDictation.value === "starting" && opening !== 0)
+                dictation("off")
+            else if (chatDictation.value === "off" && state.microphone !== undefined) {
+                /*  open the microphone first, as this can ask the user for the permission  */
+                if (!holding && refused())
+                    return
+                dictation("starting")
+                const mine = attempt + 1
+                micStart().then((opened) => {
+                    if (opened && holding)
+                        hold()
+                    else if (opened && !refused())
+                        tap()
+                    else if (attempt === mine)
+                        dictation("off")
+                }).catch(() => {})
+            }
+            else if (holding)
+                hold()
+            else if (chatDictation.value === "off" && !refused())
+                tap()
         }
     }
 }
