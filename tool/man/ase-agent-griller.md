@@ -11,6 +11,7 @@
 \[`-o`|`--one-shot`\]
 \[`--agent-relay` *url*\]
 \[`-C`|`--cwd` *dir*\]
+\[`-m`|`--mode` `grill`|`auto`\]
 \[`-M`|`--model` *model*\]
 \[`--advisor` *model*\]
 \[`--`*group*`-`*item* *value* \[...\]\]
@@ -34,15 +35,17 @@
 
 **ase agent griller** grills the plans of tasks in the `Planning` phase
 of the `enterprise` task lifecycle model (refused for any other model)
-with grounded and automatically chosen answers.
+with grounded and automatically chosen answers. It runs in one of two
+modes (see `--mode`).
 
-As a plan is grilled only on the explicit request of a human, the
-griller claims only the tasks in the state `DRAFTED` whose `Assignee:`
-frontmatter key already is its agent name (default: `griller`), i.e.,
-which a human assigned to the griller. Such a task is claimed
-immediately, without waiting for its `After:` predecessors (and, for an
-explicit epic, its group members), except for a predecessor still being
-processed by a griller or a cancelled `After:` predecessor.
+In the mode `grill` (the default), a plan is grilled only on the
+explicit request of a human. Hence, the griller claims only the tasks in
+the state `DRAFTED` whose `Assignee:` frontmatter key already is its
+agent name (default: `griller`), i.e., which a human assigned to the
+griller. Such a task is claimed immediately, without waiting for its
+`After:` predecessors (and, for an explicit epic, its group members),
+except for a predecessor still being processed by a griller or a
+cancelled `After:` predecessor.
 
 The griller moves each claimed task into `PLANNING`, tags it with
 `ase-agent-griller:active`, and grills its plan via the skill
@@ -59,12 +62,23 @@ tag, and unassigns it. As the task is no longer assigned to the
 griller, it is not claimed again, while assigning it to the griller
 again requests another grilling of its still open points.
 
+In the mode `auto`, the griller instead claims every task in the state
+`PLANNED` which is unassigned or assigned to it, whose plan is not
+empty, and which does not carry the tag `grilled:specification` yet. It
+grills the plan in the same way and puts the task back into `PLANNED`,
+unassigned. The processing succeeds only if the plan carries this tag
+afterwards. Otherwise, the task is tagged with `ase-agent-griller`, so
+it is not claimed again (removing this tag requests another grilling).
+To let the estimator and the implementer wait for the grilling, start
+both with `--tag-require grilled:specification`. Otherwise, a plan can be
+estimated twice, as the grilling changes it (see `ase-agent-estimator`(1)
+and `ase-agent-implementer`(1)).
+
 On an interrupt, a task being processed is put back, untagged and with
-its previous assignee (i.e., still assigned to the griller), into
-`DRAFTED`. The griller works in the project root only, so it
-neither requires a Git working copy nor `git`, and it accepts no
-`--repo` and `--tempdir`. See `ase-agent`(1) for the common mechanics of
-all agents.
+its previous assignee, into its previous state. The griller works in the
+project root only, so it neither requires a Git working copy nor `git`,
+and it accepts no `--repo` and `--tempdir`. See `ase-agent`(1) for the
+common mechanics of all agents.
 
 ## OPTIONS
 
@@ -142,9 +156,15 @@ All other options belong to the sub-commands (see **COMMANDS**).
       store not located in the project (i.e., not a local `ase:`*path*
       one). See **WORKING COPY, CLONES, AND WORKTREES** in `ase-agent`(1).
 
+    - \[`-m`|`--mode` *mode*\]: The mode of the agent (default:
+      `grill`): `grill` grills the `DRAFTED` tasks assigned to the
+      griller, while `auto` grills every not yet grilled `PLANNED` task
+      automatically. An invalid mode is an error.
+
     - \[`--title` *text*\]: The one-line title of the operation of the
       agent (at most 80 characters), shown on the task boards. Built-in:
-      `Grill the plans of assigned tasks`.
+      `Grill the plans of assigned tasks`, resp. `Grill the plans of not
+      yet grilled planned tasks` in the mode `auto`.
 
     - \[`--description` *text*\]: The brief description of the operation
       of the agent (about 3-6 lines, at most 600 characters, with its
@@ -192,7 +212,8 @@ All other options belong to the sub-commands (see **COMMANDS**).
 
     - \[`--state-incoming` *state*\]: A state of the tasks to claim
       (mandatory for `phase`, repeatable with `--unclaimed` or
-      `--state-activity` only). Built-in: `DRAFTED`.
+      `--state-activity` only). Built-in: `DRAFTED`, resp. `PLANNED` in
+      the mode `auto`.
 
     - \[`--state-activity` *state*\]: The state of a task during its
       processing. Generic default: the incoming state. Built-in:
@@ -200,21 +221,24 @@ All other options belong to the sub-commands (see **COMMANDS**).
 
     - \[`--state-success` *state*\]: The target state on success, or
       `previous` for the incoming state of the claim. Generic default:
-      the incoming state. Built-in: `DRAFTED`.
+      the incoming state. Built-in: `DRAFTED`, resp. `PLANNED` in the
+      mode `auto`.
 
     - \[`--state-failure` *state*\]: The target state on failure, or
       `previous` for the incoming state of the claim. Generic default:
-      the incoming state. Built-in: `DRAFTED`.
+      the incoming state. Built-in: `DRAFTED`, resp. `PLANNED` in the
+      mode `auto`.
 
     - \[`--state-phase` *state*\]: The phase success state, into which
       the skill itself can move a task. Generic default: the success
       state, resp. the activity state for a `previous` success state.
-      Built-in: not set (hence `DRAFTED`).
+      Built-in: not set.
 
     - \[`--state-passed` *state*\]: The first state from which on a task
       has passed the phase for its `After:` successors. Generic default:
-      the phase success state. Built-in: not set (hence `DRAFTED`, the
-      first state, so the predecessors impose no gate).
+      the phase success state. Built-in: not set (hence in the mode
+      `grill` `DRAFTED`, the first state, so the predecessors impose no
+      gate).
 
     - \[`--state-verdict` *VERDICT*`=`*state*\]: The target state per
       verdict (repeatable). Built-in: not set.
@@ -229,7 +253,7 @@ All other options belong to the sub-commands (see **COMMANDS**).
 
     - \[`--tag-failure` *tag*\]: The tag on failure: *tag-name*,
       *tag-name*`:`*value*, or `none` (`phase` only). Generic default:
-      *tag-name*. Built-in: `none`.
+      *tag-name*. Built-in: `none`, resp. not set in the mode `auto`.
 
     - \[`--tag-require` *tag*\]: A tag a claimable task has to carry
       (repeatable). Built-in: not set.
@@ -247,7 +271,8 @@ All other options belong to the sub-commands (see **COMMANDS**).
       not set.
 
     - \[`--assign-required`\]: Claim only the tasks explicitly assigned
-      to *who* of `--assign-name` (`phase` only). Built-in: enabled.
+      to *who* of `--assign-name` (`phase` only). Built-in: enabled,
+      resp. not set in the mode `auto`.
 
     - \[`--assign-success` *who*\]: The assignee of a task after its
       successful processing: a name, `none`, or `previous`. Generic
@@ -437,6 +462,11 @@ $ ase agent griller start
 
 # request the grilling of a drafted task by assigning it to the griller
 $ ase task assign FOO-42 griller
+
+# grill every planned task before its implementation
+$ ase agent griller start --mode auto
+$ ase agent estimator start --tag-require grilled:specification
+$ ase agent implementer start --tag-require grilled:specification
 ```
 
 ## SEE ALSO
