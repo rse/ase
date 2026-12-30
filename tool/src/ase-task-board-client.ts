@@ -301,17 +301,19 @@ export class BoardClient {
     /*  start a chat by a route of the service, resolving the same as "chatStart"  */
     private async chatSession (route: string, body: Record<string, unknown>): Promise<ChatSession> {
         const res = await this.call<{
-            url: string, voice: string, voiceMode: ChatVoiceMode, voiceKey: ChatVoiceKey | null
+            url: string, voice: string, voiceMode: ChatVoiceMode, voiceKey: ChatVoiceKey | null, microphone?: string
         }>("POST", route, body, true)
         if (res.status !== 200)
             throw this.failure(res)
         const m = /^\/pty\/([^/?]+)\/attach/.exec(res.data.url ?? "")
         if (m === null)
             throw new Error("chat: ASE service answered no session")
-        const { voice, voiceMode, voiceKey } = res.data
+
+        /*  no dictation with the microphone of the browser, which only the web board has  */
+        const { voice, voiceMode, voiceKey, microphone } = res.data
         return {
             key:   decodeURIComponent(m[1]),
-            voice: voice && voiceKey ? { language: voice, mode: voiceMode ?? "tap", key: voiceKey } : null
+            voice: voice && voiceKey && microphone === undefined ? { language: voice, mode: voiceMode ?? "tap", key: voiceKey } : null
         }
     }
 

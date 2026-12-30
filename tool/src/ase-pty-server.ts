@@ -16,6 +16,7 @@ import { PtyHost, SIZE_MAX, IDLE_MAX } from "./ase-pty-process.js"
 import type { PtySpec }                from "./ase-pty-process.js"
 import { chatBusyScan, chatVoices }    from "./ase-chat-core.js"
 import type { ChatBusy }               from "./ase-chat-core.js"
+import { micUpgrade, MIC_PATH_RE }     from "./ase-chat-microphone.js"
 
 /*  the key of a pseudo-terminal session (e.g. "chat:claude:task:foo" of a detachable chat)  */
 export const PTY_KEY_RE = /^[A-Za-z0-9#][A-Za-z0-9#:_.-]{0,127}$/
@@ -59,7 +60,8 @@ export type PtyBinding = {
 
 /*  register the routes of the pseudo-terminal sessions: "GET /pty/{key}" for the state of a
     session, "POST /pty/{key}" for starting it (refused while it runs), "DELETE /pty/{key}" for
-    ending it, and the WebSocket "/pty/{key}/attach" for attaching to it, which is handed over
+    ending it, and the WebSockets "/pty/{key}/attach" for attaching to it and "/pty/{key}/microphone"
+    for the microphone of a chat (see "ase-chat-microphone"), which are handed over
     by the service, as it authenticates all handshakes, where starting and attaching are refused
     unless <enabled> (as without authentication every local user could run programs)  */
 export const registerPtyRoutes = (server: Hapi.Server, log: Log, enabled: boolean): PtyBinding => {
@@ -166,7 +168,8 @@ export const registerPtyRoutes = (server: Hapi.Server, log: Log, enabled: boolea
         active:   () => host.active(),
         stop:     () => host.stop(),
         upgrade:  (req, socket, head, pathname, reject) => {
-            const m = /^\/pty\/([^/]+)\/attach$/.exec(pathname)
+            const mic = MIC_PATH_RE.exec(pathname)
+            const m   = mic ?? /^\/pty\/([^/]+)\/attach$/.exec(pathname)
             if (m === null)
                 return false
             let key = m[1]
@@ -180,6 +183,10 @@ export const registerPtyRoutes = (server: Hapi.Server, log: Log, enabled: boolea
                 reject(400, invalid(key))
             else if (!enabled)
                 reject(403, disabled)
+            else if (mic !== null && !host.running(key))
+                reject(404, `pty: no session "${key}" (start it first)`)
+            else if (mic !== null)
+                micUpgrade(req, socket, head, key)
             else
                 host.upgrade(req, socket, head, key, reject)
             return true
