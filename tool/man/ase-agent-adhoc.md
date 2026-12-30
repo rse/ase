@@ -675,7 +675,9 @@ the finishing of the processing (e.g., before the commit of
 (like a failed prompt for the success criterion `exit`), its output
 lines count as output lines of the prompt (e.g., for `--success-match`,
 `--verdict-label`, and `--attach-output`), and the hook `prompt` covers
-the prompt only.
+the prompt only. If the prompt itself already moved the task into its
+success state, the task returns into the activity state until all
+follow-up prompts succeeded (`phase` only).
 
 If the hook `fanout` replaces the prompt by multiple parallel
 invocations (see **HOOKS**), the follow-up prompts are invoked only

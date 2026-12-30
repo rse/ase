@@ -96,7 +96,8 @@ prompt `ase-code-lint --auto --no-changelog --unstaged`, which lints and
 auto-corrects it (in this order, so each covers the fixes of the
 preceding ones, and both without `CHANGELOG.md` entries), all before
 the change set is committed, where a failed follow-up prompt fails the
-processing. An `attachment:` changeset is never reviewed, analyzed, or
+processing. The task stays in `IMPLEMENTING` until all of them succeeded,
+and is put into `STALLED` if one failed. An `attachment:` changeset is never reviewed, analyzed, or
 linted, as it is implemented outside of the working copy.
 
 In mode `compete`, the implementer claims the same tasks as in mode
