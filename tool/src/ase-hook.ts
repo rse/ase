@@ -139,6 +139,9 @@ const transcriptEntrySchema = v.object({
 })
 type TranscriptEntry = v.InferOutput<typeof transcriptEntrySchema>
 
+/*  the number of "ase hook session-rules" parts wired in "plugin/hooks/hooks*.json"  */
+const SESSION_RULES_PARTS = 6
+
 /*  the ASE session information determined by the session-start hook  */
 type SessionInfo = Record<"version" | "versionHint" | "pluginRoot" | "persona" | "guidance" | "diagram" |
     "diagramProbe" | "userId" | "projectId" | "boxing" | "lifecycle" | "defaultSource" | "defaultChangeset" |
@@ -593,6 +596,63 @@ export default class HookCommand {
             "additionalContext": persona
         }
         await writeStdout(JSON.stringify(payload))
+        return 0
+    }
+
+    /*  the shared meta files injected once per session instead of being imported by the
+        skills, and the maximum size of a single hook output (Anthropic Claude Code CLI
+        caps it at 10,000 characters, OpenAI Codex CLI at roughly 2,500 tokens)  */
+    private sessionRulesFiles = [
+        "ase-control.md", "ase-control-subagent.md", "ase-control-worktree.md",
+        "ase-skill.md", "ase-skill-hint.md", "ase-skill-tracking.md",
+        "ase-skill-boxing.md", "ase-skill-boxed.md", "ase-dialog.md", "ase-getopt.md"
+    ]
+    private sessionRulesLimit = 9500
+
+    /*  pack the shared meta files into parts not exceeding the hook output limit, where a file
+        too large for a single part is split at its top-level paragraphs only  */
+    private sessionRulesParts (pluginRoot: string): string[] {
+        const sections: string[] = []
+        for (const file of this.sessionRulesFiles) {
+            const md     = this.readPluginFile(path.join(pluginRoot, "meta", file), "shared rules file")
+            const chunks = [ "" ]
+            for (const block of md.trim().split(/\n\n(?=\S)/)) {
+                const last = chunks[chunks.length - 1]
+                if (last !== "" && last.length + block.length > this.sessionRulesLimit - 200)
+                    chunks.push(block)
+                else
+                    chunks[chunks.length - 1] = last === "" ? block : `${last}\n\n${block}`
+            }
+            for (const [ i, chunk ] of chunks.entries())
+                sections.push(`<ase-rules file="${file}" part="${i + 1}/${chunks.length}">\n${chunk}\n</ase-rules>\n`)
+        }
+        const parts = [ "" ]
+        for (const section of sections) {
+            if (section.length > this.sessionRulesLimit)
+                throw new Error(`shared rules section exceeds hook output limit: ${section.slice(0, 60)}`)
+            if (parts[parts.length - 1].length + section.length > this.sessionRulesLimit)
+                parts.push("")
+            parts[parts.length - 1] += section
+        }
+        return parts
+    }
+
+    /*  handler for "ase hook session-rules" (all tools): inject a single part of the shared
+        rules of the skills, as every hook output is limited in size on its own  */
+    private async doSessionRules (tool: Tool, part: number): Promise<number> {
+        await this.drainStdin()
+        const parts   = this.sessionRulesParts(this.pluginRoot(tool))
+        const context = parts[part - 1] ?? ""
+        if (part === 1 && parts.length > SESSION_RULES_PARTS)
+            this.log.write("error", `hook: shared rules need ${parts.length} parts, but only ${SESSION_RULES_PARTS} are wired`)
+        await writeStdout(JSON.stringify(tool !== "copilot" ? {
+            "hookSpecificOutput": {
+                "hookEventName":     "SessionStart",
+                "additionalContext": context
+            }
+        } : {
+            "additionalContext": context
+        }))
         return 0
     }
 
@@ -1155,6 +1215,14 @@ export default class HookCommand {
                 .action(async (opts: { tool: string }) => {
                     process.exitCode = await handler(parseTool(opts.tool))
                 })
+        hookCmd
+            .command("session-rules")
+            .description("handle SessionStart hook event (shared rules)")
+            .argument("<part>", "number of the part of the shared rules")
+            .option("-t, --tool <tool>", "target tool (\"claude\", \"copilot\", or \"codex\")", toolDflt)
+            .action(async (part: string, opts: { tool: string }) => {
+                process.exitCode = await this.doSessionRules(parseTool(opts.tool), Number(part))
+            })
     }
 }
 

@@ -17,6 +17,41 @@
                         "statusMessage": "Loading ASE persona..."
                     }
                 ]
+            },
+            {
+                "matcher": "startup|clear|compact",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "ase hook session-rules 1",
+                        "statusMessage": "Loading ASE rules..."
+                    },
+                    {
+                        "type": "command",
+                        "command": "ase hook session-rules 2",
+                        "statusMessage": "Loading ASE rules..."
+                    },
+                    {
+                        "type": "command",
+                        "command": "ase hook session-rules 3",
+                        "statusMessage": "Loading ASE rules..."
+                    },
+                    {
+                        "type": "command",
+                        "command": "ase hook session-rules 4",
+                        "statusMessage": "Loading ASE rules..."
+                    },
+                    {
+                        "type": "command",
+                        "command": "ase hook session-rules 5",
+                        "statusMessage": "Loading ASE rules..."
+                    },
+                    {
+                        "type": "command",
+                        "command": "ase hook session-rules 6",
+                        "statusMessage": "Loading ASE rules..."
+                    }
+                ]
             }
         ],
         "SessionEnd": [
