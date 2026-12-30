@@ -125,7 +125,7 @@
         "markdownlint":                     "0.42.2",
         "tail":                             "2.2.6",
         "source-code-error":                "1.2.1",
-        "pure-uuid":                        "2.0.0",
+        "pure-uuid":                        "3.0.0",
         "ws":                               "8.23.4",
         "@rse/mrcs":                        "0.9.3",
         "quantone":                         "0.9.8",
