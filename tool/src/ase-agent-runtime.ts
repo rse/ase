@@ -336,6 +336,12 @@ export abstract class Agent {
         log), or null if the task was silently skipped (throws if the task was not claimed)  */
     protected abstract claim (task: AgentTask): Promise<string | null>
 
+    /*  hold a task in its phase while its follow-up invocations run (<holding>), or end this,
+        resolving to whether its status was changed (default: it is never changed)  */
+    protected async hold (_task: AgentTask, _holding: boolean): Promise<boolean> {
+        return false
+    }
+
     /*  settle a processed task after the skill invocation (successful by <ok>,
         with the job finished by <finished>, or interrupted by <aborted>)  */
     protected abstract settle (task: AgentTask, ok: boolean, finished: boolean, aborted: boolean,
@@ -497,8 +503,10 @@ export abstract class Agent {
                     await this.invoke(task.id, job, { cmd: job.cmd, prompt: job.prompt, resume: "" }, deadline, abort, log, echo, output)
 
                 /*  run the follow-up invocations, each only after the success of its predecessor,
-                    where a resumed one falls back to a fresh session if its predecessor reported none  */
+                    where a resumed one falls back to a fresh session if its predecessor reported none,
+                    and where the task is held in its phase until all of them succeeded (see "hold")  */
                 const followups = job.followup ?? []
+                const held      = last.ok && followups.length > 0 && await this.hold(task, true)
                 for (let n = 0; last.ok && n < followups.length; n++) {
                     const { cmd, prompt, resume } = followups[n]
                     if (resume && last.session === "")
@@ -508,6 +516,8 @@ export abstract class Agent {
                     if (!last.ok)
                         await log("warning", `follow-up #${n + 1}: failed`)
                 }
+                if (held && last.ok)
+                    await this.hold(task, false)
                 ok = last.ok
             }
             catch (err: unknown) {

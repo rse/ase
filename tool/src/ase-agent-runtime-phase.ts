@@ -410,6 +410,26 @@ export abstract class PhaseAgent extends Agent {
         return `picked task unclaimed (status "${current.status}")`
     }
 
+    /*  hold a task in its phase while its follow-up invocations run: a task the skill itself
+        already moved into the "success" state returns into the "activity" state, and moves
+        into the "success" state again only once all of them succeeded  */
+    protected override async hold (task: AgentTask, holding: boolean): Promise<boolean> {
+        if (this.unclaimed.length > 0)
+            return false
+        const { activity, success } = this.states
+        const from = holding ? success  : activity
+        const to   = holding ? activity : success
+        let   held = false
+        await updateTask(this.log, task.id, (plan, lifecycle) => {
+            held = from !== to && TaskFormat.taskStatus(plan.header, lifecycle) === from
+                && TaskFormat.checkStatus(lifecycle, from, to) === ""
+            if (held)
+                plan.header.Status = to
+            return held
+        })
+        return held
+    }
+
     /*  settle a processed task after the skill invocation (successful by <ok>,
         with the job finished by <finished>, or interrupted by <aborted>), by
         default deciding on its status: a task already in the "success" state is
