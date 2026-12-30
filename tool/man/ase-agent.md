@@ -59,7 +59,9 @@ The *agent* is one of the following agent kinds:
 - the built-in phase agents `rebooter`, `condenser`, `griller`, and
   `linter`, which re-create, condense, grill, resp. lint the plans of the
   tasks of the `Planning` phase of the `enterprise` task lifecycle model
-  explicitly assigned to them (`DRAFTED` > `PLANNING` > `DRAFTED`),
+  explicitly assigned to them (`DRAFTED` > `PLANNING` > `DRAFTED`), where
+  the `griller` in the mode `auto` instead grills every not yet grilled
+  planned task (`PLANNED` > `PLANNING` > `PLANNED`),
 
 - the built-in request agent `editor`, which processes the edit
   requests of tasks in any task lifecycle model,
@@ -129,11 +131,11 @@ pre-assigned to a particular agent of a pool, while a task assigned to
 anybody else (e.g., a human) is left alone.
 
 An agent can require a task to be already assigned to it (like
-`rebooter`, `condenser`, `griller`, `linter`, and `researcher` in the mode `phase`, see
-`--assign-required`). Such an agent can leave a processed task untagged
-(see `--tag-success none`), as the unassignment of the task keeps it from
-being claimed again, while assigning it to the agent again requests
-another processing.
+`rebooter`, `condenser`, `griller` in the mode `grill`, `linter`, and
+`researcher` in the mode `phase`, see `--assign-required`). Such an
+agent can leave a processed task untagged (see `--tag-success none`), as
+the unassignment of the task keeps it from being claimed again, while
+assigning it to the agent again requests another processing.
 
 The tag of a built-in agent is `ase-agent-`*kind* (resp. `ase-agent-`*name*
 for `rebooter`, `condenser`, `griller`, `linter`, and `researcher` in the mode
@@ -218,11 +220,11 @@ A phase agent claims a task only once all its predecessors passed the
 phase of the agent (or no longer exist). The predecessors of a task are
 the tasks of its `After:` frontmatter key and, for an explicit epic (a
 task whose `Group:` is its own id), implicitly all other tasks of its
-group. An agent whose passed state (see below) is the first state of
-the task lifecycle model (like `rebooter`, `condenser`, `griller`, `linter`, and
-`researcher` in the mode `phase`, with `DRAFTED`) hence imposes no gate,
-except for a predecessor still being processed by an agent of its kind
-or a cancelled `After:` predecessor.
+group. An agent whose passed state (see below) is the first state of the
+task lifecycle model (like `rebooter`, `condenser`, `griller` in the
+mode `grill`, `linter`, and `researcher` in the mode `phase`, with
+`DRAFTED`) hence imposes no gate, except for a predecessor still being
+processed by an agent of its kind or a cancelled `After:` predecessor.
 
 A predecessor has passed the phase once it is in or beyond the
 *passed* state of the agent (see `--state-passed`), or in the *success*
