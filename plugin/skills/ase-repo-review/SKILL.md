@@ -383,8 +383,8 @@ Procedure
         `severity` other than `ACCEPTED` in the sorted order (i.e., its
         row in the *REVIEW FIXES* table of STEP 3.7).
 
-        Then invoke *exactly once* (apart from the single retry below)
-        the tool:
+        Then invoke *exactly once* (apart from the single retry and the
+        second correction below) the tool:
 
         ```text
             Agent(
@@ -412,10 +412,20 @@ Procedure
         justification `not checked`, and turn each `VERIFIED` entry
         without a `file:line` resp. `file:N-M` citation in its
         `location` field into `UNVERIFIED`, with the justification `no
-        citation, no evidence`. Then set <n-verified/>,
-        <n-unresolved/>, <n-regressed/>, and <n-fix-unverified/> to the
-        number of the `VERIFIED`, `UNRESOLVED`, `REGRESSED`, and
-        `UNVERIFIED` entries of <checks/>.
+        citation, no evidence`.
+
+        Then, if <checks/> contains an entry of status `UNRESOLVED` or
+        `REGRESSED`, *correct these fixes exactly once more*: rework the
+        fix of each such entry as above, so that it resolves both its
+        finding and the `justification` of its entry. Then check *only*
+        the reworked fixes as above, with this `justification` appended
+        to their <finding/>, and replace their entries in <checks/> by
+        the new ones. *Never* correct a fix a third time.
+
+        Finally, set <n-verified/>, <n-unresolved/>, <n-regressed/>, and
+        <n-fix-unverified/> to the number of the `VERIFIED`,
+        `UNRESOLVED`, `REGRESSED`, and `UNVERIFIED` entries of
+        <checks/>.
         </if>
 
         You *MUST* *NOT* output anything in this STEP 3.1.

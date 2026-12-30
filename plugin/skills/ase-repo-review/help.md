@@ -95,10 +95,11 @@ before it is committed or merged.
     the fixes, judges each applied fix solely from its finding and the
     resulting code as `VERIFIED` (with a falsifiable `file:line`
     citation), `UNRESOLVED`, `REGRESSED` (a new defect introduced), or
-    `UNVERIFIED`. A closing *REVIEW FIXES* table lists every finding
-    with its outcome (`APPLIED`, `SKIPPED`, or `FAILED`) and its check,
-    plus a note for every fix not verified, while the verdict stays the
-    one of the reviewed state. Requires the
+    `UNVERIFIED`. An `UNRESOLVED` or `REGRESSED` fix is corrected and
+    checked once more. A closing *REVIEW FIXES* table lists every
+    finding with its outcome (`APPLIED`, `SKIPPED`, or `FAILED`) and its
+    check, plus a note for every fix not verified, while the verdict
+    stays the one of the reviewed state. Requires the
     reviewed state on disk, i.e., not with `--commit`, and with
     `--branch` only together with `--staged` or `--unstaged` of the
     worktree where the *branch* is checked out.
