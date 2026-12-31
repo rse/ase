@@ -11,7 +11,7 @@ import type { TaskParts, TaskAttachment }     from "./ase-task-board-client.js"
 import { cardLabel, groupLabel, attachmentTabs, isDiff, diffTones, dataLang, dataSpans, clampLines, viewLabels } from "./ase-task-board-core.js"
 import type { Card, SurfaceView }             from "./ase-task-board-core.js"
 import { diffHunks, changedWords }            from "./ase-task-board-diff.js"
-import { filesOf }                            from "./ase-task-file.js"
+import { filesOf, fileContent, fileTypeShown } from "./ase-task-file.js"
 import type { DiffSpan }                      from "./ase-task-board-diff.js"
 import type { AgentPresence, AgentLine }      from "./ase-agent-relay-core.js"
 import { h }                                  from "./ase-task-board-tui-view.js"
@@ -259,6 +259,19 @@ export const filesLines = (atts: TaskAttachment[], sel: number, width: number): 
     ]
 }
 
+/*  the lines of the preview of the selected file on the files tab of the read dialog: its position
+    and name, followed by its lines like those of an attachment  */
+export const fileLines = (atts: TaskAttachment[], sel: number, width: number): DialogLine[] => {
+    const att  = atts[sel]
+    const file = filesOf([ att ])[0]
+    if (file === undefined)
+        return [ { text: "(no content)", color: palette.dim } ]
+    return [
+        { text: `▶ ${sanitize(file.name)} (${sel + 1}/${atts.length}, ${file.size} B)`, color: palette.signal, bold: true },
+        ...attachmentLines({ ...att, type: fileTypeShown(file.name, file.type), data: undefined }, fileContent(att.type, att.data ?? ""), width)
+    ]
+}
+
 /*  the full local timestamp of a processing log line as "YYYY-MM-DD HH:MM:SS.mmm"  */
 const logTime = (ms: number): string => {
     const d   = new Date(ms)
@@ -354,15 +367,16 @@ export const tabLayout = (tabs: string[], first: number, tab: number, innerW: nu
 export const dialogChrome = (foot: number): number => 9 + foot
 
 /*  the key hints of the read dialog itself  */
-export const dialogHints = (o: { diffed: boolean, chat: boolean, viewer: boolean, sketch: boolean, files: boolean }): string[] => [
+export const dialogHints = (o: { diffed: boolean, chat: boolean, viewer: boolean, sketch: boolean, files: boolean, preview: boolean }): string[] => [
     ...(o.diffed ? [ "#: clear diff" ] : []),
-    "←/→/⇤/⇥: switch tab", o.files ? "↑/↓: select file" : "↑/↓/⇈/⇊: scroll", "e: edit", "E: edit by prompt", "R: request by prompt", "x: chat",
+    "←/→/⇤/⇥: switch tab", ...(o.files ? [ "↑/↓: select file" ] : []), ...(o.preview ? [ "⇈/⇊: scroll" ] : o.files ? [ "⏎: preview file" ] : [ "↑/↓/⇈/⇊: scroll" ]), "e: edit", "E: edit by prompt", "R: request by prompt", "x: chat",
     ...(o.sketch ? [ "s: sketch" ] : []),
     "u: upload file",
     ...(o.files ? [ "U: replace file", "o: download file", "d: delete file" ] : []),
     ...(o.chat ? [ "X: place chat", "+/-/0: resize plan", "⌥Y: switch focus" ] : []),
     "T: transition", "A: assign", "D: delete", "M: toggle mouse", "?: hide key hints",
-    o.viewer ? "q: quit" : "⏎/ESC: close"
+    ...(o.preview ? [ "⏎/ESC: go back" ] : []),
+    ...(o.viewer ? [ "q: quit" ] : o.preview ? [] : [ o.files ? "ESC: close" : "⏎/ESC: close" ])
 ]
 
 /*  fill key hints into the fewest lines (at least two, at most four) of an inner width of the
@@ -390,7 +404,7 @@ export const fillHints = (items: string[], innerW: number): string[] => {
     itself (always counting the optional ones, so that the layout stays the same), resp. one
     line without them  */
 export const dialogFoot = (width: number, hints: boolean, chat: boolean, viewer: boolean): number =>
-    hints ? fillHints(dialogHints({ diffed: true, chat, viewer, sketch: true, files: true }), width - 2).length : 1
+    hints ? fillHints(dialogHints({ diffed: true, chat, viewer, sketch: true, files: true, preview: true }), width - 2).length : 1
 
 /*  the screen row of the first content row of the read dialog (below its top border, two
     header lines, the tab bar, and three separators)  */
@@ -411,7 +425,7 @@ type DialogArgs = {
     card: Card | undefined, group: string | undefined, id: string, pred: string[], succ: string[],
     tint: (id: string) => string | undefined, tabs: string[], tab: number, first: number, scroll: number,
     lines: DialogLine[], width: number, columns: number, rows: number, notice: string | null, viewer: boolean, diffed: boolean,
-    sketch: boolean, files: boolean,
+    sketch: boolean, files: boolean, preview: boolean,
     editor: React.ReactElement | null, pane: { below: boolean, size: number, rows: React.ReactElement[] } | null, keys: string | null,
     hints: boolean, foot: number
 }
@@ -1043,7 +1057,7 @@ export const renderViewMenu = (views: SurfaceView[], view: SurfaceView, hover: S
     a chat pane beside it), where an editor pane replaces the plan  */
 export const renderDialog = ({
     card, group, id, pred, succ, tint, tabs, tab, first, scroll, lines, width, columns, rows, notice, viewer, diffed,
-    sketch, files, editor, pane, keys: paneKeys, hints, foot: footN
+    sketch, files, preview, editor, pane, keys: paneKeys, hints, foot: footN
 }: DialogArgs) => {
     /*  without a background fill, every inner cell has to be written
         explicitly (with spaces) to hide the dimmed board underneath  */
@@ -1117,7 +1131,7 @@ export const renderDialog = ({
         hidden, only the status notice resp. the hint for showing them (where a focused pane
         takes "?" itself), each line centered  */
     const filled = fillHints(paneKeys !== null ? paneKeys.split(" · ") :
-        dialogHints({ diffed, chat: pane !== null, viewer, sketch, files }), innerW)
+        dialogHints({ diffed, chat: pane !== null, viewer, sketch, files, preview }), innerW)
     const texts  = !hints ? [ notice !== null ? sanitize(notice) : paneKeys !== null ? "⌥Y, then ?: show key hints" : "?: show key hints" ] :
         notice !== null ? [ sanitize(notice) ] : filled
     const foot   = Array.from({ length: footN }, (_, k) => ({ text: texts[k] ?? "", signal: notice !== null && k === 0 }))

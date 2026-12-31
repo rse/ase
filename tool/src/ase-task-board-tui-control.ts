@@ -797,10 +797,11 @@ const handlePopupKey = (ctx: BoardCtx, input: string, key: Key): void => {
 /*  handle a key press within the read dialog (where "X", which arrives as "x" with the shift
     modifier under the kitty keyboard protocol, places the chat pane below resp. beside the plan),
     where "u" uploads a file, and on the files tab, the up/down arrows select a file, "U" replaces,
-    "o" downloads, and "d" deletes the selected file  */
+    "o" downloads, and "d" deletes the selected file, and RETURN shows its preview, which RETURN
+    and ESC leave  */
 const handleDialogKey = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>, input: string, key: Key): void => {
     const { setDialog, dialogW, dialogBodyH, tabLabels, sketchable, dialogSel, dialogScroll, dialogDiff, clearDiff, startEdit, startSketch, watched, panes, toggleFlag } = ctx
-    const { setConfirm, startFileUpload, downloadFile, filesShown, fileName, selectFile } = ctx
+    const { setConfirm, startFileUpload, downloadFile, filesShown, fileName, selectFile, previewing, previewFile } = ctx
     const page = Math.max(1, dialogBodyH - 2)
     if (input === "u" && !key.shift && !key.meta) {
         startFileUpload(dialog.id, null)
@@ -817,6 +818,8 @@ const handleDialogKey = (ctx: BoardCtx, dialog: NonNullable<BoardCtx["dialog"]>,
             setConfirm({ kind: "file", id: dialog.id, name: fileName, yes: false })
         else if (key.upArrow || key.downArrow)
             selectFile(key.upArrow ? -1 : 1)
+        else if (key.return || (key.escape && previewing))
+            previewFile(!previewing)
         else
             handled = false
         if (handled)
