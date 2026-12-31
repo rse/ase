@@ -15,7 +15,9 @@
                 <span v-if="editing?.id !== ''" class="where"><span class="val">{{ task.group }}</span> ▷ <span class="val">{{ task.status }}</span></span>
                 <span class="dgap"></span>
                 <button v-if="chatTask !== task.id" class="dbtn" title="show chat (x)" @mousedown.prevent @click="toggleChat(task.id)">❯</button>
-                <button v-if="editing === null && !chatFocused" class="dbtn" title="upload files (u)" @mousedown.prevent @click="pickFiles()">⇪</button>
+                <button v-if="editing === null && !chatFocused" class="dbtn" title="upload files (u)" @mousedown.prevent @click="pickFiles()">
+                    <svg viewBox="0 0 16 16"><path d="M8 10.5v-8M4.5 6L8 2.5L11.5 6M3 13.5h10" /></svg>
+                </button>
                 <button v-if="editing === null && !chatFocused && task.sketchable" class="dbtn" :title="sketching ? 'hide sketch (s)' : 'show sketch (s)'" @mousedown.prevent @click="toggleSketch(task.id)">▢</button>
                 <button v-if="watched === null" class="dbtn" title="close (ESC)" @mousedown.prevent @click="leaveEdit(true)">✕</button>
             </div>

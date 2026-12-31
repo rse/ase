@@ -474,7 +474,7 @@ in two of them makes the last attached one replace the other.
 
 The *files* of a task (see `ase-task-file`(1)) share one tab
 `▶ files` of the task dialog, listing their name, size, MIME type,
-modification time, and description. `u` (web board: also the button `⇪`
+modification time, and description. `u` (web board: also the upload button
 in the header of the task dialog) uploads a file to the task, which
 replaces the file of the same name, if it exists (after a confirmation
 in the web board).
@@ -482,9 +482,9 @@ in the web board).
 In the web board, files are uploaded from the file picker of the browser
 or by dragging them onto the files tab, under their local name with
 every run of other characters than letters, digits, `.`, `_`, and `-`
-replaced by `-`. Each file of the files tab has its buttons `⇩`
-(download), `⇪` (replace by a picked file), and `✕` (delete, after a
-confirmation).
+replaced by `-`. Each file of the files tab has its buttons for
+downloading it, for replacing it by a picked file, and for deleting it,
+after a confirmation.
 
 In the terminal board, `u` asks for the path of a local file (relative
 to the current directory, with a leading `~` for the home directory),
