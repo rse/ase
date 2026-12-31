@@ -491,7 +491,10 @@ to the current directory, with a leading `~` for the home directory),
 stored under its local name like in the web board. On the files tab,
 `↑`/`↓` select a file, `U` replaces it by a local file of an asked path,
 `o` downloads it into the current directory (never overwriting a local
-file), and `d` deletes it, after a confirmation.
+file), and `d` deletes it, after a confirmation. `⏎` shows its preview
+in place of the files (of an image just its type and size), where
+`↑`/`↓` step to the previous and next file, `PgUp`/`PgDn` scroll it, and
+`⏎` or `ESC` leads back.
 
 ### Task Stats View
 
@@ -845,8 +848,9 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 - `s`: Show the sketch of the task (web board: resp. hide it again).
   See **Task Sketch**.
 - `u`: Upload a file to the task. See **Task Files**.
-- `↑`/`↓`, `U`, `o`, `d`: On the files tab, select a file, replace,
-  download, resp. delete it (terminal board only). See **Task Files**.
+- `↑`/`↓`, `⏎`, `U`, `o`, `d`: On the files tab, select a file, preview,
+  replace, download, resp. delete it (terminal board only). See
+  **Task Files**.
 - `#`: Clear the diff of the last change of the task plan.
 - `Alt`+`X`: Suspend the chat while it has the keys. See **Task Chat**.
 - `X`: Place the shown chat beside resp. below the task plan. See **Task Chat**.
@@ -862,7 +866,8 @@ except `Ctrl`+`C`, which quits the terminal board in any case.
 - `Shift`+`PgUp`/`PgDn`: Scroll the scrollback of the focused pane
   (terminal board only). See **Task Chat**.
 - `D`, `T`, `A`, `E`, `R`, `x`, `M`, `L`: As in every view.
-- `⏎`, `ESC`: Close the task dialog (also a click beside it, except in
+- `⏎` (except on the files tab of the terminal board), `ESC`: Close the
+  task dialog (also a click beside it, except in
   the task viewer, while its task plan is edited refused by the terminal
   board resp. confirmed first by the web board if changed).
 

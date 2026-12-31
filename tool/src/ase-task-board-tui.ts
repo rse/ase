@@ -103,7 +103,7 @@ const renderStatus = (ctx: BoardCtx) => {
 const renderScreen = (ctx: BoardCtx, project: string) => {
     const {
         columns, rows, all, board, surface, view, dialog, notice, confirm, transfer, assign, prompt, newChat, filePrompt, fileReplace,
-        tabLabels, sketchable, filesShown, dialogW, dialogSel, dialogLines, dialogDiff, transferCard, transferList, dim, busy, busyTick,
+        tabLabels, sketchable, filesShown, previewing, scrollKey, dialogW, dialogSel, dialogLines, dialogDiff, transferCard, transferList, dim, busy, busyTick,
         watched, panes, pulseTick, geo, inDialog, chatShown, chatsGeo, boardH, viewMenu, viewMenuViews, headBoxes
     } = ctx
 
@@ -158,7 +158,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
             tabs:    tabLabels,
             tab:     dialogSel,
             first:   dialog.first,
-            scroll:  dialog.scrolls[dialogSel] ?? 0,
+            scroll:  dialog.scrolls[scrollKey] ?? 0,
             lines:   dialogLines,
             width:   dialogW,
             columns,
@@ -168,6 +168,7 @@ const renderScreen = (ctx: BoardCtx, project: string) => {
             diffed:  dialogDiff,
             sketch:  sketchable,
             files:   filesShown,
+            preview: previewing,
             editor,
             pane,
             keys:    paneKeys,

@@ -24,7 +24,7 @@ import type { GraphLayout }                   from "./ase-task-board-graph.js"
 import { flowOf, layoutFlow, flowState }      from "./ase-task-board-flow.js"
 import type { Flow }                          from "./ase-task-board-flow.js"
 import { fitGroups }                          from "./ase-task-board-tui-view.js"
-import { dialogTabs, dialogSketchable, planLines, planDiffLines, attachmentLines, filesLines, dialogFoot } from "./ase-task-board-tui-popup.js"
+import { dialogTabs, dialogSketchable, planLines, planDiffLines, attachmentLines, filesLines, fileLines, dialogFoot } from "./ase-task-board-tui-popup.js"
 import { fileNameOf }                         from "./ase-task-file.js"
 import { pulseFrames }                        from "./ase-task-board-tui-style.js"
 import { assignOptions, relocate, transferEntries, mouseReporting } from "./ase-task-board-tui-model.js"
@@ -392,6 +392,12 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     React.useEffect(() => {
         setFileSel(0)
     }, [ dialogId ])
+
+    /*  whether the preview of the selected file is shown in place of the files (left with the tab)  */
+    const [ previewed, setPreviewed ] = React.useState(false)
+    React.useEffect(() => {
+        setPreviewed(false)
+    }, [ dialogId, dialogTab ])
 
     /*  the names of the files of the task of the read dialog (as loaded)  */
     const dialogFileNames = (id: string): string[] => {
@@ -821,7 +827,10 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const filesShown  = dialogAtts !== undefined && dialogAtts.length > 0 && fileNameOf(dialogAtts[0].type) !== null
     const fileCount   = filesShown ? dialogAtts.length : 0
     const fileAt      = Math.max(0, Math.min(fileSel, fileCount - 1))
-    const dialogLines = dialog === null ? [] : filesShown ? filesLines(dialogAtts, fileAt, dialogTxtW) : dialogAtts !== undefined ?
+    const previewing  = filesShown && previewed
+    const preview     = React.useMemo(() => previewing ? fileLines(dialogAtts, fileAt, dialogTxtW) : [],
+        [ previewing, plan, dialogSel, fileAt, dialogTxtW ])
+    const dialogLines = dialog === null ? [] : previewing ? preview : filesShown ? filesLines(dialogAtts, fileAt, dialogTxtW) : dialogAtts !== undefined ?
         dialogAtts.flatMap((att, k) => [ ...(k > 0 ? [ { text: "" } ] : []),
             ...attachmentLines(att, files.get(`${dialog.id}:${dialogSel}`), dialogTxtW) ]) :
         dialogDiff ? planDiff : planLines(dialogParts, dialog.id, dialogTxtW)
@@ -837,12 +846,19 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
     const transferCard = transfer !== null ? all.cards.get(transfer.id) : undefined
     const transferList = transferCard !== undefined && cycle !== null ? transferEntries(all, cycle, transferCard) : []
 
-    /*  scroll the selected tab of the read dialog  */
+    /*  scroll the selected tab of the read dialog (where the preview of a file has its own offset)  */
+    const scrollKey    = previewing ? -1 : dialogSel
     const dialogScroll = (delta: number) => {
         if (dialog === null)
             return
-        const scroll = Math.max(0, Math.min(dialogMax, (dialog.scrolls[dialogSel] ?? 0) + delta))
-        setDialog({ ...dialog, scrolls: { ...dialog.scrolls, [dialogSel]: scroll } })
+        const scroll = Math.max(0, Math.min(dialogMax, (dialog.scrolls[scrollKey] ?? 0) + delta))
+        setDialog({ ...dialog, scrolls: { ...dialog.scrolls, [scrollKey]: scroll } })
+    }
+
+    /*  show resp. leave the preview of the selected file, starting at its top  */
+    const previewFile = (show: boolean) => {
+        setPreviewed(show)
+        setDialog((d) => d !== null ? { ...d, scrolls: { ...d.scrolls, [-1]: 0 } } : d)
     }
 
     /*  select the previous resp. next file of the files tab of the read dialog, scrolling its row
@@ -855,8 +871,8 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         const s    = dialog.scrolls[dialogSel] ?? 0
         const next = row < s ? row : row >= s + dialogBodyH ? row - dialogBodyH + 1 : s
         setFileSel(k)
-        if (next !== s)
-            setDialog({ ...dialog, scrolls: { ...dialog.scrolls, [dialogSel]: next } })
+        if (next !== s || k !== fileAt)
+            setDialog({ ...dialog, scrolls: { ...dialog.scrolls, [dialogSel]: next, [-1]: 0 } })
     }
 
     /*  determine the visible groups, following the selection
@@ -967,7 +983,7 @@ export const useBoardState = (log: Log, client: BoardClient, initial: BoardModel
         chats, chatsEnabled, chatShown, chatsGeo, showBoardChat, selectBoardChat, toggleBoardChat, focusBoardChat,
         newChat, setNewChat, startNewChat, cancelNewChat, submitNewChat,
         filePrompt, setFilePrompt, startFileUpload, cancelFile, submitFile, fileReplace, downloadFile,
-        filesShown, fileName, selectFile
+        filesShown, fileName, selectFile, previewing, previewFile, scrollKey
     }
 }
 

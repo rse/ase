@@ -71,6 +71,17 @@ export const fileContent = (type: string, data: string): Buffer =>
     typeParam(type, "encoding") === "base64" ?
         Buffer.from(data.replace(/\s+/g, ""), "base64") : Buffer.from(data, "utf8")
 
+/*  the MIME type of a file for its preview: a file of a default type gets its type by the extension of
+    its name, as neither the browsers nor the CLI know the type of every file  */
+const typesByExt: [ RegExp, string ][] = [
+    [ /\.md$/i, "text/markdown" ], [ /\.json$/i, "application/json" ],
+    [ /\.ya?ml$/i, "application/yaml" ], [ /\.(?:diff|patch)$/i, "text/x-diff" ],
+    [ /\.png$/i, "image/png" ], [ /\.jpe?g$/i, "image/jpeg" ], [ /\.gif$/i, "image/gif" ],
+    [ /\.webp$/i, "image/webp" ], [ /\.svg$/i, "image/svg+xml" ]
+]
+export const fileTypeShown = (name: string, type: string): string =>
+    /^(?:text\/plain|application\/octet-stream)\b/i.test(type) ? typesByExt.find(([ re ]) => re.test(name))?.[1] ?? type : type
+
 /*  the information on the files among attachments (as listed by "Task.attachments"), in their order  */
 export const filesOf = (atts: { type: string, desc: string, created?: string, modified?: string, data?: string }[]): FileInfo[] =>
     atts.flatMap((att) => {
