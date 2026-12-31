@@ -9,6 +9,7 @@
     deleting (after its confirmation) the files attached to the task of the task dialog  */
 import { ref } from "vue"
 import { api, apiBlob, task, actionError, confirmFile, notify, openTask, selectTab } from "./ase-task-board-web-client-model"
+import { shrinkImage } from "./ase-task-board-web-client-image"
 
 /*  the name of a file (see "ase-task-file"), and the name an uploaded file is stored under:
     its local name with every run of other characters replaced by "-", without a leading "." or
@@ -16,6 +17,17 @@ import { api, apiBlob, task, actionError, confirmFile, notify, openTask, selectT
 const FILE_NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/
 const fileName = (name: string): string =>
     name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[.-]+/, "").slice(0, 100)
+
+/*  the maximum size of a file (see "ase-task-file"), and an image exceeding it shrunk to half of it, leaving
+    room for others within the budget of all files of a task, unless the browser cannot  */
+const FILE_MAX = 4 * 1024 * 1024
+const fitting = async (file: File): Promise<File> => {
+    if (file.size <= FILE_MAX || !file.type.startsWith("image/"))
+        return file
+    notify(`shrinking image "${file.name}"`, true)
+    const image = await shrinkImage(file, FILE_MAX / 2)
+    return image !== null ? new File([ image ], `${file.name.replace(/\.[^.]*$/, "")}.jpg`, { type: image.type }) : file
+}
 
 /*  the hidden file picker of the task dialog, and the file the next picked file replaces (if any)  */
 export const fileInput = ref<HTMLInputElement | null>(null)
@@ -73,7 +85,13 @@ const uploadQueue = async (): Promise<void> => {
 
 /*  upload files (picked or dropped) to the task of the task dialog  */
 export const uploadFiles = async (files: Iterable<File>): Promise<void> => {
-    queue.push(...files)
+    const id     = task.value?.id
+    const fitted = [] as File[]
+    for (const file of Array.from(files))
+        fitted.push(await fitting(file))
+    if (task.value?.id !== id)
+        return
+    queue.push(...fitted)
     await uploadQueue()
 }
 
@@ -97,7 +115,7 @@ export const pickedFiles = async (ev: Event) => {
     if (files.length === 0 || task.value === null)
         return
     if (name !== null)
-        await upload(task.value.id, name, files[0], true)
+        await upload(task.value.id, name, /\.jpe?g$/i.test(name) ? await fitting(files[0]) : files[0], true)
     else
         await uploadFiles(files)
 }

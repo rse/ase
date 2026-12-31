@@ -484,7 +484,8 @@ or by dragging them onto the files tab, under their local name with
 every run of other characters than letters, digits, `.`, `_`, and `-`
 replaced by `-`. Each file of the files tab has its buttons `⇩`
 (download), `⇪` (replace by a picked file), and `✕` (delete, after a
-confirmation).
+confirmation). An image (except GIF) exceeding the maximum of 4 MiB is
+shrunk to a JPEG image, if the browser can read it.
 
 In the terminal board, `u` asks for the path of a local file (relative
 to the current directory, with a leading `~` for the home directory),
