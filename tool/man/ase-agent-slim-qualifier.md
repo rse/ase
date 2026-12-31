@@ -31,7 +31,9 @@ It claims every `IMPLEMENTED` task like the qualifier, but *proves* it in
 a fresh session of the agent tool: it executes every `CON`, `REG`, and
 `TST` claim of the plan and the tests of the project, and stores the
 evidence as the attachment `proof` of the task. A proof without evidence
-for every claim is never accepted.
+for every claim is never accepted. A failure only on absurd input the plan
+does not mention, like a number with thousands of digits, does not refute
+the task.
 
 - A proven task is put into `QUALIFIED`.
 

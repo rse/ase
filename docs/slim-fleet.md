@@ -206,6 +206,9 @@ POINT Reference Dialect: FAIL [...] exact ties are rounded half-to-even instead 
 
 It was fixed and proven again within the same run, without anybody being asked.
 
+Style, taste, and missing extras are no failure, and neither is a failure only on absurd input the plan does not
+mention, like a number with thousands of digits. If such input matters to you, say so in the plan.
+
 ## 5. Plan the Rest
 
 The remaining steps are planned the same way. If a task needs the result of others, say so
