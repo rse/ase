@@ -27,6 +27,7 @@ import integrator                   from "./ase-agent-definition-builtin/integra
 import editor                       from "./ase-agent-definition-builtin/editor.js"
 import estimator                    from "./ase-agent-definition-builtin/estimator.js"
 import researcher                   from "./ase-agent-definition-builtin/researcher.js"
+import slim                         from "./ase-agent-definition-builtin/slim.js"
 
 /*  a built-in agent kind ("ase agent <kind>"): its name, its CLI description, its modes
     (selected by "--mode", each with its definition, in the format of the definition files),
@@ -41,7 +42,7 @@ export type AgentKind = {
 
 /*  the built-in agent kinds  */
 export const builtinKinds: AgentKind[] = [
-    rebooter, condenser, griller, linter, implementer, qualifier, integrator, editor, estimator, researcher
+    rebooter, condenser, griller, linter, implementer, qualifier, integrator, editor, estimator, researcher, ...slim
 ]
 
 /*  a definition agent kind ("ase agent <kind>"): its name (the base name of its
@@ -310,7 +311,7 @@ export const loadDefinition = async (spec: string, chain: string[] = []): Promis
     let id:     string
     if (spec.startsWith("builtin:")) {
         const where = `agent: option "--definition": definition "${spec}"`
-        const m     = /^builtin:([a-z]+)(?:-([a-z]+))?$/.exec(spec)
+        const m     = /^builtin:((?:slim-)?[a-z]+)(?:-([a-z]+))?$/.exec(spec)
         const kind  = builtinKinds.find((k) => k.kind === m?.[1])
         const mode  = m?.[2] ?? kind?.mode ?? ""
         if (m === null || kind === undefined || !Object.hasOwn(kind.modes, mode))
