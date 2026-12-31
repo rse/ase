@@ -12,8 +12,8 @@ import {
     type Board, type Card, type Group, type Sel, type Surface,
     api, groupItems, rowLanes, relocate, setHeights, lanePreview, stopSnap, laneGeometry, snapLane,
     board, actionError, view, graph, task, sel, grow, editing, confirmDel, confirmFile, transfer, assign, prompt, newChat, watched,
-    tab, taskDiff, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl, agentList, agentSel, logEl, showFlowAgent,
-    surface, growable, grown, openTask, closeTask, clearDiff, selectTab, selectAgent, toggle, cycleView, stepStatsRange,
+    tab, taskDiff, filesTabbed, fileSel, previewing, drag, busy, boardEl, graphEl, flowEl, flowSel, planEl, filterEl, agentList, agentSel, logEl, showFlowAgent,
+    surface, growable, grown, openTask, closeTask, clearDiff, selectTab, previewFile, stepFile, leavePreview, selectAgent, toggle, cycleView, stepStatsRange,
     notify, notifyStop, notifyClear, popupOpen
 } from "./ase-task-board-web-client-model"
 import {
@@ -527,10 +527,21 @@ const dialogKeys: Record<string, (id: string) => void> = {
     below the task plan, "D" deletes, "T" transitions, and "A" assigns its task,
     "#" clears the diff of its plan, "L" cycles the color theme, "?" toggles the key hints,
     "+"/"-"/"0" grow, shrink, resp. reset the task plan against a shown chat,
-    the left/right arrows (also Tab/Shift+Tab) switch its tab, and the up/down arrows and PgUp/PgDn scroll its content  */
+    the left/right arrows (also Tab/Shift+Tab) switch its tab, and the up/down arrows and PgUp/PgDn scroll its content,
+    while on the files tab the up/down arrows select a file, RETURN shows its preview (of the first
+    one if none is selected), and RETURN and ESC leave it  */
 const onDialogKey = (ev: KeyboardEvent) => {
     const win = planEl.value?.contentWindow ?? null
-    if (ev.key === "Escape" || ev.key === "Enter") {
+    if ((ev.key === "Escape" || ev.key === "Enter") && previewing.value) {
+        ev.preventDefault()
+        leavePreview()
+    }
+    else if (ev.key === "Enter" && filesTabbed.value && task.value !== null) {
+        ev.preventDefault()
+        const files = task.value.files
+        previewFile((files.find((f) => f.name === fileSel.value) ?? files[0]).name)
+    }
+    else if (ev.key === "Escape" || ev.key === "Enter") {
         if (watched === null)
             closeTask()
     }
@@ -578,6 +589,10 @@ const onDialogKey = (ev: KeyboardEvent) => {
     else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Tab") {
         ev.preventDefault()
         selectTab(tab.value + (ev.key === "ArrowLeft" || (ev.key === "Tab" && ev.shiftKey) ? -1 : 1))
+    }
+    else if (filesTabbed.value && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) {
+        ev.preventDefault()
+        stepFile(ev.key === "ArrowUp" ? -1 : 1)
     }
     else if (win !== null && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) {
         ev.preventDefault()

@@ -571,6 +571,15 @@
         th, td
             padding: 4px 8px 4px 0
             vertical-align: middle
+        tbody tr
+            cursor: pointer
+            &:hover
+                background: var(--c-ground)
+            &.sel
+                background: var(--c-accent-ground)
+                .name
+                    color: var(--c-accent)
+                    font-weight: bold
         .name
             font-family: "DejaVu Sans Mono", Menlo, monospace
             word-break: break-all
@@ -589,6 +598,24 @@
             border-radius: 6px
             text-align: center
             color: var(--c-text-soft)
+
+    /*  the bar of the preview of a file, above its document  */
+    .dfile
+        display: flex
+        align-items: center
+        gap: 8px
+        padding: 4px 20px
+        border-bottom: 1px solid var(--c-fill)
+        color: var(--c-text-soft)
+        font-size: 0.875rem
+        white-space: nowrap
+        .name
+            overflow: hidden
+            text-overflow: ellipsis
+            color: var(--c-text)
+            font-family: "DejaVu Sans Mono", Menlo, monospace
+        .ops
+            margin-left: auto
 
     /*  the notice of the task plan editor, with its action buttons  */
     .dnote
@@ -809,6 +836,12 @@ body.plan
         /*  an SVG attachment fits the tab width, as it may lack an intrinsic size  */
         &.svg
             width: 100%
+
+    /*  a previewed image fits the height of its frame, too  */
+    .file .embedding img
+        display: block
+        max-height: unquote("calc(100vh - 2.8rem)")
+        margin: 0 auto
 
     /*  an embedded attachment image is zoomed with the mouse wheel and panned by dragging  */
     .embedding img

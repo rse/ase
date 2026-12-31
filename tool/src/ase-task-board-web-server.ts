@@ -40,7 +40,7 @@ import { chatKey, chatVoices, chatVoiceKey, chatTaskStart, chatBoardChatStart, v
 import { sketchOpen, sketchAttach, sketchCreate, sketchPageOf, sketchEditable } from "./ase-task-sketch.js"
 import { sketchFrame, sketchRequest, SKETCH_PREFIX } from "./ase-task-sketch-proxy.js"
 import { editProbe, editRefused, requestsOf, RequestError } from "./ase-task-request.js"
-import { filesOf, fileNameOf, fileRead, fileWrite, fileDelete, FileError, FILE_MAX, FILE_NAME_RE } from "./ase-task-file.js"
+import { filesOf, fileNameOf, fileTypeShown, fileRead, fileWrite, fileDelete, FileError, FILE_MAX, FILE_NAME_RE } from "./ase-task-file.js"
 import pkg                       from "../package.json" with { type: "json" }
 
 /*  the build stamp of the loaded code (version and content hash of the board modules
@@ -285,20 +285,32 @@ const attachmentDocument = async (log: Log, auth: BoardAuth, id: string, tab: nu
     if (fileNameOf(atts[group[0]].type) !== null)
         return fieldsDocument(filesOf(group.map((n) => atts[n])).map((f): [ string, string ] =>
             [ f.name, `${f.size} bytes · ${f.type} · ${f.modified}` + (f.desc !== "" ? ` · ${f.desc}` : "") ]), "")
-    return partsDocument(await Promise.all(group.map((n) => attachmentPart(log, auth, id, n, atts[n]))))
+    return partsDocument(await Promise.all(group.map((n) =>
+        attachmentPart(auth, `/task-board/api/task/${encodeURIComponent(id)}/attachment/${n}`, atts[n],
+            async () => (await Task.attachmentContent(log, id, n))?.content ?? null))))
 }
 
-/*  render a task plan attachment as a part of a document: its fields and its content, with
+/*  render a file of a task as a standalone document; returns null if no such file exists  */
+const fileDocument = async (log: Log, auth: BoardAuth, id: string, name: string): Promise<string | null> => {
+    const file = await fileRead(log, id, name)
+    if (file === null)
+        return null
+    const { content } = await attachmentPart(auth, `/task-board/api/task/${encodeURIComponent(id)}/file/${encodeURIComponent(name)}`,
+        { type: fileTypeShown(name, file.type), desc: name }, async () => file.content)
+    return fieldsDocument([], `<div class="file">${content}</div>`)
+}
+
+/*  render a task plan attachment (resp. a file, see above), served under a route and with its content
+    loaded on demand, as a part of a document: its fields and its content, with
     images embedded, Markdown rendered, YAML or JSON data syntax-highlighted, a diff colored per
     line, binary content as a placeholder, and else verbatim text  */
-const attachmentPart = async (log: Log, auth: BoardAuth, id: string, n: number,
-    att: { type: string, desc: string, created?: string, modified?: string, data?: string }): Promise<Part> => {
+const attachmentPart = async (auth: BoardAuth, route: string,
+    att: { type: string, desc: string, created?: string, modified?: string, data?: string }, load: () => Promise<Buffer | null>): Promise<Part> => {
     const fields = ([
         [ "Type", att.type ], [ "Desc", att.desc ], [ "Created", att.created ?? "" ], [ "Modified", att.modified ?? "" ]
     ] as [ string, string ][]).filter(([ , v ]) => v !== "")
-    const route = `/task-board/api/task/${encodeURIComponent(id)}/attachment/${n}`
-    const url   = `${route}?cap=${auth.capability(route)}`
-    const type  = att.type.split(";")[0].trim().toLowerCase()
+    const url  = `${route}?cap=${auth.capability(route)}`
+    const type = att.type.split(";")[0].trim().toLowerCase()
 
     /*  embed images (including SVG, as an image context never runs
         its scripts and never loads its external resources, marked
@@ -306,7 +318,7 @@ const attachmentPart = async (log: Log, auth: BoardAuth, id: string, n: number,
         a digest of their content in the URL, as the browser otherwise
         keeps showing a changed image (like a sketch page) from its cache  */
     if (type.startsWith("image/")) {
-        const content = att.data ?? (await Task.attachmentContent(log, id, n))?.content ?? ""
+        const content = att.data ?? await load() ?? ""
         const version = crypto.createHash("sha256").update(content).digest("hex").slice(0, 16)
         const classes = [ ...(type === "image/svg+xml" ? [ "svg" ] : []), ...(sketchPageOf(att.type) !== null ? [ "sketch" ] : []) ]
         return part(fields, `<div class="embedding"><img${classes.length > 0 ? ` class="${classes.join(" ")}"` : ""} ` +
@@ -314,17 +326,17 @@ const attachmentPart = async (log: Log, auth: BoardAuth, id: string, n: number,
     }
     let text = att.data
     if (text === undefined) {
-        const a = await Task.attachmentContent(log, id, n)
-        if (a === null)
+        const content = await load()
+        if (content === null)
             return part(fields, "<p class=\"warn\">no such attachment content</p>")
         try {
-            text = new TextDecoder("utf-8", { fatal: true }).decode(a.content)
+            text = new TextDecoder("utf-8", { fatal: true }).decode(content)
         }
         catch {
             text = "\0"
         }
         if (text.includes("\0"))
-            return part(fields, `<p class="mute">(binary content: ${escapeHTML(att.type)}, ${a.content.length} bytes, ` +
+            return part(fields, `<p class="mute">(binary content: ${escapeHTML(att.type)}, ${content.length} bytes, ` +
                 `<a href="${url}" target="_blank" rel="noopener">download</a>)</p>`)
     }
     if (type === "text/markdown")
@@ -1077,12 +1089,12 @@ const registerSketchRoutes = (server: Hapi.Server, log: Log): void => {
     })
 }
 
-/*  register the file routes of the web board (and of the terminal board): get (download), add,
-    replace, and delete a file of a task (see "ase-task-file"), the content of add and replace as
+/*  register the file routes of the web board (and of the terminal board): get (download,
+    resp. rendered for its preview), add, replace, and delete a file of a task (see "ase-task-file"), the content of add and replace as
     the raw request body (of at most the maximum file size, else answered with 413 by the
     server) with the MIME type and the description as query parameters, answering 400 for an
     invalid task id or file name, and the status of a refused file operation (see "FileError")  */
-const registerFileRoutes = (server: Hapi.Server, log: Log): void => {
+const registerFileRoutes = (server: Hapi.Server, log: Log, auth: BoardAuth): void => {
     const route = "/task-board/api/task/{id}/file/{name}"
     const params = (request: Hapi.Request) => {
         const id   = String(request.params.id)
@@ -1095,7 +1107,29 @@ const registerFileRoutes = (server: Hapi.Server, log: Log): void => {
         return h.response({ error: err.message }).code(err.status)
     }
 
-    /*  get a file as an attachment to save (confined like an attachment, see above)  */
+    /*  get a file rendered as a document for the preview on the files tab of the task dialog  */
+    server.route({
+        method:  "GET",
+        path:    `${route}/doc`,
+        handler: guarded(async (request, h) => {
+            const p = params(request)
+            if (p === null)
+                return h.response({ error: "invalid task id or file name" }).code(400)
+            let doc: string | null
+            try {
+                doc = await fileDocument(log, auth, p.id, p.name)
+            }
+            catch (err: unknown) {
+                return refused(h, err)
+            }
+            if (doc === null)
+                return h.response({ error: `no file "${p.name}" in task "${p.id}"` }).code(404)
+            return h.response({ doc })
+        })
+    })
+
+    /*  get a file as an attachment to save, resp. as the image embedded into its preview (confined like
+        an attachment, see above, as an embedded SVG image needs its inline styles and data URLs)  */
     server.route({
         method:  "GET",
         path:    route,
@@ -1112,8 +1146,9 @@ const registerFileRoutes = (server: Hapi.Server, log: Log): void => {
             }
             if (found === null)
                 return h.response({ error: `no file "${p.name}" in task "${p.id}"` }).code(404)
-            return h.response(found.content).type(found.type.split(";")[0].trim().toLowerCase())
-                .header("Content-Security-Policy", "sandbox; default-src 'none'")
+            return h.response(found.content).type(fileTypeShown(p.name, found.type).split(";")[0].trim().toLowerCase())
+                .header("Content-Security-Policy",
+                    "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:")
                 .header("X-Content-Type-Options", "nosniff")
                 .header("Content-Disposition", `attachment; filename="${p.name}"`)
         })
@@ -1433,7 +1468,7 @@ export const registerBoardRoutes = (server: Hapi.Server, log: Log, auth: BoardAu
     registerViewRoutes(server, log, auth)
     registerUpdateRoutes(server, log)
     registerSketchRoutes(server, log)
-    registerFileRoutes(server, log)
+    registerFileRoutes(server, log, auth)
     registerStreamRoutes(server, log, pty)
     registerChatRoutes(server, log, auth, pty)
 }
