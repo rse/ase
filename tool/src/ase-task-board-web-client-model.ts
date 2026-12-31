@@ -307,6 +307,10 @@ export const api = async <T>(url: string, opts?: RequestInit, background = false
         const res = await fetch(url, { ...opts, headers })
         if (res.status === 401)
             return { error: "ERROR:\nnot authenticated to the ASE service\n(open with \"ase task board --web\" again)" }
+
+        /*  a refusal is an error also without an error message (see "apiBlob")  */
+        if (!res.ok)
+            return { error: ((await res.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP status ${res.status}` }
         return await res.json() as Result<T>
     }
     catch (err: unknown) {
