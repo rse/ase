@@ -380,6 +380,13 @@ export const tabScroll   = reactive({ less: false, more: false })
 export const tabScrolls  = new Map<number, number>()
 export const filter      = ref("")
 
+/*  the files tab of the task dialog: whether it is selected (showing the files instead of the document
+    of the tab), the name of the selected file, and the document of its preview (null if not shown)  */
+export const filesTabbed = computed(() => task.value !== null && task.value.filesTab > 0 && tab.value === task.value.filesTab)
+export const fileSel     = ref("")
+export const fileDoc     = ref<string | null>(null)
+export const previewing  = computed(() => filesTabbed.value && fileDoc.value !== null)
+
 /*  whether a popup (resp. the busy popup) is open, which takes all keys  */
 export const popupOpen = computed(() => confirmDel.value !== null || confirmFile.value !== null || transfer.value !== null
     || assign.value !== null || prompt.value !== null || newChat.value !== null || busy.value !== null)
@@ -774,7 +781,7 @@ export const stepStatsRange = (delta: number) => {
 /*  remember the scroll position of the document of the selected tab  */
 const keepTabScroll = () => {
     const win = planEl.value?.contentWindow ?? null
-    if (task.value !== null && win !== null)
+    if (task.value !== null && win !== null && !previewing.value)
         tabScrolls.set(tab.value, win.scrollY)
 }
 
@@ -788,7 +795,9 @@ export const openTask = async (id: string, background = false) => {
     if (openId === id)
         keepTabScroll()
     else {
-        tab.value = 0
+        tab.value     = 0
+        fileSel.value = ""
+        fileDoc.value = null
         tabScrolls.clear()
     }
     openId = id
@@ -829,6 +838,14 @@ export const openTask = async (id: string, background = false) => {
     const doc = n > 0 ? await fetchTabDoc(id, n, background) : ""
     if (seq !== openSeq)
         return
+
+    /*  re-fetch the document of the previewed file, too, or leave its preview if it is gone  */
+    const name = fileSel.value
+    const file = !previewing.value || !t.files.some((f) => f.name === name) ? null : await fetchFileDoc(id, name, true)
+    if (seq !== openSeq)
+        return
+    if (fileSel.value === name && previewing.value)
+        fileDoc.value = file
     tabDocs.value  = n > 0 ? { [n]: doc } : {}
     taskDiff.value = diff
     task.value     = t
@@ -862,12 +879,14 @@ export const closeTask = () => {
     taskDiff.value = null
 }
 
-/*  fetch the document of an attachment tab, or load it into the cache
+/*  fetch the document of an attachment tab or a file, or load the former into the cache
     (the task plan tab has its document already)  */
-const fetchTabDoc = async (id: string, n: number, background = false): Promise<string> => {
-    const d = await api<{ doc: string }>(`/task-board/api/task/${encodeURIComponent(id)}/attachment/${n - 1}/doc`, undefined, background)
+const fetchDoc = async (id: string, path: string, background = false): Promise<string> => {
+    const d = await api<{ doc: string }>(`/task-board/api/task/${encodeURIComponent(id)}/${path}/doc`, undefined, background)
     return d.error !== undefined ? `<p class="warn">${d.error.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)}</p>` : d.doc
 }
+const fetchTabDoc  = (id: string, n: number, background = false) => fetchDoc(id, `attachment/${n - 1}`, background)
+const fetchFileDoc = (id: string, name: string, background = false) => fetchDoc(id, `file/${encodeURIComponent(name)}`, background)
 const loadTab = async (n: number) => {
     if (n === 0 || task.value === null || tabDocs.value[n] !== undefined)
         return
@@ -882,9 +901,36 @@ export const selectTab = async (n: number) => {
     if (task.value === null || editing.value !== null || n < 0 || n >= task.value.tabs.length || n === tab.value)
         return
     keepTabScroll()
-    tab.value = n
+    fileDoc.value = null
+    tab.value     = n
     nextTick(() => tabsEl.value?.children[n]?.scrollIntoView({ block: "nearest", inline: "nearest" }))
     await loadTab(n)
+}
+
+/*  select a file on the files tab, show its preview in place of the files, step to the previous resp.
+    next one (showing its preview, if one is shown), and leave the preview again  */
+export const previewFile = async (name: string) => {
+    const id = task.value?.id
+    if (id === undefined)
+        return
+    fileSel.value = name
+    const doc = await fetchFileDoc(id, name)
+    if (task.value?.id === id && filesTabbed.value && fileSel.value === name)
+        fileDoc.value = doc
+}
+export const stepFile = (delta: number) => {
+    const files = task.value?.files ?? []
+    const k     = files.findIndex((f) => f.name === fileSel.value)
+    const next  = files[k < 0 ? 0 : k + delta]
+    if (next === undefined)
+        return
+    if (previewing.value)
+        previewFile(next.name)
+    else
+        fileSel.value = next.name
+}
+export const leavePreview = () => {
+    fileDoc.value = null
 }
 
 /*  determine whether further tabs are hidden on the left or right side of the tab bar  */
