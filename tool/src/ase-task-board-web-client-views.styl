@@ -279,6 +279,56 @@
 #flow .acard.sel .abeat
     margin: 0 3px 0 -13.5px
 
+/*  on phones: the agent cards as a strip of chips above the log in portrait, resp. as a narrow rail beside
+    it in landscape, without the fields of the cards and the panes of the selected agent, and the log
+    with a short hanging indent  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #agents
+        .aop, .ainfos, .afields
+            display: none
+        .aname
+            margin-bottom: 0
+        .aline
+            padding-left: 2ch
+            text-indent: -2ch
+        .aright section
+            padding-left: 8px
+            padding-right: 8px
+@media (pointer: coarse) and (max-width: 599px)
+    #agents
+        flex-direction: column
+        .aright
+            min-height: 0
+        .amaster
+            flex: none
+            padding-bottom: 6px
+        .alist
+            flex: none
+            flex-direction: row
+            overflow-x: auto
+        .acard
+            display: flex
+            align-items: center
+            gap: 4px
+            min-height: 44px
+        .aname
+            padding-right: 0
+        .abeat
+            position: static
+@media (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #agents
+        .amaster
+            flex-basis: 148px
+            padding-left: 6px
+            padding-right: 6px
+        .acard
+            min-height: 44px
+            align-content: center
+        .abeat
+            display: none
+        .aname
+            padding-right: 0
+
 /*  the statistics view (like the agents view, with framed sections): the column chart of the
     tasks per state (in the dark colors of their lanes, like in the TUI, with the efforts and phases below
     the states), the stacked bar of the progress of the tasks (the cancelled tasks
