@@ -6,8 +6,8 @@
 
 <!--  a chat (about a task, resp. a board chat): the bar of the buttons of its target sending
       keystrokes (in the style of the tabs of the task, with a thin space widening the gap after
-      their glyph, and those not fitting hidden for an ellipsis), with the buttons dictating (if it
-      takes dictation, a pulsing dot while it starts and records, dimmed while text in the prompt
+      their glyph, and those not fitting in a menu of an ellipsis button), with the buttons dictating
+      (if it takes dictation, a pulsing dot while it starts and records, dimmed while text in the prompt
       keeps it from starting), placing (if its target is placed) and closing the chat flush right,
       above the terminal emulator attached to the chat kept running by the ASE service, which takes
       all keys while it has the focus, with a note on its start, end, or failure (a box over the
@@ -20,7 +20,13 @@
                 <button v-for="(button, i) in target.buttons" :key="button.id" class="tab"
                     :class="{ chide: i >= shown }" :title="`send ${JSON.stringify(button.keys)}`"
                     @mousedown.prevent @click="press(button)">{{ button.label.replace(" ", " " + THIN_SPACE) }}</button>
-                <span ref="moreEl" class="cmore" :class="{ chide: shown >= target.buttons.length }">…</span>
+                <button ref="moreEl" class="tab cmore" :class="{ chide: shown >= target.buttons.length }" title="more buttons"
+                    @mousedown.prevent @click="menu = !menu">…</button>
+            </span>
+            <span v-if="menu" ref="menuEl" class="cmenu" :style="{ left: `min(${moreEl?.offsetLeft ?? 0}px, 100% - 15rem)` }">
+                <button v-for="button in target.buttons.slice(shown)" :key="button.id" class="tab"
+                    :title="`send ${JSON.stringify(button.keys)}`" @mousedown.prevent
+                    @click="press(button)">{{ button.label.replace(" ", " " + THIN_SPACE) }}</button>
             </span>
             <button v-if="chatDictation !== 'none'" class="dbtn cmic" :class="[ chatDictation, { refused } ]"
                 :aria-disabled="refused" :title="refused ? 'dictation requires an empty prompt' :
@@ -60,15 +66,19 @@ const props = defineProps<{ target: ChatTarget }>()
 /*  the thin space (U+2009) widening the gap after the glyph of a button label  */
 const THIN_SPACE = String.fromCharCode(0x2009)
 
-/*  the element of the terminal emulator, the note, the attached emulator (none until attached),
-    and whether the chat is hidden (resp. hidden before the emulator was attached)  */
+/*  the element of the terminal emulator, the elements of the buttons, the ellipsis button and its menu,
+    whether this menu is open, the note, the attached emulator (none until attached), and whether the
+    chat is hidden (resp. hidden before the emulator was attached)  */
 const rootEl   = ref<HTMLElement | null>(null)
 const btnsEl   = ref<HTMLElement | null>(null)
 const moreEl   = ref<HTMLElement | null>(null)
+const menuEl   = ref<HTMLElement | null>(null)
+const menu     = ref(false)
 const note     = ref<string | null>("starting agent tool…")
 let   attached = { detach: () => {}, press: () => {}, dictate: () => {} } as ChatAttached
 let   hidden   = false
 const press    = (button: ChatButton) => {
+    menu.value = false
     attached.press(button)
 }
 const dictate  = () => {
@@ -79,15 +89,15 @@ const dictate  = () => {
     click on a disabled one can take the focus from the emulator)  */
 const refused = computed(() => chatDictation.value === "off" && chatPrompted.value)
 
-/*  the number of the shown buttons: all, if all fit into the bar, else those fitting with the
-    ellipsis behind them (the hidden ones stay measurable, as they are only taken out of the flow)  */
+/*  the number of the shown buttons: all, if all fit into the bar, else those fitting with the ellipsis
+    button behind them (the hidden ones stay measurable, as they are only taken out of the flow)  */
 const shown = ref(props.target.buttons.length)
 const fit = () => {
     const el = btnsEl.value
     if (el === null)
         return
     const gap    = parseFloat(getComputedStyle(el).columnGap) || 0
-    const widths = Array.from(el.querySelectorAll<HTMLElement>(".tab")).map((tab) => tab.offsetWidth)
+    const widths = Array.from(el.querySelectorAll<HTMLElement>(".tab:not(.cmore)")).map((tab) => tab.offsetWidth)
     const more   = moreEl.value?.offsetWidth ?? 0
     const total  = (k: number) => widths.slice(0, k).reduce((n, w) => n + w + gap, 0)
     let k = widths.length
@@ -95,6 +105,7 @@ const fit = () => {
         while (k > 0 && total(k) + more > el.clientWidth)
             k--
     shown.value = k
+    menu.value  = false
 }
 const observer = new ResizeObserver(() => { fit() })
 
@@ -224,9 +235,16 @@ const away   = (ev: PointerEvent) => {
         active.blur()
 }
 
+/*  a press beside the menu of the ellipsis button closes it  */
+const beside = (ev: PointerEvent) => {
+    if (ev.target instanceof Node && !menuEl.value?.contains(ev.target) && !moreEl.value?.contains(ev.target))
+        menu.value = false
+}
+
 onMounted(async () => {
     observer.observe(btnsEl.value!)
     document.addEventListener("pointerdown", away, true)
+    document.addEventListener("pointerdown", beside, true)
     document.fonts.ready.then(() => { fit() }).catch(() => {})
     attached = await chatAttach(props.target, rootEl.value!, (text) => { note.value = text },
         () => hidden)
@@ -238,6 +256,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     observer.disconnect()
     document.removeEventListener("pointerdown", away, true)
+    document.removeEventListener("pointerdown", beside, true)
     hidden = true
     chatFocused.value = false
     attached.detach()

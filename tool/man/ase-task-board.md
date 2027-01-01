@@ -330,7 +330,7 @@ sends `/ase-task-reboot --ground`, `⌕ RESEARCH` sends
 `/ase-task-condense`, `≈ ESTIMATE` sends `/ase-task-estimate --force`, and
 `▶ DRAFT` sends `/ase-task-implement --draft`, each followed by `Enter`.
 Buttons not fitting into the width of the chat are left out for an
-ellipsis `…`.
+ellipsis `…`, which in the web board opens a menu of them.
 
 A chat with `claude` started by one of the boards takes its voice dictation
 (given a sign-in with a Claude.ai account and, on Linux, a sound device
