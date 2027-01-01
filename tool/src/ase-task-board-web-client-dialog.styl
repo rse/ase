@@ -752,6 +752,94 @@
     #confirm .keys, #transfer .keys, #assign .keys, #prompt .keys, #newchat .keys
         display: none
 
+/*  on phones: the key hint buttons of the task dialog in one sideways scrolling row, like those of the footer  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #dlg .dfoot:not(.dsay), #dlg .dfoot.off:not(.dsay)
+        flex-wrap: nowrap
+        justify-content: flex-start
+        overflow-x: auto
+        scrollbar-width: none
+        mask-image: unquote("linear-gradient(90deg, black calc(100% - 24px), transparent)")
+
+/*  on phones: the task dialog fills the screen (like in the task viewer), and its header wraps, with the
+    title cut, so the buttons stay visible, and in portrait with lane group and lane on a row of their own  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #dlg
+        left: 0
+        top: var(--dlg-top, 0)
+        transform: none
+        width: 100vw
+        height: var(--dlg-height, 100dvh)
+        border: none
+        border-radius: 0
+        box-shadow: none
+        &.sketching:not(.full)
+            width: 100vw
+        .dhd
+            flex-wrap: wrap
+            gap: 4px
+            padding: 4px 8px 4px 12px
+            border-radius: 0
+            h1
+                flex: 1 1 0
+            .dgap
+                display: none
+            .dbtn
+                min-width: 44px
+                height: 44px
+            .dbtn + .dbtn
+                margin-left: 0
+        .drefs
+            padding-left: 12px
+            padding-right: 12px
+            &:not(:has(.ref))
+                display: none
+        .dfoot
+            border-radius: 0
+@media (pointer: coarse) and (max-width: 599px)
+    #dlg .dhd .where
+        order: 1
+        flex-basis: 100%
+        margin-left: 0
+/*  on phones: an open chat covers the task plan (except its notices), where the "✕" of its bar leads back to it, so lane group, lane,
+    the header buttons (acting on the plan), and the button placing the chat beside it are hidden meanwhile, and in
+    landscape the whole header  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #dlg:has(#chat)
+        .dmain
+            flex: none !important
+        .dmain > :not(.dnote), .dsplit, .drefs, .dfeet .dfoot:not(.dsay), .dhd .dbtn, .dhd .where
+            display: none
+    #dlg #chat .dbtn[title^="place chat"]
+        display: none
+@media (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #dlg:has(#chat) .dhd
+        display: none
+
+/*  on phones: the popups over the full width at the top, so the on-screen keyboard covers neither their
+    text fields nor their buttons  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #confirm, #transfer, #assign, #prompt, #newchat
+        align-items: flex-start
+        padding-top: 8px
+        .box
+            width: unquote("calc(100vw - 16px)")
+            max-height: unquote("calc(100dvh - 16px)")
+            overflow-y: auto
+            padding: 12px 12px 10px
+        .fields, textarea
+            width: 100%
+        .buttons button
+            min-height: 44px
+    #transfer .states
+        max-height: 60dvh
+@media (pointer: coarse) and (max-width: 599px)
+    #prompt .fields
+        grid-template-columns: minmax(0, 1fr)
+        gap: 4px
+    #prompt .combo
+        width: 100%
+
 /*  the task id references to the predecessors and successors, filled
     like the task id boxes: accent for active, dim for done, else default  */
 .ref

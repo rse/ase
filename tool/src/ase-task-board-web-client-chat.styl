@@ -187,3 +187,8 @@
     &:hover::before
         border-color: var(--c-signal)
 
+/*  on phones: the terminal of a chat over the full width, for as many columns as possible  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #chat .cbox .cterm
+        left: 2px
+        width: unquote("calc(100% - 4px)")
