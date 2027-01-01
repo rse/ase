@@ -490,6 +490,19 @@
 
     /*  the content: the rendered task plan or attachment of the selected tab, filling the remaining
         height of the fixed-height dialog, so the dialog keeps the same margin at the top and the bottom  */
+    .dplan
+        flex: 1
+        min-height: 0
+        position: relative
+        display: flex
+    .dfingers
+        display: none
+    @media (pointer: coarse)
+        .dfingers
+            display: block
+            position: absolute
+            inset: 0
+            touch-action: none
     #plan
         flex: 1
         min-height: 0
