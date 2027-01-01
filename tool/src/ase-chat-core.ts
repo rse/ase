@@ -270,9 +270,12 @@ const chatPrepare = async (opts: ChatOptions): Promise<ChatInvocation> => {
     for (const arg of opts.args)
         if (chatArgsDenied[opts.tool].some((opt) => arg === opt || arg.startsWith(`${opt}=`)))
             throw new Error(`chat: option "${arg}" of the agent tool conflicts with the session of the chat`)
-    const cli = toolSpecs[opts.tool].cli
-    await which(cli).catch(() => {
-        throw new Error(`chat: requires "${cli}", which was not found in $PATH`)
+
+    /*  run the agent tool by its full path, as "node-pty" under Windows
+        does not complete the extension (".exe", ".cmd") of a program  */
+    const name = toolSpecs[opts.tool].cli
+    const cli  = await which(name).catch(() => {
+        throw new Error(`chat: requires "${name}", which was not found in $PATH`)
     })
 
     /*  run the agent tool in the project root (never in a temporary ASE worktree), as it
