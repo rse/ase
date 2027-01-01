@@ -256,6 +256,10 @@ fits into the part of the page left by the on-screen keyboard while
 a text field (like the task plan editor) has the focus. The task graph
 and the agent graph are panned by one finger and zoomed by two fingers.
 
+On a phone, the key hint buttons form one row scrolling sideways, with
+`chat` first. The task dialog fills the screen. An open task chat
+covers the task plan until it is closed by its button `✕`.
+
 In the task dialog of the web board, `e` (or `✎` right of the tabs,
 on the task plan tab, then `✕` for leaving the editor) edits the task plan
 in a Markdown editor (in the task lanes and task graph views, `e` opens the
