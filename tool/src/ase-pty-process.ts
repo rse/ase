@@ -333,9 +333,10 @@ export class PtyHost {
         session.child = child
         this.idle(key, session)
 
-        /*  pass its output on (a "Buffer", as the pseudo-terminal has no encoding)  */
-        child.onData((data) => {
-            const chunk = data as unknown as Buffer
+        /*  pass its output on (a "Buffer", as the pseudo-terminal has no encoding,
+            except under Windows, where it always is a decoded string)  */
+        child.onData((data: string | Buffer) => {
+            const chunk = typeof data === "string" ? Buffer.from(data, "utf8") : data
             spec.output?.(chunk)
             session.history.push(chunk)
             session.size += chunk.length
