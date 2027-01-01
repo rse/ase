@@ -889,6 +889,168 @@ footer kbd, #hscroll kbd, #dlg .dfoot kbd, #confirm .keys kbd, #transfer .keys k
         white-space: nowrap
         cursor: pointer
 
+/*  on phones (portrait by its width, landscape by its height together with a phone width, so a frame
+    shortened by the on-screen keyboard keeps its layout): the key hint buttons of the footer in one
+    sideways scrolling row, fading out at its right edge, with "chat" first
+    and the transition also in the task lanes, as most lanes are too far off to drag a task onto  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    .hintbox
+        flex-wrap: nowrap
+        justify-content: flex-start
+        overflow-x: auto
+        padding-right: 24px
+        scrollbar-width: none
+        mask-image: unquote("linear-gradient(90deg, black calc(100% - 24px), transparent)")
+    .hint
+        flex-shrink: 0
+        height: 44px
+        &[data-press="x"]
+            order: -1 !important
+        &[data-press="T"]
+            display: inline-flex
+    .hdiv
+        flex-shrink: 0
+
+/*  on phones: the header in one row of the view, the filter, and the tool buttons as glyphs, where
+    portrait also drops the project and the number of tasks  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    header
+        flex-wrap: nowrap
+        gap: 8px
+        margin: 0 8px
+        padding: 3px 5px
+        .hmain
+            flex: 1
+            min-width: 0
+            display: flex
+            justify-content: center
+            align-items: center
+            gap: 6px
+            white-space: nowrap
+        .happ, .hmode, .hlabel, .hmain > .sep
+            display: none
+        .view
+            height: 44px
+            align-content: center
+        .filter
+            flex: 1
+            min-width: 0
+            .field, input
+                flex: 1
+                width: 100%
+                min-width: 0
+                height: 44px
+            input
+                padding-right: 4px
+                &:not(:placeholder-shown)
+                    padding-right: 22px
+        .tools
+            gap: 4px
+            margin-left: 0
+        /*  (the labels of the tool buttons hidden, leaving their glyphs)  */
+        .tool
+            min-width: 44px
+            height: 44px
+            font-size: 0
+            &::before
+                content: "◐"
+                font-size: 0.8125rem
+            & + .tool::before
+                content: "⎘"
+@media (pointer: coarse) and (max-width: 599px)
+    header .hproj, header .htasks
+        display: none
+
+/*  the read-only header values repeated below the views of the pulldown menu, shown on phones only, where
+    its items are 44px high for a finger, in two columns in landscape  */
+header .hnote
+    display: none
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    header .viewmenu
+        .menu
+            left: 0
+            transform: none
+        .items
+            max-height: unquote("calc(100dvh - 56px)")
+            overflow-y: auto
+        .item
+            min-height: 44px
+        .hnote
+            display: block
+            grid-column: 1 / -1
+            padding: 4px 12px
+            white-space: nowrap
+@media (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    header .viewmenu .items
+        display: grid
+        grid-template-columns: repeat(2, max-content)
+
+/*  on phones: the status line shortened in portrait, and hidden while idle in landscape (unless a
+    connection is lost)  */
+@media (pointer: coarse) and (max-width: 599px)
+    footer .status .sname, footer .status .sver
+        display: none
+@media (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    footer .status.idle:not(:has(.off))
+        display: none
+
+/*  on phones: the page within the visible viewport (as the toolbars of Safari cover a part of "100vh"),
+    without the text inflation of a turned phone, the ground color also in the bars beside the page, and text
+    fields of 16px, as Safari zooms the page onto smaller ones on focus  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    html
+        -webkit-text-size-adjust: 100%
+        text-size-adjust: 100%
+        background: var(--c-ground)
+    #app
+        height: 100dvh
+    #view
+        padding-left: 8px
+        padding-right: 8px
+    input, textarea, #editor .cm-scroller
+        font-size: 16px !important
+
+/*  on phones: one group of lanes per page in portrait (snapping, with the next one peeking in), and in
+    landscape the lanes of a group side by side below its name, over the full height, where a minimized
+    lane is a narrow column, and the cards of a grown lane in one resp. two columns  */
+@media (pointer: coarse) and (max-width: 599px)
+    #board:not(.grown)
+        scroll-snap-type: x mandatory
+        > .group
+            scroll-snap-align: start
+        > .group:not(.coll)
+            flex: 0 0 86%
+            min-width: 0
+    #board.grown .lane.grown .cards
+        grid-template-columns: minmax(0, 1fr)
+@media (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #board:not(.grown) > .group:not(.coll)
+        position: relative
+        flex: none
+        flex-direction: row
+        min-width: 0
+        padding-top: 30px
+        > .ghd
+            position: absolute
+            top: 0
+            left: 0
+            right: 0
+        > .lane
+            flex: 0 0 216px !important
+            min-width: 0
+            margin-top: 0
+            .grip
+                display: none
+        > .lane.min
+            flex-basis: 36px !important
+            .lhd
+                flex: 1
+                align-items: center
+                padding: 8px 4px
+                writing-mode: vertical-rl
+    #board.grown .lane.grown .cards
+        grid-template-columns: repeat(2, minmax(0, 1fr))
+
 /*  the agents, statistics, and graph views, the task dialog with its popups, and its chat  */
 @import "ase-task-board-web-client-views.styl"
 @import "ase-task-board-web-client-dialog.styl"
