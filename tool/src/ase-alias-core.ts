@@ -109,7 +109,7 @@ export const aliasFile = (scope: AliasScope): string | null => {
 
 /*  the directory of the shim skills of a scope and an agent tool
     (or null for the project scope outside of a project)  */
-const shimDir = (scope: AliasScope, tool: Tool): string | null => {
+export const shimDir = (scope: AliasScope, tool: Tool): string | null => {
     const base = scope === "user" ? os.homedir() : projectRoot()
     if (base === null)
         return null
@@ -137,7 +137,7 @@ const parseAliasData = (text: string, file: string): AliasData => {
 }
 
 /*  the directory of the bundled ASE skills (see the "build-plugin" build step)  */
-const skillsDir = (): string =>
+export const skillsDir = (): string =>
     path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), "plugin", "skills")
 
 /*  the names of the bundled ASE skills, or null if not bundled  */
@@ -176,9 +176,10 @@ export const skillTaskPrefix = (skill: string): GetoptTaskPrefix | null => {
     return arg1 === skill && isGetoptTaskPrefix(arg3) ? arg3 : null
 }
 
-/*  the argument hint of a bundled ASE skill (the "argument-hint" of its frontmatter), or empty  */
-const skillHint = (skill: string): string => {
-    const md = readText(path.join(skillsDir(), skill, "SKILL.md"))
+/*  the argument hint of a skill of the skills directory <dir> (by default the bundled ASE skills),
+    which is the "argument-hint" of its frontmatter, or empty  */
+export const skillHint = (skill: string, dir = skillsDir()): string => {
+    const md = readText(path.join(dir, skill, "SKILL.md"))
     const m  = md !== null ? /^---\r?\n([\s\S]*?)\r?\n---/.exec(md) : null
     if (m === null)
         return ""

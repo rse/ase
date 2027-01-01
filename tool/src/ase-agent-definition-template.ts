@@ -10,9 +10,10 @@ import type { DefinitionType }      from "./ase-agent-definition-schema.js"
     (on a non-empty placeholder, or on a placeholder equal to a value) with its body  */
 type TemplateNode = { text: string } | { name: string } | { cond: string, equals: string | null, body: TemplateNode[] }
 
-/*  a parsed template: its nodes, the names of all its placeholders, and the names of its
-    placeholders used unconditionally (i.e., not only within a conditional on themselves)  */
-export type Template = { nodes: TemplateNode[], names: Set<string>, required: Set<string> }
+/*  a parsed template: its nodes, the names of all its placeholders, the names of its
+    placeholders used unconditionally (i.e., not only within a conditional on themselves),
+    and its source text  */
+export type Template = { nodes: TemplateNode[], names: Set<string>, required: Set<string>, source: string }
 
 /*  the placeholders of the templates (besides "key:<Header>" and "param:<name>")  */
 const placeholders = [
@@ -96,7 +97,7 @@ export const parseTemplate = (spec: string, option: string, type: DefinitionType
         flush()
         return nodes
     }
-    return { nodes: parse(-1), names, required }
+    return { nodes: parse(-1), names, required, source: spec }
 }
 
 /*  render a parsed template with the values of its placeholders  */
