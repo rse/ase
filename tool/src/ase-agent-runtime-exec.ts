@@ -24,8 +24,8 @@ export type TempDir = { dir: string, base: string, aside: string }
 /*  the hash value of "%h" in "--tempdir", unique to the agent process  */
 const tempHash = crypto.randomBytes(4).toString("hex")
 
-/*  the files in a temporary directory of an agent recording the process id of the
-    owning agent process, and marking work preserved for a manual recovery  */
+/*  the files in a temporary directory of an agent recording the process id and start time
+    of the owning agent process, and marking work preserved for a manual recovery  */
 const tempOwner     = ".owner"
 export const tempPreserved = ".preserved"
 
@@ -74,10 +74,13 @@ export const tempDir = async (name: string, spec: string): Promise<TempDir> => {
     const dir   = path.join(await fs.promises.realpath(base), name)
     const inUse = () => new Error(`agent: temporary directory "${dir}" is in use by another running agent process ` +
         "(use a \"--tempdir\" with \"%p\" or \"%h\", or another \"--name\")")
+    const started = await pidStart(process.pid)
     let aside = ""
     if (fs.existsSync(dir)) {
-        const pid = Number.parseInt(await fs.promises.readFile(path.join(dir, tempOwner), "utf8").catch(() => ""), 10)
-        if (pid !== process.pid && pidAlive(pid))
+        const owner = await fs.promises.readFile(path.join(dir, tempOwner), "utf8").catch(() => "")
+        const [ id, start = "" ] = owner.split("\n")
+        const pid = Number.parseInt(id, 10)
+        if (pid !== process.pid && pidAlive(pid) && (start === "" || await pidStart(pid) === start))
             throw inUse()
         if (fs.existsSync(path.join(dir, tempPreserved)))
             aside = await tempAside(dir)
@@ -87,7 +90,7 @@ export const tempDir = async (name: string, spec: string): Promise<TempDir> => {
     await fs.promises.mkdir(dir, { mode: 0o700 }).catch((err: unknown) => {
         throw (err as NodeJS.ErrnoException).code === "EEXIST" ? inUse() : err
     })
-    await fs.promises.writeFile(path.join(dir, tempOwner), `${process.pid}\n`)
+    await fs.promises.writeFile(path.join(dir, tempOwner), `${process.pid}\n${started}\n`)
     return { dir, base: created ? base : "", aside }
 }
 
