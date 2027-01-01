@@ -256,6 +256,16 @@ fits into the part of the page left by the on-screen keyboard while
 a text field (like the task plan editor) has the focus. The task graph
 and the agent graph are panned by one finger and zoomed by two fingers.
 
+On a phone, the key hint buttons form one row scrolling sideways, with
+`chat` first. The task dialog fills the screen. An open task chat
+covers the task plan until it is closed by its button `✕`. The header
+is one row. Its view pulldown menu has larger items, followed by the
+project, mode, and tasks. The chats use a smaller font. In portrait,
+the task lanes view shows one group per page, in landscape the lanes
+of a group side by side. The popups open at the top, and the
+statistics are stacked in one column. A board chat stays above the
+on-screen keyboard, hiding the key hints.
+
 In the task dialog of the web board, `e` (or `✎` right of the tabs,
 on the task plan tab, then `✕` for leaving the editor) edits the task plan
 in a Markdown editor (in the task lanes and task graph views, `e` opens the

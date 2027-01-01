@@ -818,3 +818,31 @@
         color: var(--c-mute)
         font-size: 0.8125rem
         text-align: center
+
+/*  on phones: the framed sections of the statistics view stacked in one column  */
+@media (pointer: coarse) and (max-width: 599px), (pointer: coarse) and (max-height: 499px) and (min-width: 600px) and (max-width: 999px)
+    #stats
+        > *
+            flex-shrink: 0
+        .sranges
+            flex-wrap: wrap
+            gap: 4px
+            button
+                min-height: 44px
+        .sranges .ssep
+            display: none
+        .spair, .ssplit, .smatrix
+            grid-template-columns: minmax(0, 1fr)
+        .scharts
+            flex: none
+        .schart
+            height: 220px
+        .stoplist
+            display: block
+            overflow-x: auto
+@media (pointer: coarse) and (max-width: 599px)
+    #stats .sgrid
+        column-gap: 2px
+    #stats .sstate, #stats .seffort
+        font-size: 0.5625rem
+        letter-spacing: -0.02em
