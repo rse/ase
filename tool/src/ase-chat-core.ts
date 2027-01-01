@@ -444,8 +444,9 @@ export const chatKey = (tool: Tool, session: string): string =>
     mode (where a Space in an empty prompt starts, and another one stops and sends it), and
     identified as Ghostty, which its emulator is built on (so the inline images of ASE use the Kitty
     Graphics Protocol, which the emulator renders), with the own image thumbnails of Claude off by
-    default (as ASE shows the ones of the pasted images)  */
-const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows: number): Promise<PtySpec> => {
+    default (as ASE shows the ones of the pasted images), ending after the idle time of the
+    configuration key <idle>  */
+const chatServiceStart = async (log: Log, opts: ChatOptions, idle: string, cols: number, rows: number): Promise<PtySpec> => {
     const { cli, args, cwd, env } = await chatPrepare(opts)
 
     /*  Claude in the task board terminals runs without the "CLAUDEX_FLAGS" of the user  */
@@ -466,7 +467,7 @@ const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows:
         env:  { CLAUDE_CODE_IMAGE_THUMBNAILS: "0", ...ptyTermEnv(env), TERM_PROGRAM: "ghostty" },
         cols,
         rows,
-        idle: parseIdle(String(cfg.get("agent.chat.idle")))
+        idle: parseIdle(String(cfg.get(idle)))
     }
 }
 
@@ -475,15 +476,16 @@ const chatServiceStart = async (log: Log, opts: ChatOptions, cols: number, rows:
 export const chatTaskStart = async (log: Log, id: string, tool: Tool, cols: number, rows: number): Promise<PtySpec> => {
     Task.validateId(id)
     const opts: ChatOptions = { tool, session: `task:${id}`, fresh: false, task: id, args: [], detachable: true }
-    return chatServiceStart(log, opts, cols, rows)
+    return chatServiceStart(log, opts, "agent.chat.idle", cols, rows)
 }
 
 /*  the start of the detachable board chat <name> by the ASE service itself (see "chatServiceStart"),
-    not bound to a task, in the session "board:<name>", always with Claude  */
+    not bound to a task, in the session "board:<name>", always with Claude, and by default never ending
+    by itself, as it can watch over a long run  */
 export const chatBoardChatStart = async (log: Log, name: string, cols: number, rows: number): Promise<PtySpec> => {
     validateSessionName(name)
     const opts: ChatOptions = { tool: "claude", session: `board:${name}`, fresh: false, task: "", args: [], detachable: true }
-    return chatServiceStart(log, opts, cols, rows)
+    return chatServiceStart(log, opts, "board.chat.idle", cols, rows)
 }
 
 /*  chat with the agent tool (see "chatPrepare") in the foreground, resp. (if detachable) in a

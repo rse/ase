@@ -27,8 +27,12 @@ export const agentClassification = {
 /*  the default theme color tone of the diagrams  */
 export const diagramToneDefault = "#336699"
 
-/*  the maximum idle minutes of a detachable chat (as a timer of Node.js lasts at most 2^31-1 ms)  */
+/*  the maximum idle minutes of a detachable chat (as a timer of Node.js lasts at most 2^31-1 ms),
+    and the schema of the configured ones  */
 export const chatIdleMax = Math.floor((2 ** 31 - 1) / (60 * 1000))
+const chatIdleSchema = v.optional(v.pipe(v.union([ v.number(), v.string() ]), v.check((s) =>
+    /^\d+$/.test(String(s)) && Number(s) <= chatIdleMax,
+`expected a number of minutes (0 for never, at most ${chatIdleMax})`)))
 
 /*  the default colors of the four color roles of the terminal board
     ("default" is the foreground color of the terminal)  */
@@ -100,6 +104,7 @@ export const projectClassificationPresets: Record<string, Record<string, string>
                                           "/{README,LICENSE,CHANGELOG}{,.md,.txt}",
         "project.artifact.infr.basedir":  "",
         "project.artifact.infr.files":    "**/{.github,.claude*,etc}/** **/{AGENTS.md,{package,tsconfig*}.json,.{git,npm}ignore}",
+        "board.chat.idle":                "0",
         "board.tui.color.dim":            tuiColorDefaults.dim,
         "board.tui.color.normal":         tuiColorDefaults.normal,
         "board.tui.color.accent":         tuiColorDefaults.accent,
@@ -159,6 +164,7 @@ export const configWritableScopes: Record<string, ReadonlyArray<ScopeTerm["kind"
     "project.artifact.docs.files":    [ "user", "project" ],
     "project.artifact.infr.basedir":  [ "user", "project" ],
     "project.artifact.infr.files":    [ "user", "project" ],
+    "board.chat.idle":                [ "user", "project" ],
     "board.tui.color.dim":            [ "user", "project" ],
     "board.tui.color.normal":         [ "user", "project" ],
     "board.tui.color.accent":         [ "user", "project" ],
@@ -273,6 +279,8 @@ export const configDescriptions: Record<string, string> = {
                                       "with \"*\" for all other models.",
     "telemetry.prices.hr":            "The hourly rate table \"<user-id>=<usd-per-hour>[,...]\" of the human time, with \"*\" for all " +
                                       "other users.",
+    "board.chat.idle":                "The minutes without an attached terminal after which a board chat ends (0 for never), " +
+                                      "but not while Claude is still working on a turn.",
     "board.tui.color.dim":            "The color of the dim role of the terminal board: \"default\", a color name, \"#rgb\", \"#rrggbb\", " +
                                       "\"ansi256(<n>)\", or \"rgb(<r>,<g>,<b>)\".",
     "board.tui.color.normal":         "The color of the normal role of the terminal board: \"default\", a color name, \"#rgb\", \"#rrggbb\", " +
@@ -508,9 +516,7 @@ export const configSchema = v.nullish(v.strictObject({
             notify:    v.optional(v.union([ v.boolean(), v.picklist([ "true", "false" ]) ]))
         })),
         chat:     v.optional(v.strictObject({
-            idle:      v.optional(v.pipe(v.union([ v.number(), v.string() ]), v.check((s) =>
-                /^\d+$/.test(String(s)) && Number(s) <= chatIdleMax,
-            `expected a number of minutes (0 for never, at most ${chatIdleMax})`)))
+            idle:      chatIdleSchema
         })),
         open:     v.optional(v.strictObject({
             url:       v.optional(v.pipe(v.string(), v.check((s) => s.includes("%s"),
@@ -540,6 +546,9 @@ export const configSchema = v.nullish(v.strictObject({
         }))
     })),
     board: v.optional(v.strictObject({
+        chat: v.optional(v.strictObject({
+            idle: chatIdleSchema
+        })),
         tui: v.optional(v.strictObject({
             color: v.optional(v.strictObject({
                 dim:    colorSchema,

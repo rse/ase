@@ -446,6 +446,12 @@ AI usage accounting (see `ase-task-assign`(1) and
 Task board (all writable on the `user` and `project` scopes only, see
 `ase-task-board`(1)):
 
+- `board.chat.idle` (*minutes*):
+  The time without an attached terminal after which a board chat ends,
+  where `0` lets it run until it is ended explicitly (default: `0`), but
+  not while Claude is still working on a turn (then once it is done). It
+  applies to the board chats started afterwards.
+
 - `board.tui.color.dim`, `board.tui.color.normal`,
   `board.tui.color.accent`, `board.tui.color.signal`:
   The colors of the four color roles of the terminal board (defaults:
