@@ -54,9 +54,11 @@ export const TOOL = {
     isConcurrencySafe: true as const
 }
 
-/*  the full name of the tool, and the color of the frame of a detail card  */
-const NAME = "mcp__ase__ase_mods_grill_details"
-const RIM  = "ansi256(4)"
+/*  the full name of the tool, the color of the frame of a detail card, and the
+    number of columns below which the terminal (e.g. of a phone) is narrow  */
+const NAME   = "mcp__ase__ase_mods_grill_details"
+const RIM    = "ansi256(4)"
+const NARROW = 70
 
 /*  the marker line above a grilling table (single-round and multi-round,
     optionally labeled with the perspective and/or grounding)  */
@@ -213,7 +215,8 @@ type Spot = { group: string, title: Char[], detail: string, reason: Char[] | und
     the width of its column, with the number, focus, and topic of the question
     resp. the short response and the label of the answer as its title in the top
     edge (inverse, in the frame color, with a blank on both sides), placed
-    absolutely in the question resp. answer column (with the grid rows "first"
+    absolutely in the question resp. answer column, or (if "whole", as in a
+    narrow terminal) in both of them (with the grid rows "first"
     to "last" of the entire table row) starting at the first grid row of the
     following table row if it fits into the grid (or no previous table row
     exists), else ending at the last grid row of the previous table row (so the
@@ -222,9 +225,9 @@ type Spot = { group: string, title: Char[], detail: string, reason: Char[] | und
     the text after the table, as an absolute box paints over the boxes before it
     only)  */
 const card = (ui: Elements["terminal"], w1: number, w2: number,
-    { group, title, detail, reason, first, last, question }: Spot, rowsTotal: number): RenderElement => {
+    { group, title, detail, reason, first, last, question }: Spot, rowsTotal: number, whole: boolean): RenderElement => {
     const { Box, Text } = ui
-    const span  = question ? w1 : w2
+    const span  = whole ? w1 + 3 + w2 : question ? w1 : w2
     const rim   = (text: string) => uniform(text, false, RIM)
     const label = [ ...title ]
     while (width(label) > span - 6)
@@ -242,7 +245,7 @@ const card = (ui: Elements["terminal"], w1: number, w2: number,
     const below = last + 2
     const above = first - 1 - lines.length
     const top   = below + lines.length <= rowsTotal || above < 0 ? below : above
-    return Box({ position: "absolute", top, left: question ? 2 : w1 + 5, width: span, flexDirection: "column",
+    return Box({ position: "absolute", top, left: whole || question ? 2 : w1 + 5, width: span, flexDirection: "column",
         display: "none", hover: { scope: group, display: "flex" },
         children: lines.map((line) => Text({ wrap: "truncate-end", children: paint(Text, line) })) })
 }
@@ -355,6 +358,7 @@ export const modGrill = () => {
 
         /*  style the cells and determine the column widths  */
         const { head, rows, w1, w2 } = layout(table, avail, chosen, marked)
+        const whole = columns < NARROW
 
         /*  resolve the UI elements  */
         const { Box, Text, Button, Markdown } = ui
@@ -409,7 +413,7 @@ export const modGrill = () => {
                     w1, `q${number}`, i, press(engine, number)))
             const detail = questions.get(String(number))
             const topic  = TOPIC.exec(table.rows[k]!.question)?.[1] ?? ""
-            if (e.requestId === latest && detail !== undefined && w1 >= 20)
+            if (e.requestId === latest && detail !== undefined && (whole || w1 >= 20))
                 spots.push({ group: `q${number}`, detail, reason: undefined,
                     first: grid.length, last: grid.length, question: true,
                     title: [ ...uniform(`${number}${topic !== "" ? " ▶ " : ""}`, true, undefined),
@@ -421,7 +425,7 @@ export const modGrill = () => {
                 const detail = details.get(`${number}${letter}`)
                 const reason = reasons.get(`${number}${letter}`)
                 const label  = LABEL.exec(text)?.[1] ?? ""
-                if (e.requestId === latest && letter !== "" && detail !== undefined && w2 >= 20)
+                if (e.requestId === latest && letter !== "" && detail !== undefined && (whole || w2 >= 20))
                     spots.push({ group: `a${number}${letter}`, detail,
                         reason: reason !== undefined ? [ ...uniform(
                             (label.includes(STAR) ? "WHY" : "WHY NOT") + ` ${STAR}: `, true, undefined),
@@ -443,7 +447,7 @@ export const modGrill = () => {
                 spot.last = grid.length - 1
             grid.push(k < rows.length - 1 ? rule("├", "┼", "┤") : rule("└", "┴", "┘"))
         })
-        const cards = spots.map((spot) => card(ui, w1, w2, spot, grid.length))
+        const cards = spots.map((spot) => card(ui, w1, w2, spot, grid.length, whole))
 
         /*  mimic the reply row of the engine: blank row above and bullet gutter  */
         return Box({ flexDirection: "row", marginTop: 1, width: "100%", children: [
