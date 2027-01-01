@@ -60,6 +60,7 @@ export type ResolvedDefinition = {
     attach:  { output: string, expect: AttachSpec | null, skip: AttachSpec | null, changeset: string }
     finish:  { commit: boolean, success: string, failure: string }
     params:  Record<string, string>
+    decls:   Record<string, ParamDecl>
     hooks:   AgentHooks
 }
 
@@ -604,6 +605,7 @@ export const resolveDefinition = async (opts: Record<string, unknown>, name: str
         },
         finish:  { commit: flag("finish-commit"), success: str("finish-success"), failure: str("finish-failure") },
         params,
+        decls,
         hooks:   loaded.hooks
     }
 }
