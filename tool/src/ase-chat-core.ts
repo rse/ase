@@ -223,15 +223,15 @@ const claudeSaved = (session: string): boolean => {
 /*  the variables of the environment not passed to the agent tool of a chat, as they belong to an
     agent tool session the chat was started from (e.g. through its shell, or through the ASE
     service started by its "ase mcp"): the keys of "writeEnvFile" of "ase hook session-start"
-    (keep both in sync), the "ASE_SERVICE_*" ones of the ASE service, and the session markers
-    Claude (as of 2.1.332), Copilot (as of 1.0.97), and Codex (as of 0.172) set for their child
-    processes and MCP servers, with which a chat would run as a child of, resp. reuse, the
-    starting session  */
+    (keep both in sync), the kind of the chat, the "ASE_SERVICE_*" ones of the ASE service, and the
+    session markers Claude (as of 2.1.332), Copilot (as of 1.0.97), and Codex (as of 0.172) set for
+    their child processes and MCP servers, with which a chat would run as a child of, resp. reuse,
+    the starting session  */
 const ENV_DROP = [
     "ASE_VERSION", "ASE_PLUGIN_ROOT", "ASE_USER_ID", "ASE_PROJECT_ID", "ASE_PROJECT_BOXING",
     "ASE_PROJECT_TASK_LIFECYCLE", "ASE_PROJECT_TASK_DEFAULT_SOURCE", "ASE_PROJECT_TASK_DEFAULT_CHANGESET",
     "ASE_PROJECT_TASK_DEFAULT_TARGET", "ASE_SPEC_BASEDIR", "ASE_SPEC_SCHEMA", "ASE_TASK_ID",
-    "ASE_SESSION_ID", "ASE_HEADLESS", "ASE_AGENT_TOOL",
+    "ASE_SESSION_ID", "ASE_HEADLESS", "ASE_AGENT_TOOL", "ASE_CHAT_KIND",
     "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ATTENDED",
     "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_STARTER_MAY_HOLD_CONNECTOR_FILE",
     "CLAUDE_CODE_LAUNCHED_BY_SESSION_IDS", "CLAUDE_CODE_CHROME_MCP_ORG_DENIED", "CLAUDE_CODE_ENTRYPOINT",
@@ -244,13 +244,19 @@ const ENV_DROP = [
 ]
 
 /*  the environment of the agent tool of a chat: the own one without the variables above, with
-    the task <task> (if not empty) as the active task of its session (see "ase hook session-start")  */
-const chatEnv = (task: string): Record<string, string> => {
+    the task <task> (if not empty) as the active task of its session, and the kind of a task resp.
+    board chat, telling it its role (for both see "ase hook session-start")  */
+const chatEnv = (task: string, session: string): Record<string, string> => {
     const env: Record<string, string> = {}
     for (const [ key, value ] of Object.entries(process.env))
         if (value !== undefined && !ENV_DROP.includes(key) && !key.startsWith("ASE_SERVICE_"))
             env[key] = value
-    return task !== "" ? { ...env, ASE_TASK_ID: task } : env
+    const kind = /^(task|board):/.exec(session)?.[1]
+    return {
+        ...env,
+        ...(task !== ""        ? { ASE_TASK_ID:   task } : {}),
+        ...(kind !== undefined ? { ASE_CHAT_KIND: kind } : {})
+    }
 }
 
 /*  the invocation of the agent tool of a chat: its program, arguments, working directory,
@@ -278,7 +284,7 @@ const chatPrepare = async (opts: ChatOptions): Promise<ChatInvocation> => {
     /*  run the agent tool in the project root (never in a temporary ASE worktree), as it
         keeps its sessions per directory, matching the persisted sessions of the project  */
     const cwd = TaskStoreConnect.projectRoot()
-    const env = chatEnv(opts.task)
+    const env = chatEnv(opts.task, opts.session)
 
     /*  determine the named session, else create one outside of the lock (as for Codex this
         takes seconds), where a session concurrently created by another chat wins, unless forced  */

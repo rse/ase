@@ -363,8 +363,14 @@ export default class HookCommand {
 
         /*  read external files  */
         const pkg   = this.readPluginFile(filePkg,   "plugin manifest")
-        const md    = this.readPluginFile(fileMd,    "constitution file")
+        let   md    = this.readPluginFile(fileMd,    "constitution file")
         const style = this.readPluginFile(fileStyle, "output style file")
+
+        /*  append the role of a task resp. board chat (see "chatEnv" in "ase-chat-core"), but not
+            for an agent started from within the chat, which inherits its environment  */
+        const chatKind = process.env.ASE_CHAT_KIND ?? ""
+        if ((chatKind === "task" || chatKind === "board") && process.env.ASE_HEADLESS !== "true")
+            md += this.readPluginFile(path.join(pluginRoot, "meta", `ase-chat-${chatKind}.md`), "chat role file")
 
         /*  determine own version  */
         const pkgObj = this.parseJSON(pkg, v.object({ version: v.optional(v.string()) }))

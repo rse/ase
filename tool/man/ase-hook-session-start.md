@@ -116,7 +116,8 @@ following steps:
     `<ase-session-id>`, `<ase-headless>`, and `<ase-agent-tool>`),
     followed by the constitution, with all `@`*file* references expanded
     recursively (relative to the referencing file, `~/` denoting the
-    home directory).
+    home directory), and, for a task chat or board chat (`ASE_CHAT_KIND`)
+    not running headless, by the instructions on the role of this chat.
 
     The persona rules are not part of this output, but are injected
     separately by `ase hook session-persona`, as agent tools like
@@ -165,6 +166,10 @@ following steps:
 
 - `ASE_TASK_ID`:
   The active task id of the session (default: `default`).
+
+- `ASE_CHAT_KIND`:
+  The kind of the chat the session belongs to: `task` (see
+  `ase-task-chat`(1)) or `board` (see `ase-task-board`(1)).
 
 - `ASE_HEADLESS`:
   If `true`, the session runs headless, and no banner is emitted.

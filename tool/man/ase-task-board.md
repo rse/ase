@@ -679,6 +679,9 @@ bar offers only `⏻ EXIT`, `⎋ ESC`, and the dictation (see **Task Chat**). Th
 (`+ new chat` in the terminal board) asks for the name of a board chat
 and starts it, resp. selects it if it runs already.
 
+On a requested change, `claude` is told to first ask whether to create a
+new task, extend an existing one, or implement it directly.
+
 In the terminal board, the shown board chat runs in the chat pane (see
 **Task Chat**) below the tabs, filling the view. Entering the view shows
 the last shown board chat (else the first one), if it still runs, but

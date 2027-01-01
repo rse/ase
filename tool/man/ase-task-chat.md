@@ -17,7 +17,9 @@
 **ase task chat** runs the agent tool interactively in the terminal,
 exactly like **ase-chat**(1), but in the named session `task:`*id* and
 with the task *id* as the active task of the session, so the skills of
-*ASE* default to this task.
+*ASE* default to this task. The agent tool is told to work on the plan
+of this task, and to change the code only if explicitly asked to
+implement it.
 
 Each task has its own *task chat* per agent tool: the first chat about
 a task starts a new session of the agent tool, and every later chat
